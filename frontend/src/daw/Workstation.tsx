@@ -1,0 +1,261 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Activity, Download, FileJson, FileMusic, GitBranch, Gauge, Headphones, Pause, Play, Plus, RotateCcw, Save, SlidersHorizontal, Upload, Volume2, VolumeX } from 'lucide-react'
+import PianoRoll from './PianoRoll'
+import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
+import { encodeMidi } from './midi'
+import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
+import { Synth } from './synth'
+import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackColor, voiceFor, withTiming, type Note, type Score, type Selection, type Voice } from './score'
+
+const snapOptions = [[0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [1 / 3, 'Triplet']] as const
+const voiceOptions: Voice[] = ['piano', 'electric', 'strings', 'bass', 'drums']
+const copy = <T,>(value: T): T => structuredClone(value)
+const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'score'
+function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url; link.download = name; link.click(); URL.revokeObjectURL(url)
+}
+
+function Radar({ values }: { values: Metrics }) {
+  const center = 90, radius = 66
+  const point = (index: number, scale: number) => {
+    const angle = Math.PI * 2 * index / AXES.length - Math.PI / 2
+    return [center + Math.cos(angle) * radius * scale, center + Math.sin(angle) * radius * scale]
+  }
+  const polygon = AXES.map(([key], index) => point(index, values[key]).join(',')).join(' ')
+  return <div className="flex flex-wrap items-center justify-center gap-3">
+    <svg viewBox="0 0 180 180" role="img" aria-label="Theory score radar">
+      {[.25, .5, .75, 1].map(scale => <polygon key={scale} points={AXES.map((_, i) => point(i, scale).join(',')).join(' ')} fill="none" stroke="#e2e8f0" />)}
+      <polygon points={polygon} fill="#8b5cf633" stroke="#8b5cf6" strokeWidth="2" />
+      {AXES.map(([key, label], i) => { const [x, y] = point(i, 1.23); return <text key={key} x={x} y={y} fill="#64748b" fontSize="8" textAnchor="middle" dominantBaseline="middle">{label}</text> })}
+    </svg>
+    <div className="min-w-32 flex-1 space-y-2">{AXES.map(([key, label]) => <div key={key}>
+      <div className="flex justify-between text-[10px] text-slate-500"><span>{label}</span><b>{Math.round(values[key] * 100)}%</b></div>
+      <div className="h-1 overflow-hidden rounded bg-slate-100"><div className="h-full bg-violet-500" style={{ width: `${values[key] * 100}%` }} /></div>
+    </div>)}</div>
+  </div>
+}
+
+export default function Workstation() {
+  const [score, setScore] = useState<Score>(demoScore)
+  const [past, setPast] = useState<Score[]>([])
+  const [future, setFuture] = useState<Score[]>([])
+  const [trackIndex, setTrackIndex] = useState(0)
+  const [selection, setSelection] = useState<Selection | null>(null)
+  const [snap, setSnap] = useState(.25)
+  const [zoom, setZoom] = useState(30)
+  const [position, setPosition] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [muted, setMuted] = useState<ReadonlySet<number>>(new Set())
+  const [solo, setSolo] = useState<number | null>(null)
+  const [revisions, setRevisions] = useState<LocalRevision[]>(loadRevisions)
+  const [selectedRevision, setSelectedRevision] = useState<string | null>(null)
+  const [imported, setImported] = useState<ImportedNode[]>([])
+  const [report, setReport] = useState<Metrics | null>(null)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [titleEdit, setTitleEdit] = useState(false)
+  const [titleInput, setTitleInput] = useState('')
+  const synth = useRef<Synth | null>(null)
+  const scoreFile = useRef<HTMLInputElement>(null)
+  const reportFile = useRef<HTMLInputElement>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const analysis = useMemo(() => analyzeLocally(score), [score])
+  const metrics = report ?? analysis.metrics
+  const chosen = selection && score.tracks[selection.track]?.notes[selection.note]
+  const duration = score.duration_seconds
+  const silent = useMemo(() => solo === null ? muted : new Set(score.tracks.map((_, i) => i).filter(i => i !== solo)), [solo, muted, score.tracks])
+  const tree = useMemo(() => flattenTree(revisions), [revisions])
+  const revision = revisions.find(entry => entry.id === selectedRevision)
+  const parent = revision?.parent_id ? revisions.find(entry => entry.id === revision.parent_id) : undefined
+  const diff = parent && revision ? compareScores(parent.score, revision.score) : null
+  const notify = (value: string) => { setMessage(value); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setMessage(''), 3000) }
+  const commit = (next: Score) => {
+    setPast(values => [...values.slice(-99), copy(score)])
+    setFuture([]); setScore(withTiming(next)); setSelection(null)
+  }
+  const stop = () => { synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
+  const play = async () => {
+    try {
+      const instance = new Synth(); synth.current = instance
+      await instance.play(score, position * score.tempo_bpm / 60, silent)
+      setPlaying(true)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Audio playback failed') }
+  }
+  const pause = () => {
+    const beat = synth.current?.position() ?? position * score.tempo_bpm / 60
+    setPosition(beat * 60 / score.tempo_bpm); stop()
+  }
+  useEffect(() => {
+    if (!playing) return
+    let frame = 0
+    const tick = () => {
+      const beat = synth.current?.position() ?? 0
+      setPosition(beat * 60 / score.tempo_bpm)
+      if (beat >= score.total_beats) { setPosition(duration); stop() }
+      else frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [playing, score.tempo_bpm, score.total_beats, duration])
+  useEffect(() => () => { synth.current?.dispose(); window.clearTimeout(timer.current) }, [])
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
+      if (event.code === 'Space') { event.preventDefault(); playing ? pause() : void play() }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+
+  const seek = (beat: number) => {
+    const seconds = beat * 60 / score.tempo_bpm
+    setPosition(seconds)
+    if (playing) void synth.current?.play(score, beat, silent)
+  }
+  const add = (track: number, note: Note) => {
+    const next = copy(score); next.tracks[track].notes.push(note); next.tracks[track].notes.sort((a, b) => a.start - b.start)
+    commit(next); setSelection({ track, note: next.tracks[track].notes.indexOf(note) })
+    void synth.current?.preview(voiceFor(score.tracks[track]), note).catch(() => {})
+  }
+  const edit = (selected: Selection, note: Note | null) => {
+    const next = editNote(score, selected, note); commit(next)
+    if (note) setSelection(selected)
+  }
+  const undo = () => { const value = past.at(-1); if (!value) return; setFuture(current => [copy(score), ...current]); setScore(copy(value)); setPast(current => current.slice(0, -1)); setSelection(null) }
+  const redo = () => { const value = future[0]; if (!value) return; setPast(current => [...current, copy(score)]); setScore(copy(value)); setFuture(current => current.slice(1)); setSelection(null) }
+  const importJson = async (file?: File) => {
+    if (!file) return
+    try {
+      if (file.size > 5e6) throw new Error('Maximum JSON size is 5 MB')
+      const parsed = JSON.parse(await file.text())
+      if (file.name.toLowerCase().includes('lineage')) { setImported(parseLineage(parsed)); notify('Version lineage loaded') }
+      else { commit(parseScore(parsed)); setPosition(0); setReport(null); notify('Score loaded') }
+      setError('')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load JSON') }
+    finally { if (scoreFile.current) scoreFile.current.value = '' }
+  }
+  const importReport = async (file?: File) => {
+    if (!file) return
+    try {
+      const result = readReport(JSON.parse(await file.text()))
+      if (!result) throw new Error('Missing valid scorecard metrics')
+      setReport(result); setError(''); notify('Theory report loaded')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load report') }
+    finally { if (reportFile.current) reportFile.current.value = '' }
+  }
+  const saveRevision = async () => {
+    try {
+      const value = await captureRevision(score, revisions.at(-1)?.id ?? null, score.title)
+      const next = [...revisions, value]; setRevisions(next); storeRevisions(next); setSelectedRevision(value.id)
+      notify(`SHA-256: ${value.music_sha256.slice(0, 12)}…`)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save revision') }
+  }
+  const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
+  const exportMidi = () => saveBlob(new Blob([encodeMidi(score)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const exportTree = () => saveBlob(new Blob([JSON.stringify({ nodes: revisions.map(({ score: _score, ...node }) => node), head: revisions.at(-1)?.id ?? null }, null, 2)], { type: 'application/json' }), 'revision-lineage.json')
+
+  const barLength = measureBeats(score.time_signature)
+  const playhead = position * score.tempo_bpm / 60
+  const noteUpdate = (key: 'velocity' | 'duration', value: number) => {
+    if (!selection || !chosen) return
+    edit(selection, { ...chosen, [key]: value })
+  }
+  return <main className="daw min-h-screen bg-[#f6f7f9] px-3 py-4 text-slate-900 sm:px-5">
+    <input className="hidden" ref={scoreFile} type="file" accept=".json,application/json" aria-label="Open score or lineage" onChange={event => void importJson(event.target.files?.[0])} />
+    <input className="hidden" ref={reportFile} type="file" accept=".json,application/json" aria-label="Open theory report" onChange={event => void importReport(event.target.files?.[0])} />
+    <div className="mx-auto max-w-[1480px] space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-3"><span className="rounded-xl bg-violet-600 p-2.5 text-white"><FileMusic size={21} /></span><div>
+          {titleEdit ? <form onSubmit={event => { event.preventDefault(); commit({ ...score, title: titleInput.trim() || 'Untitled' }); setTitleEdit(false) }}>
+            <input autoFocus aria-label="Score title" className="w-56 border-b border-violet-400 text-base font-bold outline-none" value={titleInput} onChange={event => setTitleInput(event.target.value)} />
+          </form> : <button type="button" onClick={() => { setTitleInput(score.title); setTitleEdit(true) }} className="max-w-[60vw] truncate text-left font-bold hover:text-violet-700">{score.title} <span className="text-xs text-slate-400">✎</span></button>}
+          <p className="text-xs text-slate-500">Browser music workstation · {score.key} · {score.style}</p>
+        </div></div>
+        <div className="flex flex-wrap gap-2">
+          <button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={14} />Open</button>
+          <button className="tool" onClick={exportJson}><FileJson size={14} />JSON</button>
+          <button className="tool" onClick={exportMidi}><FileMusic size={14} />MIDI</button>
+          <button className="tool" onClick={undo} disabled={!past.length}><RotateCcw size={14} />Undo</button>
+          <button className="tool" onClick={redo} disabled={!future.length}><RotateCcw className="rotate-180" size={14} />Redo</button>
+          <button className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => void saveRevision()}><Save className="mr-1 inline" size={14} />Save version</button>
+        </div>
+      </header>
+      {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-3">
+            <div className="flex min-w-52 flex-1 items-center gap-2">
+              <button aria-label={playing ? 'Pause playback' : 'Play score'} onClick={() => playing ? pause() : void play()} className="rounded-full bg-violet-600 p-2 text-white">{playing ? <Pause size={16} /> : <Play size={16} fill="currentColor" />}</button>
+              <button aria-label="Stop playback" onClick={() => { stop(); setPosition(0) }} className="rounded-full border p-2 text-slate-600"><span className="block size-2 rounded-sm bg-current" /></button>
+              <span className="text-[10px] tabular-nums text-slate-500">{position.toFixed(1)}s</span>
+              <input className="min-w-16 flex-1 accent-violet-600" aria-label="Playback position" type="range" min="0" max={duration} step=".05" value={position} onChange={event => seek(Number(event.target.value) * score.tempo_bpm / 60)} />
+              <span className="text-[10px] tabular-nums text-slate-500">{duration.toFixed(1)}s</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><Gauge size={14} className="text-violet-600" /><input aria-label="Tempo BPM" className="w-12 bg-transparent text-center font-semibold" type="number" min="40" max="220" value={score.tempo_bpm} onChange={event => { const bpm = Number(event.target.value); if (bpm >= 40 && bpm <= 220) commit(withTiming({ ...score, tempo_bpm: bpm })) }} /> BPM</label>
+              <select aria-label="Time signature" className="rounded-lg bg-slate-50 px-2 py-1.5" value={score.time_signature} onChange={event => { const meter = event.target.value; const length = measureBeats(meter); const beats = Math.ceil(score.total_beats / length) * length; commit({ ...score, time_signature: meter, total_beats: beats, duration_seconds: beats * 60 / score.tempo_bpm }) }}>
+                {['4/4', '3/4', '6/8', '5/4'].map(value => <option key={value}>{value}</option>)}
+              </select>
+              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><SlidersHorizontal size={13} />Snap<select aria-label="Grid snap" className="bg-transparent" value={snap} onChange={event => setSnap(Number(event.target.value))}>{snapOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              <button aria-label="Zoom out" className="tool !p-1.5" onClick={() => setZoom(value => Math.max(16, value - 3))}>−</button><span className="text-slate-500">{Math.round(zoom / 30 * 100)}%</span><button aria-label="Zoom in" className="tool !p-1.5" onClick={() => setZoom(value => Math.min(76, value + 3))}><Plus size={13} /></button>
+            </div>
+          </div>
+          <div className="flex overflow-x-auto bg-[#171b25]">
+            <div className="sticky left-0 z-10 shrink-0 bg-[#171b25]">
+              <div className="flex h-[30px] items-center px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Tracks</div>
+              {score.tracks.map((track, index) => <div key={index} className="flex h-[46px] items-center gap-2 border-t border-slate-700 px-2" style={{ width: 220, background: trackIndex === index ? '#252b38' : undefined }}>
+                <i className="size-2 shrink-0 rounded-full" style={{ background: trackColor(index) }} /><button className="min-w-0 flex-1 truncate text-left text-xs text-slate-200" onClick={() => setTrackIndex(index)}>{track.name}</button>
+                <select aria-label={`${track.name} instrument`} value={voiceFor(track)} className="w-[82px] rounded bg-slate-800 py-1 text-[10px] text-slate-300" onChange={event => commit(setVoice(score, index, event.target.value as Voice))}>{voiceOptions.map(voice => <option key={voice}>{voice}</option>)}</select>
+                <button aria-label={muted.has(index) ? `Unmute ${track.name}` : `Mute ${track.name}`} className="text-slate-400" onClick={() => { setSolo(null); setMuted(old => { const next = new Set(old); next.has(index) ? next.delete(index) : next.add(index); return next }) }}>{muted.has(index) ? <VolumeX size={14} /> : <Volume2 size={14} />}</button>
+                <button aria-label={solo === index ? `Unsolo ${track.name}` : `Solo ${track.name}`} className={solo === index ? 'font-bold text-amber-400' : 'text-slate-500'} onClick={() => setSolo(solo === index ? null : index)}>S</button>
+              </div>)}
+              <div className="flex h-10 items-center px-3 text-[10px] text-slate-500">Click · drag · resize · Alt-click delete</div>
+            </div>
+            <div className="flex-1">
+              <div className="flex h-[30px] items-center justify-between border-b border-slate-700 px-3 text-[10px] text-slate-400"><span>PIANO ROLL · 36–84 MIDI pitch</span><span>{score.tracks.reduce((sum, track) => sum + track.notes.length, 0)} notes</span></div>
+              <div className="h-[276px] min-w-[680px] overflow-auto"><div style={{ minWidth: Math.max(900, zoom * Math.max(32, score.total_beats) + 60) }}>
+                <PianoRoll score={score} activeTrack={trackIndex} selected={selection} cursor={playhead} muted={silent} snap={snap} zoom={zoom} onSelect={setSelection} onAdd={add} onUpdate={edit} onSeek={seek} />
+              </div></div>
+              <div className="flex h-10 items-center justify-between border-t border-slate-700 px-3 text-[10px] text-slate-500">{score.time_signature} · {score.total_beats / barLength} bars · {allNoteCount(score)} notes
+                <button className="text-violet-300 hover:text-white" onClick={() => { const next = copy(score); for (const track of next.tracks) track.notes.push(...track.notes.filter(note => note.start < barLength).map(note => ({ ...note, start: note.start + score.total_beats }))); next.total_beats += barLength; commit(next); notify('Added a deterministic bar from the opening motif') }}>Extend +1 bar</button>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t p-3 text-[10px] text-slate-500"><span><Headphones className="mr-1 inline text-violet-600" size={14} />Local Web Audio synthesis · no backend or SoundFont</span><span>Import/export valid music_json and multi-track MIDI</span></div>
+        </div>
+        <aside className="space-y-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="mb-3 text-sm font-semibold">Note inspector</h2>
+            {chosen && selection ? <div className="space-y-4">
+              <p className="text-xs text-slate-500">Track {selection.track + 1} · pitch {chosen.pitch} · beat {chosen.start.toFixed(2)}</p>
+              <label className="block text-xs text-slate-500">Velocity <b className="float-right">{chosen.velocity}</b><input className="mt-2 w-full accent-violet-600" aria-label="Note velocity" type="range" min="1" max="127" value={chosen.velocity} onChange={event => noteUpdate('velocity', Number(event.target.value))} /></label>
+              <label className="block text-xs text-slate-500">Duration <b className="float-right">{chosen.duration.toFixed(2)} beats</b><input className="mt-2 w-full accent-violet-600" aria-label="Note duration" type="range" min={snap} max="8" step={snap} value={clamp(chosen.duration, snap, 8)} onChange={event => noteUpdate('duration', Number(event.target.value))} /></label>
+              <button className="w-full rounded-lg border border-red-100 py-2 text-xs text-red-600 hover:bg-red-50" onClick={() => edit(selection, null)}>Delete note</button>
+            </div> : <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">Click an empty piano-roll cell to add a note. Drag notes to change pitch or timing; drag the right edge to resize. Use Alt-click or Delete to remove.</p>}
+          </section>
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-1 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-semibold"><Activity size={15} className="text-violet-600" />Theory scorecard</h2><button aria-label="Import score report" title="Load theory report JSON" className="text-slate-400 hover:text-violet-600" onClick={() => reportFile.current?.click()}><Upload size={14} /></button></div>
+            <p className="mb-2 text-[10px] text-slate-400">Deterministic analysis {report ? '· imported report' : '· browser'}</p><Radar values={metrics} />
+            <div className="mt-2 space-y-1 text-[10px]">{analysis.warnings.length ? analysis.warnings.map((warning, index) => <p key={index} className="rounded bg-amber-50 p-2 text-amber-800">• {warning}</p>) : <p className="rounded bg-emerald-50 p-2 text-emerald-800">✓ Key fit and rhythm look consistent.</p>}</div>
+            {report && <button className="mt-2 text-[10px] text-violet-600" onClick={() => setReport(null)}>Use browser analysis</button>}
+          </section>
+        </aside>
+      </section>
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4"><div><h2 className="flex items-center gap-2 text-sm font-semibold"><GitBranch size={15} className="text-violet-600" />Version tree</h2><p className="mt-1 text-[10px] text-slate-400">SHA-256 fingerprints · note and measure diffs</p></div><div className="flex gap-2"><button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={13} />Load lineage</button><button className="tool" disabled={!revisions.length} onClick={exportTree}><Download size={13} />Export tree</button></div></div>
+        <div className="grid min-h-36 lg:grid-cols-2"><div className="max-h-56 overflow-y-auto p-3">
+          {tree.length || imported.length ? <ol>{tree.map(({ node, depth }) => <li key={node.id}><button className={`flex w-full items-center gap-2 rounded px-2 py-2 text-left text-xs hover:bg-violet-50 ${node.id === selectedRevision ? 'bg-violet-50' : ''}`} style={{ paddingLeft: 8 + depth * 16 }} onClick={() => setSelectedRevision(node.id)}><i className="size-2 rounded-full bg-violet-500" /><span className="flex-1 truncate">{node.title}</span><code className="text-[9px] text-slate-400">{node.music_sha256.slice(0, 10)}</code></button>
+            {node.id === selectedRevision && <div className="flex gap-3 pb-2 pl-8"><button className="text-[10px] text-violet-600" onClick={() => { commit(node.score); setPosition(0) }}>Restore</button><button className="text-[10px] text-red-500" onClick={() => { const next = revisions.filter(item => item.id !== node.id); setRevisions(next); storeRevisions(next); setSelectedRevision(null) }}>Delete snapshot</button></div>}</li>)}
+            {flattenTree(imported).map(({ node, depth }) => <li key={`import-${node.id}`} className="px-2 py-1 text-xs text-slate-500" style={{ paddingLeft: 8 + depth * 16 }}>• {node.title} <code className="text-[9px]">{node.music_sha256?.slice(0, 10)}</code></li>)}</ol> : <div className="flex h-28 flex-col items-center justify-center text-xs text-slate-400"><GitBranch className="mb-2 text-violet-400" size={18} />Save a version to start the tree.</div>}
+        </div><div className="border-t p-4 lg:border-l lg:border-t-0">
+          {revision && diff ? <><p className="mb-3 text-xs font-semibold">{parent?.title ?? 'Initial'} → {revision.title}</p><div className="grid grid-cols-4 gap-2 text-center">{[[diff.added, 'Added'], [diff.modified, 'Changed'], [diff.removed, 'Removed'], [diff.measures.length, 'Bars']].map(([value, label]) => <div key={String(label)} className="rounded bg-slate-50 p-2"><b className="block text-lg text-violet-600">{value}</b><span className="text-[9px] text-slate-400">{label}</span></div>)}</div><p className="mt-3 text-[10px] text-slate-500">Changed measures: {diff.measures.join(', ') || 'none'}. {diff.tempoChanged && 'Tempo changed. '}{diff.meterChanged && 'Meter changed.'}</p></> : <p className="flex h-full items-center justify-center text-center text-xs text-slate-400">Choose a saved version to compare its score.</p>}
+        </div></div>
+      </section>
+      <footer className="flex justify-between text-[10px] text-slate-400"><span>Composer Workstation v2.0 · Browser-native editor</span><span>Audio is synthesized locally and never uploaded.</span></footer>
+      {message && <div role="status" className="fixed bottom-5 right-5 rounded-xl bg-slate-900 px-4 py-3 text-xs text-white shadow-xl">{message}</div>}
+    </div>
+  </main>
+}
+function allNoteCount(score: Score) { return score.tracks.reduce((sum, track) => sum + track.notes.length, 0) }

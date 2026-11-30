@@ -44,7 +44,7 @@ public class MusicService {
     private String outputDir;
 
     /** Python 解释器路径 */
-    @Value("${music-platform.pipeline.python}")
+    @Value("${music-platform.pipeline.python:python3}")
     private String pythonPath;
 
     /** 管线脚本目录 */
@@ -396,7 +396,7 @@ public class MusicService {
 
         // 构建命令
         List<String> command = new ArrayList<>();
-        command.add(pythonPath);
+        command.add(pythonCommand());
         command.add(pipelineScript.toString());
         Path requestFile = null;
         if ("revise".equalsIgnoreCase(mode) || request.length() > 3000) {
@@ -1209,7 +1209,7 @@ public class MusicService {
             log.info("管线未配置 python 路径");
             return false;
         }
-        if (!new File(pythonPath).exists()) {
+        if (!isExecutableOnPath(pythonPath)) {
             log.info("Python 解释器不存在: {}", pythonPath);
             return false;
         }
@@ -1231,6 +1231,25 @@ public class MusicService {
             return false;
         }
         return true;
+    }
+
+    private static String pythonCommand() {
+        String configured = System.getenv("MUSIC_PLATFORM_PIPELINE_PYTHON");
+        return configured == null || configured.isBlank() ? "python3" : configured;
+    }
+
+    private static boolean isExecutableOnPath(String command) {
+        Path executable = Path.of(command);
+        if (executable.isAbsolute() || executable.getParent() != null) {
+            return Files.isRegularFile(executable) && Files.isExecutable(executable);
+        }
+        String searchPath = System.getenv("PATH");
+        if (searchPath == null) return false;
+        for (String directory : searchPath.split(java.util.regex.Pattern.quote(File.pathSeparator))) {
+            Path candidate = Path.of(directory).resolve(executable);
+            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) return true;
+        }
+        return false;
     }
 
     /**

@@ -8,7 +8,6 @@ from gpt_music_client import generate_music_json
 from prompt_builder import build_prompt
 from validate_music_json import validate_music_json
 
-
 ROOT = Path(__file__).resolve().parent
 OUTPUTS = ROOT / "outputs"
 

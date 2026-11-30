@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parent
 TEMPLATE_PATH = ROOT / "prompts" / "music_json_prompt_template.md"
 

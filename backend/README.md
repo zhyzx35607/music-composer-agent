@@ -19,9 +19,9 @@
 
 | 项 | 选型 | 说明 |
 |---|---|---|
-| 语言 | Java 22 | `D:\Program Files\Java\jdk-22` |
+| 语言 | Java 17 | Spring Boot 3 的长期支持基线 |
 | 框架 | Spring Boot 3.3.1 | Web + JPA + Validation |
-| 构建 | Maven 3.9.7 | 已配阿里云镜像 |
+| 构建 | Maven 3.9.7 | Maven Central |
 | 数据库 | SQLite | 文件型 `music_platform.db`，JPA 自动建表 |
 | ORM | Spring Data JPA + Hibernate | SQLite 方言（Hibernate Community Dialects） |
 | API 文档 | SpringDoc OpenAPI 2.6 | Swagger UI |
@@ -38,12 +38,6 @@ backend/
 ├── application.yml                        # 配置（端口、数据库、管线、上传）
 ├── music_platform.db                      # SQLite 数据库（启动时自动生成）
 ├── API.md                                 # 完整接口文档（给前端）
-├── 任务书与记忆文档/
-│   ├── music_agent_division_plan.md       # 团队原始 9 天任务书
-│   ├── 后端第二阶段改进任务书.md           # 后端改造完整方案
-│   ├── BACKEND_PROGRESS.md                # 开发进度跟踪
-│   ├── 第二阶段前端对接文档.md             # 给成员 A 的对接说明
-│   └── 第二阶段智能体对接文档.md           # 给成员 C 的管线说明
 │
 └── src/main/java/com/musicplatform/
     ├── MusicPlatformApplication.java      # 启动入口
@@ -88,7 +82,7 @@ backend/
 
 ## 3. 功能列表
 
-### 3.1 核心功能（Track 模型 + 回炉 = 第二阶段完成）
+### 3.1 核心功能（Track 模型与版本修订）
 
 | 功能 | 说明 |
 |---|---|
@@ -368,17 +362,16 @@ JPA `ddl-auto: update` 自动建表。
 
 ### 前置条件
 
-- **JDK 22** — `D:\Program Files\Java\jdk-22`
-- **Maven 3.9.7** — `C:\Users\Lenovo\apache-maven-3.9.7`
-- **Python 3.14** — `C:/Python314/python.exe`（管线调用，可选）
+- **JDK 17**
+- **Maven 3.9+**
+- **Python 3.12+** — 可使用 `MUSIC_PYTHON` 指定解释器（管线调用，可选）
 - **FluidSynth + SoundFont**（管线生成 WAV 用，可选）
 
 ### 启动命令
 
 ```bash
 cd backend
-set JAVA_HOME=D:\Program Files\Java\jdk-22
-C:\Users\Lenovo\apache-maven-3.9.7\bin\mvn spring-boot:run
+mvn spring-boot:run
 ```
 
 或在 IDE 中直接运行 `MusicPlatformApplication.main()`。
@@ -398,6 +391,7 @@ C:\Users\Lenovo\apache-maven-3.9.7\bin\mvn spring-boot:run
 | 地址 | 说明 |
 |---|---|
 | `http://localhost:8080` | 后端服务 |
+| `http://localhost:8080/#/workstation` | 浏览器钢琴卷帘工作站 |
 | `http://localhost:8080/swagger-ui.html` | Swagger 在线接口调试 |
 | `http://localhost:8080/api/health` | 健康检查 |
 | `http://localhost:8080/outputs/{filename}` | 静态文件（MIDI / WAV） |

@@ -26,7 +26,6 @@ from revision_plan import (
 from score_to_gpt_context import convert_score_to_midi, score_to_context, score_to_music_json
 from validate_music_json import load_music_json, validate_music_json
 
-
 ROOT = Path(__file__).resolve().parent
 OUTPUTS = ROOT / "outputs"
 

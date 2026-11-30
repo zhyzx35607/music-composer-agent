@@ -389,7 +389,7 @@ public class FileService {
         Files.write(tempFile, content);
 
         List<String> command = new ArrayList<>();
-        command.add(pythonPath);
+        command.add(System.getenv().getOrDefault("MUSIC_PLATFORM_PIPELINE_PYTHON", "python3"));
         command.add(script.toString());
         command.add(tempFile.toString());
         command.add("--max-events");

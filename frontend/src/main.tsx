@@ -10,6 +10,8 @@ import AboutPage from './pages/AboutPage.tsx'
 import CompliancePage from './pages/CompliancePage.tsx'
 import CopyrightPage from './pages/CopyrightPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
+import Workstation from './daw/Workstation.tsx'
+import WorkstationShell from './daw/WorkstationShell.tsx'
 import './index.css'
 
 // 预连接 Google Fonts 以提升性能
@@ -55,6 +57,15 @@ const router = createBrowserRouter([
   },
 ])
 
+if (window.location.pathname === '/workstation' || window.location.hash.startsWith('#/workstation')) {
+  const hashRouter = createBrowserRouter([
+    { path: '*', element: <WorkstationShell /> },
+  ], { basename: '/' })
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode><ErrorBoundary><RouterProvider router={hashRouter} /></ErrorBoundary></StrictMode>,
+  )
+} else {
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <APIProvider>
@@ -64,3 +75,4 @@ createRoot(document.getElementById('root')!).render(
     </APIProvider>
   </StrictMode>,
 )
+}

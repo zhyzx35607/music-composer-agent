@@ -1,126 +1,74 @@
-# 音乐创作智能体平台（二型甲）
+# Music Composer Agent v2.0 · 音乐编曲智能体
 
-这是可运行提交版，只保留程序源码、FluidSynth 运行文件和必要说明，不包含个人报告、数据库、生成音频、缓存、API Key、`node_modules` 或编译目录。
+An open-source AI arranging engine and browser piano-roll workstation. Create an original arrangement offline, inspect its theory report, edit the notes, and export the result as MIDI or `music_json`.
 
-## 1. 功能
+可离线生成原创编曲、检查乐理、用多轨钢琴卷帘编辑并导出 MIDI 或 `music_json` 的开源音乐工作站。浏览器通过 Web Audio 合成试听，无需 API Key、后端或 SoundFont。
 
-- 自然语言生成纯音乐：GPT -> `music_json` -> MIDI -> WAV。
-- 上传 MusicXML、MXL、XML、MIDI 作为乐谱输入。
-- “保持原曲、转 WAV、变快、变慢”走确定性转换，不让 GPT 重写原曲。
-- 复杂改编和反馈修改使用结构化 `revision_plan`。
-- 保存父子版本、Prompt、AI 记录、manifest 和 SHA-256 证据。
-- 提供合规检测与版权存证联调接口。
+[Open the browser workstation / 打开在线工作站](https://zhyzx35607.github.io/music-composer-agent/#/workstation)
 
-## 2. 运行环境
+## Quick start / 快速开始
 
-- Windows 10/11
-- Java 22
-- Node.js 20 或更高版本
-- Python 3.10 或更高版本
-- PowerShell 5.1 或更高版本
-- 可用的 OpenAI-compatible Chat Completions API
+Run the browser editor locally with Node.js 22.12 or later:
 
-Maven Wrapper 和 Windows x64 FluidSynth 已包含在仓库中。
-
-## 3. SoundFont
-
-GitHub 普通文件上限为 100 MB，项目原用的 `FluidR3_GM.sf2` 为 141.5 MB，因此本提交不包含该文件。
-
-运行前请准备任意 General MIDI 兼容 `.sf2`，推荐将其放到：
-
-```text
-agent/soundfonts/FluidR3_GM.sf2
+```sh
+cd frontend
+npm ci
+npm run dev
 ```
 
-也可以在启动时指定其他路径：
+Open [the workstation](http://localhost:3000/#/workstation). Pick a track, click the grid to add notes, and drag notes to edit the arrangement. Press Play to hear the tracks together. Export MIDI for a sequencer or `music_json` for editing and analysis.
 
-```powershell
-.\start.ps1 -SoundFontPath 'D:\SoundFonts\your-soundfont.sf2'
+打开工作站后，选轨并在网格上添加或拖动音符，点击播放进行多轨试听。MIDI 可导入其他音序器；`music_json` 可继续编辑或做乐理分析。
+
+## Architecture / 架构
+
+| Layer / 层 | Responsibility / 职责 |
+| --- | --- |
+| [Python agent](agent/) | Offline arrangements, theory scorecards, MIDI, deterministic revisions and SHA-256 evidence / 离线编曲、乐理评分、MIDI、确定性修订及 SHA-256 证据 |
+| [React + Canvas](frontend/) | Multi-track piano roll, Web Audio instruments, version branches and comparison, export / 多轨钢琴卷帘、原生音频合成、版本分支比较、导出 |
+| [Spring Boot](backend/) | Optional API, SQLite history, uploads and AI-assisted orchestration / 可选的 API、SQLite 历史、上传与 AI 编曲调度 |
+
+The offline styles are classical piano sonata, lo-fi hip-hop, jazz II–V–I swing, Japanese pop, synthwave, and cinematic strings. Theory analysis reports how well the parts fit the key, how measures add up, which chords and progressions they form, and where players may encounter range or voice-leading issues.
+
+确定性生成器提供古典钢琴奏鸣曲、Lo-Fi Hip-Hop、爵士 II–V–I 摇摆、日系流行、Synthwave 和电影弦乐。乐理报告按声部检查调内比例、小节时值、和声功能、音域和声部进行。
+
+## Offline CLI / 离线命令行
+
+From the repository root, install the Python dependencies and generate an original jazz arrangement:
+
+```sh
+python -m pip install -r agent/requirements-dev.txt
+python -m agent.generators jazz --seed 42 --output agent/gpt_music_pipeline/outputs/demo
 ```
 
-详见 [agent/soundfonts/README.md](agent/soundfonts/README.md)。
+The command writes `demo.json`, `demo.mid`, and `demo.theory.json`. Run it with the same seed and arguments to reproduce the arrangement. Available style IDs: `classical`, `lofi`, `jazz`, `jpop`, `synthwave`, and `cinematic`.
 
-## 4. 首次安装
+命令会生成编曲 JSON、标准多轨 MIDI 和乐理报告。同一组参数和种子可重现同一份编曲。
 
-在项目根目录打开 PowerShell：
+## Full stack / 全栈运行
 
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\setup.ps1
+```sh
+docker compose up --build --wait
+# Open http://localhost:8080/
+docker compose down --remove-orphans
 ```
 
-脚本会：
+Docker keeps SQLite, uploads and generated files in the named data volume. To use the optional AI provider, set `MUSIC_API_KEY`, `MUSIC_MODEL`, and, for a compatible provider, `MUSIC_API_BASE_URL` before starting Compose. Server WAV rendering uses FluidSynth and needs a General MIDI SoundFont. To enable it with Docker, mount the SoundFont read-only and set `MUSIC_PLATFORM_PIPELINE_SOUNDFONT_PATH` to the mounted path.
 
-1. 检查 Java、Node.js、npm 和 Python。
-2. 创建根目录 `.venv`。
-3. 安装 Python 依赖。
-4. 执行 `npm ci` 安装前端依赖。
-5. 检查 FluidSynth 和 SoundFont。
+容器中的数据卷保存 SQLite、上传文件和生成结果。AI 改编可通过环境变量配置；服务端 MIDI 转 WAV 需要单独提供兼容的 SoundFont。浏览器播放无需这些配置。详见[后端 API](backend/API.md)与 [SoundFont 配置](agent/soundfonts/README.md)。
 
-## 5. 配置 API
+## Verification / 验证
 
-不要把真实 Key 写进代码或提交到 Git。
+Use Python 3.12, Java 17 with Maven, and Node.js 22:
 
-```powershell
-$env:MUSIC_API_KEY='你的 API Key'
-$env:MUSIC_API_BASE_URL='https://api.openai.com/v1'
-$env:MUSIC_MODEL='服务商实际支持的模型名'
+```sh
+python -m pip install -r agent/requirements-dev.txt
+python -m pytest agent
+ruff check agent
+(cd backend && mvn test)
+(cd frontend && npm ci && npm test && VITE_DEFAULT_WORKSTATION=true npm run build)
 ```
 
-第三方 OpenAI-compatible 服务通常也要求 Base URL 以 `/v1` 结尾。
+[GitHub Actions](.github/workflows/ci.yml) runs these checks and deploys the workstation to GitHub Pages when they pass on `main`. The repository's Pages source is GitHub Actions.
 
-## 6. 一键启动
-
-```powershell
-.\start.ps1
-```
-
-脚本会打开两个终端窗口：
-
-- 后端：`http://localhost:8080`
-- 前端：`http://localhost:3000`
-- 健康检查：`http://localhost:8080/api/health`
-- Swagger：`http://localhost:8080/swagger-ui.html`
-
-若不希望打开两个新窗口，可分别运行：
-
-```powershell
-.\start-backend.ps1
-.\start-frontend.ps1
-```
-
-## 7. 验证
-
-```powershell
-.\verify.ps1
-```
-
-验证内容包括 Python 单元测试、Spring Boot 编译和前端生产构建。SoundFont 缺失只会给出提示，不影响源码编译，但实际 MIDI 转 WAV 时必须提供。
-
-## 8. 输出位置
-
-程序运行后统一输出到：
-
-```text
-agent/gpt_music_pipeline/outputs/
-```
-
-该目录中的 JSON、MIDI、WAV、Prompt、AI 记录和上传文件均被 Git 忽略。
-
-## 9. 手动启动后端
-
-```powershell
-cd backend
-$env:MUSIC_PLATFORM_PIPELINE_PYTHON=(Resolve-Path '..\.venv\Scripts\python.exe').Path
-$env:MUSIC_PLATFORM_PIPELINE_SOUNDFONT_PATH=(Resolve-Path '..\agent\soundfonts\FluidR3_GM.sf2').Path
-.\mvnw.cmd spring-boot:run
-```
-
-Spring Boot 启动后停在日志界面是正常现象，不要关闭该终端。
-
-## 10. 注意事项
-
-- 后端进入 `mock=true` 并生成 5 秒占位音频，表示完整管线执行失败，不是 GPT 只生成了 5 秒。
-- 合规检测和版权登记当前是联调/Mock 实现，不代表已接入真实版权库或真实区块链。
-- 上传 MXL 的兼容性不如 MusicXML 和 MIDI，演示优先使用 `.musicxml`、`.xml`、`.mid`。
-
+Project code is licensed under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for the separate terms of bundled dependencies. / 项目代码采用 MIT 协议；第三方组件适用各自的许可条款。

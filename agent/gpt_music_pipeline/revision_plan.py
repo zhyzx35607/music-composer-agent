@@ -7,8 +7,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from validate_music_json import validate_music_json
-
+if __package__:
+    from .validate_music_json import validate_music_json
+else:
+    from validate_music_json import validate_music_json
 
 PLAN_VERSION = "1.0"
 ALLOWED_OPERATION_TYPES = {

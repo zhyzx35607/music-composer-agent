@@ -108,6 +108,7 @@ export function APIProvider({ children }: APIProviderProps) {
         hasLoadedRef.current = true;
       } catch {
         handleHistoryError(setError, setHistory);
+        setCurrentVersion(mockCurrentVersion);
         hasLoadedRef.current = true;
       }
     };

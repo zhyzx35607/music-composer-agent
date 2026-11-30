@@ -5,7 +5,6 @@ import math
 from pathlib import Path
 from typing import Any
 
-
 REQUIRED_TOP_LEVEL = {
     "version",
     "title",

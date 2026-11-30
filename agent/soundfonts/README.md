@@ -17,6 +17,6 @@ agent/soundfonts/FluidR3_GM.sf2
 Alternatively, run the root startup script with another `.sf2` path:
 
 ```powershell
-.\start.ps1 -SoundFontPath 'D:\SoundFonts\another.sf2'
+.\start.ps1 -SoundFontPath '<path-to-your-soundfont.sf2>'
 ```
 

@@ -9,11 +9,11 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
-
 PIPELINE_DIR = Path(__file__).resolve().parents[1]
 if str(PIPELINE_DIR) not in sys.path:
     sys.path.insert(0, str(PIPELINE_DIR))
 
+import run_music_pipeline  # noqa: E402
 from revision_plan import (  # noqa: E402
     RevisionPlanValidationError,
     apply_revision_plan,
@@ -21,7 +21,6 @@ from revision_plan import (  # noqa: E402
     deterministic_tempo_plan,
     validate_revision_plan,
 )
-import run_music_pipeline  # noqa: E402
 from score_to_gpt_context import score_to_music_json  # noqa: E402
 from validate_music_json import validate_music_json  # noqa: E402
 

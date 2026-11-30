@@ -41,11 +41,11 @@ springdoc:
 
 # 输出文件目录（智能体管线输出到此目录）
 music-platform:
-  output-dir: ../agent/gpt_music_pipeline/outputs
+  output-dir: ${MUSIC_PLATFORM_OUTPUT_DIR:../agent/gpt_music_pipeline/outputs}
 
   pipeline:
-    python: C:/Python314/python.exe
-    script-dir: ../agent/gpt_music_pipeline
+    python: ${MUSIC_PYTHON:python3}
+    script-dir: ${MUSIC_PLATFORM_PIPELINE_SCRIPT_DIR:../agent/gpt_music_pipeline}
     model: gpt-5.5
     timeout: 240
     fluidsynth-path:

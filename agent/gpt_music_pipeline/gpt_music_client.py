@@ -6,7 +6,6 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_MODEL = "gpt-5.5"
 SYSTEM_PROMPT = "You generate strict JSON music data for a MIDI renderer. Return JSON only."

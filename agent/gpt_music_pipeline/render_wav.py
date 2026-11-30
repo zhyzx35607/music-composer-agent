@@ -5,7 +5,6 @@ import subprocess
 import wave
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent
 DEFAULT_FLUIDSYNTH = ROOT.parent / "tools" / "fluidsynth" / "fluidsynth-v2.5.6-win10-x64-cpp11" / "bin" / "fluidsynth.exe"
 DEFAULT_SOUNDFONT = ROOT.parent / "soundfonts" / "FluidR3_GM.sf2"

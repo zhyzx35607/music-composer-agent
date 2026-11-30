@@ -3,7 +3,7 @@
  * 提供统一的 Toast 消息显示功能
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -26,6 +26,8 @@ const generateToastId = (): string => {
 // Toast hook
 export function useToast() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => () => { timers.current.forEach(clearTimeout); timers.current.clear() }, []);
 
   const addToast = useCallback((message: string, type: ToastType = 'info', duration: number = 3000) => {
     // 使用更安全的 ID 生成方式
@@ -34,15 +36,20 @@ export function useToast() {
     setToasts((prev) => [...prev, { id, message, type, duration }]);
 
     if (duration > 0) {
-      setTimeout(() => {
+      const timeout = setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
+        timers.current.delete(id);
       }, duration);
+      timers.current.set(id, timeout);
     }
 
     return id;
   }, []);
 
   const removeToast = useCallback((id: string) => {
+    const timeout = timers.current.get(id);
+    if (timeout) clearTimeout(timeout);
+    timers.current.delete(id);
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 

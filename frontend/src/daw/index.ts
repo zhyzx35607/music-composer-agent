@@ -1,0 +1,5 @@
+export * from './score'
+export * from './midi'
+export * from './synth'
+export * from './analysis'
+export * from './revisions'

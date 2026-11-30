@@ -6,7 +6,10 @@ import struct
 from pathlib import Path
 from typing import Any
 
-from validate_music_json import validate_music_json
+try:
+    from .validate_music_json import validate_music_json
+except ImportError:
+    from validate_music_json import validate_music_json
 
 
 DEFAULT_TICKS_PER_BEAT = 480

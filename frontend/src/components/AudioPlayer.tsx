@@ -27,7 +27,9 @@ export default function AudioPlayer({ audioUrl, mock }: AudioPlayerProps) {
         <Music className="h-5 w-5 text-accent" />
         音频播放器
       </h3>
-      <audio src={audioUrl} controls className="w-full" />
+      <audio src={audioUrl} controls className="w-full">
+        <track kind="captions" />
+      </audio>
     </div>
   )
 }
