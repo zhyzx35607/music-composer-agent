@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Download, FileJson, FileMusic, GitBranch, Gauge, Headphones, Pause, Play, Plus, RotateCcw, Save, SlidersHorizontal, Sparkles, Upload, Volume2, VolumeX } from 'lucide-react'
 import PianoRoll from './PianoRoll'
+import BackingBandPanel from './BackingBandPanel'
 import VariationsPanel from './VariationsPanel'
 import LeadSheetPanel from './LeadSheetPanel'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
@@ -82,13 +83,15 @@ export default function Workstation() {
     setFuture([]); setScore(withTiming(next)); setSelection(null)
   }
   const stop = () => { synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
-  const play = async () => {
+  const playScore = async (target: Score, from: number, mutedTracks: ReadonlySet<number>) => {
+    stop()
     try {
       const instance = new Synth(); synth.current = instance
-      await instance.play(score, position * score.tempo_bpm / 60, silent)
+      await instance.play(target, from, mutedTracks)
       setPlaying(true)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Audio playback failed') }
   }
+  const play = async () => playScore(score, position * score.tempo_bpm / 60, silent)
   const pause = () => {
     const beat = synth.current?.position() ?? position * score.tempo_bpm / 60
     setPosition(beat * 60 / score.tempo_bpm); stop()
@@ -195,6 +198,10 @@ export default function Workstation() {
         }} />
       </div>
       <LeadSheetPanel score={score} onPlaybackStart={stop} />
+      <BackingBandPanel score={score} onArrange={arranged => {
+        stop(); commit(arranged); setPosition(0); setTrackIndex(Math.max(0, arranged.tracks.length - 3));
+        void playScore(arranged, 0, new Set())
+      }} />
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

@@ -18,6 +18,8 @@ npm run dev
 
 Open [the workstation](http://localhost:3000/#/workstation). Use **Variations** to load a MIDI melody, choose its track, adjust transpose, swing, and rhythmic simplification, then play or download the original and three new versions. Pick a track, click the grid to add notes, and drag notes to edit the arrangement. Export MIDI for a sequencer or `music_json` for editing and analysis.
 
+Load a monophonic melody in **Variations** and use **Add a backing band** to enter one chord per four-beat bar, select pop, rock, or swing, set tempo and backing volume, then click **Arrange & play**. The workspace adds separate bass, chord, and drum tracks and downloads both multitrack MIDI and a procedural-synth WAV.
+
 打开工作站后，选轨并在网格上添加或拖动音符，点击播放进行多轨试听。MIDI 可导入其他音序器；`music_json` 可继续编辑或做乐理分析。
 
 ## Architecture / 架构
@@ -62,6 +64,14 @@ music-composer export-leadsheet examples/melody.mid --format svg --out melody.sv
 ```
 
 `--track N` selects the zero-based melody track. `--quantize` accepts 4, 8, 16, or 32 subdivisions per quarter note. The browser workstation's Lead sheet panel previews its current composition with synchronized measure playback and exports the same notation formats locally. Run the sample import and both export checks with `scripts/smoke-leadsheet.sh`.
+
+Add a deterministic backing band from the repository root. Each chord fills one 4/4 bar, and the command writes both `song.mid` and `song.wav`:
+
+```sh
+python -m music_composer_agent.backing_band arrange examples/backing_band/short-melody.mid --chords "C Am F G" --style pop --bpm 100 --volume 0.8 --out ./song
+```
+
+Choose `--style pop`, `rock`, or `swing`; the exported MIDI keeps the source melody and labels the generated **Bass**, **Chords**, and **Drums** tracks. The WAV uses a bundled procedural synth, so it needs no SoundFont. See [the backing-band workflow](music_composer_agent/backing_band/README.md) and run `python scripts/smoke-backing-band.py` to arrange and inspect the example in all three styles, then play its WAV with `ffplay`.
 
 ## Full stack / 全栈运行
 
