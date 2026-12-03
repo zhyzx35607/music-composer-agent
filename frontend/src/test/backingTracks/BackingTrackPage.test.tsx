@@ -15,7 +15,7 @@ vi.mock('../../daw/synth', () => ({
   },
 }))
 
-afterEach(() => { vi.useRealTimers(); audio.beat = 0 })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); audio.beat = 0 })
 
 describe('backing track', () => {
   it('builds named MIDI parts and changes the rhythm for swing', () => {
@@ -51,5 +51,21 @@ describe('backing track', () => {
       fireEvent.click(mute)
       expect(screen.getByRole('button', { name: `Unmute ${part}` })).toHaveAttribute('aria-pressed', 'true')
     }
+  })
+
+  it('keeps the generated MIDI URL alive while the download starts', () => {
+    vi.useFakeTimers()
+    const createObjectURL = vi.fn(() => 'blob:backing-track')
+    const revokeObjectURL = vi.fn()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+    render(<BackingTrackPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download multitrack MIDI' }))
+    expect(click).toHaveBeenCalledOnce()
+    expect(createObjectURL).toHaveBeenCalledOnce()
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:backing-track')
   })
 })

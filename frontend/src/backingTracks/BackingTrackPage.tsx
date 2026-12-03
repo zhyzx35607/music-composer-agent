@@ -100,8 +100,10 @@ export default function BackingTrackPage() {
     const anchor = document.createElement('a')
     anchor.href = url
     anchor.download = `backing-track-${groove}-${bpm}bpm.mid`
+    document.body.append(anchor)
     anchor.click()
-    URL.revokeObjectURL(url)
+    anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   return (
@@ -124,7 +126,7 @@ export default function BackingTrackPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">Chord progression</h2>
-              <p className="mt-1 text-xs text-slate-500">Major: C · minor: Am or Cm · dominant seventh: G7 · rest: N.C. or –</p>
+              <p className="mt-1 text-xs text-slate-500">Major: C · minor: Am or Cm · dominant seventh: G7 · rest: N.C. or -</p>
             </div>
             <button type="button" disabled={chords.length >= 32} onClick={() => { stopPlayback(); setChords(value => [...value, 'C']) }} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
               <Plus size={15} /> Add bar
