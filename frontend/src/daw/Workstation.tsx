@@ -12,6 +12,7 @@ import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackCo
 
 const snapOptions = [[0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [1 / 3, 'Triplet']] as const
 const voiceOptions: Voice[] = ['piano', 'electric', 'strings', 'bass', 'drums']
+const PROJECT_STORAGE_KEY = 'composer-v2.project'
 const copy = <T,>(value: T): T => structuredClone(value)
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'score'
 function saveBlob(blob: Blob, name: string) {
@@ -63,7 +64,10 @@ export default function Workstation() {
   const [error, setError] = useState('')
   const [titleEdit, setTitleEdit] = useState(false)
   const [titleInput, setTitleInput] = useState('')
+  const [hasSavedProject, setHasSavedProject] = useState(() => localStorage.getItem(PROJECT_STORAGE_KEY) !== null)
   const synth = useRef<Synth | null>(null)
+  const auditionSynth = useRef<Synth | null>(null)
+  const editSession = useRef<Score | null>(null)
   const scoreFile = useRef<HTMLInputElement>(null)
   const reportFile = useRef<HTMLInputElement>(null)
   const variationsRef = useRef<HTMLDivElement>(null)
@@ -79,8 +83,25 @@ export default function Workstation() {
   const diff = parent && revision ? compareScores(parent.score, revision.score) : null
   const notify = (value: string) => { setMessage(value); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setMessage(''), 3000) }
   const commit = (next: Score) => {
+    if (editSession.current) {
+      setFuture([]); setScore(withTiming(next)); setSelection(null)
+      return
+    }
     setPast(values => [...values.slice(-99), copy(score)])
     setFuture([]); setScore(withTiming(next)); setSelection(null)
+  }
+  const beginEdit = () => { editSession.current ??= copy(score) }
+  const endEdit = () => {
+    const initial = editSession.current
+    if (!initial) return
+    editSession.current = null
+    setPast(values => [...values.slice(-99), initial])
+    setFuture([])
+  }
+  const cancelEdit = () => { editSession.current = null }
+  const auditionNote = (track: number, note: Note) => {
+    const instance = synth.current ?? (auditionSynth.current ??= new Synth())
+    void instance.preview(voiceFor(score.tracks[track]), note).catch(() => {})
   }
   const stop = () => { synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
   const playScore = async (target: Score, from: number, mutedTracks: ReadonlySet<number>) => {
@@ -108,7 +129,7 @@ export default function Workstation() {
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [playing, score.tempo_bpm, score.total_beats, duration])
-  useEffect(() => () => { synth.current?.dispose(); window.clearTimeout(timer.current) }, [])
+  useEffect(() => () => { synth.current?.dispose(); auditionSynth.current?.dispose(); window.clearTimeout(timer.current) }, [])
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
@@ -126,7 +147,7 @@ export default function Workstation() {
   const add = (track: number, note: Note) => {
     const next = copy(score); next.tracks[track].notes.push(note); next.tracks[track].notes.sort((a, b) => a.start - b.start)
     commit(next); setSelection({ track, note: next.tracks[track].notes.indexOf(note) })
-    void synth.current?.preview(voiceFor(score.tracks[track]), note).catch(() => {})
+    auditionNote(track, note)
   }
   const edit = (selected: Selection, note: Note | null) => {
     const next = editNote(score, selected, note); commit(next)
@@ -161,6 +182,29 @@ export default function Workstation() {
       notify(`SHA-256: ${value.music_sha256.slice(0, 12)}…`)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save revision') }
   }
+  const saveProject = () => {
+    localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex }))
+    setHasSavedProject(true)
+    notify('Project saved in this browser')
+  }
+  const reopenProject = () => {
+    try {
+      const saved = localStorage.getItem(PROJECT_STORAGE_KEY)
+      if (!saved) throw new Error('No saved project is available in this browser')
+      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown }
+      const next = parseScore(project.score ?? project)
+      const track = typeof project.selected_track === 'number' && project.selected_track >= 0 && project.selected_track < next.tracks.length
+        ? project.selected_track : 0
+      stop()
+      commit(next)
+      setTrackIndex(track)
+      setPosition(0)
+      setReport(null)
+      setSelection(null)
+      notify('Saved project reopened')
+      setError('')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not reopen project') }
+  }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
   const exportTree = () => saveBlob(new Blob([JSON.stringify({ nodes: revisions.map(({ score: _score, ...node }) => node), head: revisions.at(-1)?.id ?? null }, null, 2)], { type: 'application/json' }), 'revision-lineage.json')
@@ -189,6 +233,8 @@ export default function Workstation() {
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />MIDI</button>
           <button className="tool" onClick={undo} disabled={!past.length}><RotateCcw size={14} />Undo</button>
           <button className="tool" onClick={redo} disabled={!future.length}><RotateCcw className="rotate-180" size={14} />Redo</button>
+          <button className="tool" onClick={reopenProject} disabled={!hasSavedProject}><Upload size={14} />Reopen project</button>
+          <button className="tool" onClick={saveProject}><Save size={14} />Save project</button>
           <button className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => void saveRevision()}><Save className="mr-1 inline" size={14} />Save version</button>
         </div>
       </header>
@@ -226,7 +272,7 @@ export default function Workstation() {
             <div className="sticky left-0 z-10 shrink-0 bg-[#171b25]">
               <div className="flex h-[30px] items-center px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Tracks</div>
               {score.tracks.map((track, index) => <div key={index} className="flex h-[46px] items-center gap-2 border-t border-slate-700 px-2" style={{ width: 220, background: trackIndex === index ? '#252b38' : undefined }}>
-                <i className="size-2 shrink-0 rounded-full" style={{ background: trackColor(index) }} /><button className="min-w-0 flex-1 truncate text-left text-xs text-slate-200" onClick={() => setTrackIndex(index)}>{track.name}</button>
+                <i className="size-2 shrink-0 rounded-full" style={{ background: trackColor(index) }} /><button className="min-w-0 flex-1 truncate text-left text-xs text-slate-200" aria-pressed={trackIndex === index} onClick={() => { setTrackIndex(index); setSelection(null) }}>{track.name}</button>
                 <select aria-label={`${track.name} instrument`} value={voiceFor(track)} className="w-[82px] rounded bg-slate-800 py-1 text-[10px] text-slate-300" onChange={event => commit(setVoice(score, index, event.target.value as Voice))}>{voiceOptions.map(voice => <option key={voice}>{voice}</option>)}</select>
                 <button aria-label={muted.has(index) ? `Unmute ${track.name}` : `Mute ${track.name}`} className="text-slate-400" onClick={() => { setSolo(null); setMuted(old => { const next = new Set(old); next.has(index) ? next.delete(index) : next.add(index); return next }) }}>{muted.has(index) ? <VolumeX size={14} /> : <Volume2 size={14} />}</button>
                 <button aria-label={solo === index ? `Unsolo ${track.name}` : `Solo ${track.name}`} className={solo === index ? 'font-bold text-amber-400' : 'text-slate-500'} onClick={() => setSolo(solo === index ? null : index)}>S</button>
@@ -234,9 +280,11 @@ export default function Workstation() {
               <div className="flex h-10 items-center px-3 text-[10px] text-slate-500">Click · drag · resize · Alt-click delete</div>
             </div>
             <div className="flex-1">
-              <div className="flex h-[30px] items-center justify-between border-b border-slate-700 px-3 text-[10px] text-slate-400"><span>PIANO ROLL · 36–84 MIDI pitch</span><span>{score.tracks.reduce((sum, track) => sum + track.notes.length, 0)} notes</span></div>
-              <div className="h-[276px] min-w-[680px] overflow-auto"><div style={{ minWidth: Math.max(900, zoom * Math.max(32, score.total_beats) + 60) }}>
-                <PianoRoll score={score} activeTrack={trackIndex} selected={selection} cursor={playhead} muted={silent} snap={snap} zoom={zoom} onSelect={setSelection} onAdd={add} onUpdate={edit} onSeek={seek} />
+              <div className="flex h-[30px] items-center justify-between border-b border-slate-700 px-3 text-[10px] text-slate-400"><span>PIANO ROLL · {score.tracks[trackIndex]?.name ?? 'No track selected'}</span><span>{score.tracks[trackIndex]?.notes.length ?? 0} notes</span></div>
+              <div className="h-[560px] min-w-[680px] overflow-auto"><div style={{ minWidth: Math.max(900, zoom * Math.max(32, score.total_beats) + 60) }}>
+                <PianoRoll score={score} activeTrack={trackIndex} selected={selection} cursor={playhead} muted={silent} snap={snap} zoom={zoom} onSelect={setSelection} onAdd={add} onUpdate={edit} onSeek={seek}
+                  onAudition={auditionNote}
+                  onEditStart={beginEdit} onEditEnd={endEdit} onEditCancel={cancelEdit} />
               </div></div>
               <div className="flex h-10 items-center justify-between border-t border-slate-700 px-3 text-[10px] text-slate-500">{score.time_signature} · {score.total_beats / barLength} bars · {allNoteCount(score)} notes
                 <button className="text-violet-300 hover:text-white" onClick={() => { const next = copy(score); for (const track of next.tracks) track.notes.push(...track.notes.filter(note => note.start < barLength).map(note => ({ ...note, start: note.start + score.total_beats }))); next.total_beats += barLength; commit(next); notify('Added a deterministic bar from the opening motif') }}>Extend +1 bar</button>

@@ -90,6 +90,7 @@ export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score
   if (!trackCount || trackCount > 128) throw new Error('MIDI file contains an unsupported number of tracks')
 
   const sourceTracks: MidiEvent[][] = []
+  const sourceChunks: string[] = []
   const globalEvents: MidiEvent[] = []
   let offset = 8 + headerLength
   for (let index = 0; index < trackCount; index++) {
@@ -98,6 +99,7 @@ export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score
     if (offset + 8 + size > buffer.byteLength) throw new Error('MIDI track is truncated')
     const events = readTrack(view, offset + 8, size)
     sourceTracks.push(events)
+    sourceChunks.push(toBase64(new Uint8Array(buffer, offset, size + 8)))
     globalEvents.push(...events.filter(event => event.kind === 'tempo' || event.kind === 'meter'))
     offset += 8 + size
   }
@@ -106,6 +108,8 @@ export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score
   const tempoBpm = Math.min(220, Math.max(40, Math.round(60_000_000 / (firstTempo || 500_000))))
   const meter = globalEvents.filter(event => event.kind === 'meter').sort((a, b) => a.tick - b.tick)[0]?.meter ?? '4/4'
   const tracks: Track[] = []
+  const scoreTrackSources: number[] = []
+  const scoreTrackChannels: number[] = []
   let latestTick = 0
 
   sourceTracks.forEach((events, sourceIndex) => {
@@ -151,6 +155,8 @@ export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score
       const details = voiceDetails(program, channel)
       tracks.push({ name: channels.size > 1 ? `${baseName} · ch ${channel + 1}` : baseName, role: details.role,
         instrument: details.instrument, channel, program, is_drum: details.is_drum, notes: channelNotes })
+      scoreTrackSources.push(sourceIndex)
+      scoreTrackChannels.push(channel)
     }
   })
   if (!tracks.length) throw new Error('No playable notes were found in this MIDI file')
@@ -158,6 +164,17 @@ export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score
   const score: Score = { version: '1.0', title: title.replace(/\.midi?$/i, '') || 'Imported melody',
     description: 'Imported from a local MIDI file', tempo_bpm: tempoBpm, duration_seconds: 0, key: 'C major',
     time_signature: meter, ticks_per_beat: 480, total_beats: Math.max(1, endBeat), style: 'Imported MIDI', mood: ['original'],
-    chord_progression: ['N.C.'], tracks }
+    chord_progression: ['N.C.'], tracks,
+    midi_source: { format: format as 0 | 1, division, track_chunks: sourceChunks,
+      score_track_sources: scoreTrackSources, score_track_channels: scoreTrackChannels },
+  }
   return withTiming(score)
+}
+
+function toBase64(bytes: Uint8Array) {
+  let binary = ''
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+  }
+  return btoa(binary)
 }

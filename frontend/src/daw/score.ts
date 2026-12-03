@@ -15,6 +15,14 @@ export interface Track {
   notes: Note[]
 }
 
+export interface MidiSource {
+  format: 0 | 1
+  division: number
+  track_chunks: string[]
+  score_track_sources: number[]
+  score_track_channels: number[]
+}
+
 export interface Score {
   version: '1.0'
   title: string
@@ -29,6 +37,7 @@ export interface Score {
   mood: string[]
   chord_progression: string[]
   tracks: Track[]
+  midi_source?: MidiSource
 }
 
 export const MAX_BEATS = 672
@@ -176,6 +185,33 @@ export function parseScore(value: unknown): Score {
     }
   })
   const total = Math.max(number(data.total_beats, 0.125, MAX_BEATS, 'score length'), endBeat(tracks))
+  let midiSource: MidiSource | undefined
+  if (data.midi_source !== undefined) {
+    const source = record(data.midi_source, 'MIDI source')
+    if (source.format !== 0 && source.format !== 1) throw new Error('Invalid MIDI source format')
+    const division = number(source.division, 1, 0x7fff, 'MIDI source division', true)
+    if (!Array.isArray(source.track_chunks) || source.track_chunks.length > 128 ||
+        !source.track_chunks.every(chunk => typeof chunk === 'string' && chunk.length <= 20_000_000)) {
+      throw new Error('Invalid MIDI source tracks')
+    }
+    const indices = (value: unknown, field: string, max: number) => {
+      if (!Array.isArray(value) || value.length > tracks.length ||
+          !value.every(index => Number.isInteger(index) && index >= 0 && index < max)) {
+        throw new Error(`Invalid ${field}`)
+      }
+      return value as number[]
+    }
+    midiSource = {
+      format: source.format,
+      division,
+      track_chunks: source.track_chunks as string[],
+      score_track_sources: indices(source.score_track_sources, 'MIDI source mapping', source.track_chunks.length),
+      score_track_channels: indices(source.score_track_channels, 'MIDI source channels', 16),
+    }
+    if (midiSource.score_track_sources.length !== midiSource.score_track_channels.length) {
+      throw new Error('Invalid MIDI source track mapping')
+    }
+  }
   return {
     version: '1.0', title: string(data.title, 'Untitled score'), description: string(data.description, ''),
     tempo_bpm: tempo, duration_seconds: total * 60 / tempo,
@@ -183,6 +219,7 @@ export function parseScore(value: unknown): Score {
     total_beats: total, style: string(data.style, 'Piano roll'),
     mood: strings(data.mood, ['original']), chord_progression: strings(data.chord_progression, ['N.C.']),
     tracks,
+    ...(midiSource ? { midi_source: midiSource } : {}),
   }
 }
 

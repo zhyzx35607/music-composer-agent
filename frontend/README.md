@@ -16,7 +16,14 @@
 npm run dev
 ```
 
-前端服务将在 `http://localhost:3000` 启动。
+前端服务将在 `http://localhost:3000` 启动。打开 `http://localhost:3000/#/workstation` 可使用钢琴卷帘工作站。
+
+运行原浏览器功能冒烟测试需要安装 Playwright Chromium：
+
+```bash
+npm run e2e:install
+npm run test:e2e
+```
 
 ## 与后端对接
 

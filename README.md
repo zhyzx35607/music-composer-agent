@@ -16,7 +16,7 @@ npm ci
 npm run dev
 ```
 
-Open [the workstation](http://localhost:3000/#/workstation). Use **Variations** to load a MIDI melody, choose its track, adjust transpose, swing, and rhythmic simplification, then play or download the original and three new versions. Pick a track, click the grid to add notes, and drag notes to edit the arrangement. Export MIDI for a sequencer or `music_json` for editing and analysis.
+Open [the workstation](http://localhost:3000/#/workstation). Use **Variations** to load a MIDI melody, choose its track, adjust transpose, swing, and rhythmic simplification, then play or download the original and three new versions. Select a track in the piano roll to add, move, resize, audition, or delete notes. Choose grid snap, edit velocity in the note inspector, and use Undo or Redo during the session. **Save project** and **Reopen project** keep your work in this browser. Export MIDI for a sequencer or `music_json` for editing and analysis. The [piano-roll example](examples/piano_roll/) includes an original melody and MIDI round-trip checks.
 
 Load a monophonic melody in **Variations** and use **Add a backing band** to enter one chord per four-beat bar, select pop, rock, or swing, set tempo and backing volume, then click **Arrange & play**. The workspace adds separate bass, chord, and drum tracks and downloads both multitrack MIDI and a procedural-synth WAV.
 
