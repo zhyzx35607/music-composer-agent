@@ -47,7 +47,7 @@ function downloadMidi(score: Score, filename: string) {
   link.href = url
   link.download = filename
   link.click()
-  URL.revokeObjectURL(url)
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 function melodyTrack(score: Score) {
