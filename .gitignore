@@ -47,3 +47,6 @@ docs/
 .DS_Store
 Thumbs.db
 
+# Lead-sheet sample and Python package metadata
+!examples/melody.mid
+*.egg-info/

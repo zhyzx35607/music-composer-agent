@@ -53,6 +53,16 @@ python -m music_composer_agent.melody_variations examples/original-melody.mid --
 
 The output folder contains an unchanged `original.mid`, three MIDI variations, and a `manifest.json` describing the pitch and rhythm changes. Use `--track N` to select a zero-based input track.
 
+Export an imported melody as quantized notation with chord symbols, tempo, meter, key, and section markers. Install the local command once, then export MusicXML or a printable SVG:
+
+```sh
+python -m pip install -e .
+music-composer export-leadsheet examples/melody.mid --format musicxml --out melody.musicxml --key "C major" --section 1=Intro --section 3=Bridge
+music-composer export-leadsheet examples/melody.mid --format svg --out melody.svg --composer "Composer Name"
+```
+
+`--track N` selects the zero-based melody track. `--quantize` accepts 4, 8, 16, or 32 subdivisions per quarter note. The browser workstation's Lead sheet panel previews its current composition with synchronized measure playback and exports the same notation formats locally. Run the sample import and both export checks with `scripts/smoke-leadsheet.sh`.
+
 ## Full stack / 全栈运行
 
 ```sh

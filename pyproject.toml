@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "music-composer-agent"
+version = "2.1.0"
+description = "Offline music composition and lead-sheet export tools"
+requires-python = ">=3.10"
+
+[project.scripts]
+music-composer = "music_composer_agent.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["music_composer_agent*"]
