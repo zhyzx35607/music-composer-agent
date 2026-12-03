@@ -32,6 +32,10 @@ describe('backing track', () => {
     expect(parseChord('G7').intervals).toEqual([0, 4, 7, 10])
     expect(parseChord('N.C.').rest).toBe(true)
     expect(() => parseChord('Cmaj7')).toThrow(/Unsupported chord/)
+    const restBar = buildBackingScore(['-'], 100, 'straight')
+    expect(restBar.tracks[0].notes).toHaveLength(0)
+    expect(restBar.tracks[1].notes).toHaveLength(0)
+    expect(restBar.tracks[2].notes).not.toHaveLength(0)
   })
 
   it('advances the visible bar cursor and lets each part be muted', async () => {

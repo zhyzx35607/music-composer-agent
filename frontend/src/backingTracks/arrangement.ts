@@ -41,27 +41,32 @@ export function buildBackingScore(chordSymbols: string[], bpm: number, groove: G
   const [bass, accompaniment, drums] = tracks
 
   chords.forEach((chord, bar) => {
-    if (chord.rest) return
     const start = bar * 4
-    const root = 36 + chord.root
-    const tones = chord.intervals.map(interval => 48 + chord.root + interval)
+    if (!chord.rest) {
+      const root = 36 + chord.root
+      const tones = chord.intervals.map(interval => 48 + chord.root + interval)
+
+      if (groove === 'straight') {
+        bass.notes.push(note(root, start, 1.65, 96), note(root + 7, start + 2, 1.65, 84))
+        for (const beat of [0, 2]) {
+          for (const tone of tones) accompaniment.notes.push(note(tone, start + beat, 1.72, 67))
+        }
+      } else {
+        const walking = [root, root + chord.intervals[Math.min(1, chord.intervals.length - 1)], root + 7, root + 9]
+        walking.forEach((pitch, beat) => bass.notes.push(note(pitch, start + beat, 0.82, beat === 0 ? 96 : 78)))
+        for (const beat of [0.67, 2.67]) {
+          for (const tone of tones) accompaniment.notes.push(note(tone, start + beat, 0.76, 62))
+        }
+      }
+    }
 
     if (groove === 'straight') {
-      bass.notes.push(note(root, start, 1.65, 96), note(root + 7, start + 2, 1.65, 84))
-      for (const beat of [0, 2]) {
-        for (const tone of tones) accompaniment.notes.push(note(tone, start + beat, 1.72, 67))
-      }
       drums.notes.push(note(36, start, 0.22, 105), note(38, start + 1, 0.18, 88),
         note(36, start + 2, 0.22, 94), note(38, start + 3, 0.18, 88))
       for (let eighth = 0; eighth < 8; eighth++) {
         drums.notes.push(note(42, start + eighth * 0.5, 0.09, eighth % 2 === 0 ? 61 : 46))
       }
     } else {
-      const walking = [root, root + chord.intervals[Math.min(1, chord.intervals.length - 1)], root + 7, root + 9]
-      walking.forEach((pitch, beat) => bass.notes.push(note(pitch, start + beat, 0.82, beat === 0 ? 96 : 78)))
-      for (const beat of [0.67, 2.67]) {
-        for (const tone of tones) accompaniment.notes.push(note(tone, start + beat, 0.76, 62))
-      }
       drums.notes.push(note(36, start, 0.22, 102), note(38, start + 1, 0.18, 77),
         note(36, start + 2.5, 0.22, 83), note(38, start + 3, 0.18, 92))
       for (let eighth = 0; eighth < 6; eighth++) {

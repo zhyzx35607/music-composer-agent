@@ -18,6 +18,7 @@ export class Synth {
   private timer: number | undefined
   private startedAt = 0
   private params: { from: number; scale: number; end: number } | null = null
+  private generation = 0
 
   private async unlock() {
     if (!this.context) {
@@ -129,7 +130,9 @@ export class Synth {
 
   async play(score: Score, from: number, muted: ReadonlySet<number>) {
     this.stop()
+    const generation = this.generation
     const context = await this.unlock()
+    if (generation !== this.generation) return
     const queue = arrange(score, from, muted)
     this.startedAt = context.currentTime + 0.045
     const scale = secondsPerBeat(score.tempo_bpm)
@@ -161,6 +164,7 @@ export class Synth {
   }
 
   stop() {
+    this.generation++
     window.clearInterval(this.timer)
     this.timer = undefined
     this.params = null

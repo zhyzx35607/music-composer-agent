@@ -18,6 +18,7 @@ export default function BackingTrackPage() {
   const [error, setError] = useState('')
   const synth = useRef<Synth | null>(null)
   const cursorTimer = useRef<number | undefined>(undefined)
+  const playbackRevision = useRef(0)
 
   const result = useMemo(() => {
     try { return { score: buildBackingScore(chords, bpm, groove), error: '' } }
@@ -32,6 +33,7 @@ export default function BackingTrackPage() {
   }
 
   const stopPlayback = () => {
+    playbackRevision.current++
     clearCursorTimer()
     synth.current?.stop()
     setPlaying(false)
@@ -39,10 +41,12 @@ export default function BackingTrackPage() {
 
   const startPlayback = async (fromBeat = 0, mutedParts = muted) => {
     if (!result.score) return
+    const revision = ++playbackRevision.current
     clearCursorTimer()
     try {
       if (!synth.current) synth.current = new Synth()
       await synth.current.play(result.score, fromBeat, mutedParts)
+      if (revision !== playbackRevision.current) return
       setError('')
       setPosition(fromBeat)
       setPlaying(true)
@@ -52,16 +56,19 @@ export default function BackingTrackPage() {
         if (beat >= totalBeats) {
           clearCursorTimer()
           synth.current?.stop()
+          playbackRevision.current++
           setPlaying(false)
         }
       }, 30)
     } catch (reason) {
+      if (revision !== playbackRevision.current) return
       setPlaying(false)
       setError(reason instanceof Error ? reason.message : 'Could not start browser audio.')
     }
   }
 
   useEffect(() => () => {
+    playbackRevision.current++
     clearCursorTimer()
     synth.current?.dispose()
   }, [])
