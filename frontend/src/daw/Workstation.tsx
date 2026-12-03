@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, Download, FileJson, FileMusic, GitBranch, Gauge, Headphones, Pause, Play, Plus, RotateCcw, Save, SlidersHorizontal, Upload, Volume2, VolumeX } from 'lucide-react'
+import { Activity, Download, FileJson, FileMusic, GitBranch, Gauge, Headphones, Pause, Play, Plus, RotateCcw, Save, SlidersHorizontal, Sparkles, Upload, Volume2, VolumeX } from 'lucide-react'
 import PianoRoll from './PianoRoll'
+import VariationsPanel from './VariationsPanel'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeMidi } from './midi'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
@@ -60,6 +61,7 @@ export default function Workstation() {
   const synth = useRef<Synth | null>(null)
   const scoreFile = useRef<HTMLInputElement>(null)
   const reportFile = useRef<HTMLInputElement>(null)
+  const variationsRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
   const analysis = useMemo(() => analyzeLocally(score), [score])
   const metrics = report ?? analysis.metrics
@@ -175,6 +177,7 @@ export default function Workstation() {
         </div></div>
         <div className="flex flex-wrap gap-2">
           <button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={14} />Open</button>
+          <button className="tool" onClick={() => variationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />Variations</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />MIDI</button>
           <button className="tool" onClick={undo} disabled={!past.length}><RotateCcw size={14} />Undo</button>
@@ -182,6 +185,11 @@ export default function Workstation() {
           <button className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => void saveRevision()}><Save className="mr-1 inline" size={14} />Save version</button>
         </div>
       </header>
+      <div ref={variationsRef}>
+        <VariationsPanel initialScore={score} onImported={(loaded, index) => {
+          stop(); commit(loaded); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI melody loaded')
+        }} />
+      </div>
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

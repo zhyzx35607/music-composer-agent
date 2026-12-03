@@ -20,8 +20,8 @@ jobs:
           cache: pip
           cache-dependency-path: agent/requirements-dev.txt
       - run: python -m pip install -r agent/requirements-dev.txt
-      - run: python -m pytest agent
-      - run: ruff check agent
+      - run: python -m pytest agent music_composer_agent
+      - run: ruff check agent music_composer_agent
 
   java:
     runs-on: ubuntu-latest

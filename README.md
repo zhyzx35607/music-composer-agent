@@ -16,7 +16,7 @@ npm ci
 npm run dev
 ```
 
-Open [the workstation](http://localhost:3000/#/workstation). Pick a track, click the grid to add notes, and drag notes to edit the arrangement. Press Play to hear the tracks together. Export MIDI for a sequencer or `music_json` for editing and analysis.
+Open [the workstation](http://localhost:3000/#/workstation). Use **Variations** to load a MIDI melody, choose its track, adjust transpose, swing, and rhythmic simplification, then play or download the original and three new versions. Pick a track, click the grid to add notes, and drag notes to edit the arrangement. Export MIDI for a sequencer or `music_json` for editing and analysis.
 
 打开工作站后，选轨并在网格上添加或拖动音符，点击播放进行多轨试听。MIDI 可导入其他音序器；`music_json` 可继续编辑或做乐理分析。
 
@@ -45,6 +45,14 @@ The command writes `demo.json`, `demo.mid`, and `demo.theory.json`. Run it with 
 
 命令会生成编曲 JSON、标准多轨 MIDI 和乐理报告。同一组参数和种子可重现同一份编曲。
 
+Create local melody variations from any format 0 or 1 Standard MIDI file (no cloud model or extra package required):
+
+```sh
+python -m music_composer_agent.melody_variations examples/original-melody.mid --output melody-variations
+```
+
+The output folder contains an unchanged `original.mid`, three MIDI variations, and a `manifest.json` describing the pitch and rhythm changes. Use `--track N` to select a zero-based input track.
+
 ## Full stack / 全栈运行
 
 ```sh
@@ -63,8 +71,8 @@ Use Python 3.12, Java 17 with Maven, and Node.js 22:
 
 ```sh
 python -m pip install -r agent/requirements-dev.txt
-python -m pytest agent
-ruff check agent
+python -m pytest agent music_composer_agent
+ruff check agent music_composer_agent
 (cd backend && mvn test)
 (cd frontend && npm ci && npm test && VITE_DEFAULT_WORKSTATION=true npm run build)
 ```

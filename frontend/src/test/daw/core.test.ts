@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeLocally, keyClasses, readReport } from '../../daw/analysis'
 import { encodeMidi, variableLength } from '../../daw/midi'
+import { parseMidi } from '../../daw/midiImport'
 import { captureRevision, compareScores, flattenTree, parseLineage } from '../../daw/revisions'
 import { arrange, midiFrequency, secondsPerBeat } from '../../daw/synth'
+import { createVariations } from '../../daw/variations'
 import { beatAt, clamp, demoScore, editNote, endBeat, findNote, isBlackKey, measureBeats, moveNote, noteEnd, parseMeter, parseScore, pitchName, resizeNote, setVoice, trackColor, withTiming, type Score } from '../../daw/score'
 
 const initial = demoScore()
@@ -54,6 +56,19 @@ describe('MIDI and offline synthesis helpers', () => {
   it('rejects negative MIDI delta times', () => { expect(() => variableLength(-1)).toThrow() })
   it('writes a format-1 standard MIDI header and all parts', () => { const midi = encodeMidi(initial); expect(String.fromCharCode(...midi.slice(0, 4))).toBe('MThd'); expect(midi[11]).toBe(5); expect(String.fromCharCode(...midi.slice(14, 18))).toBe('MTrk') })
   it('encodes MIDI meter events', () => { const score = { ...initial, time_signature: '6/8' }; const midi = encodeMidi(score); expect(midi).toContain(88) })
+  it('round-trips local melody variations while leaving the source unchanged', () => {
+    const source: Score = { ...clone(initial), tracks: [clone(initial.tracks[0])] }
+    const originalPitch = source.tracks[0].notes[0].pitch
+    const variations = createVariations(source, 0, { transpose: 2, swing: 70, simplifyGrid: 1 })
+    const roundTrip = (score: Score) => parseMidi(encodeMidi(score).buffer as ArrayBuffer)
+    expect(roundTrip(variations[0].score).tracks[0].notes[0].pitch).toBe(originalPitch + 2)
+    const swung = roundTrip(variations[1].score).tracks[0].notes.find(note => note.pitch === source.tracks[0].notes.find(item => item.start === 2.5)?.pitch && note.start > 2.5)
+    expect(swung?.start).toBeCloseTo(2.7)
+    const simplified = roundTrip(variations[2].score).tracks[0].notes.find(note => note.pitch === source.tracks[0].notes.find(item => item.start === 3.25)?.pitch && note.start === 3)
+    expect(simplified).toBeDefined()
+    expect(source.tracks[0].notes[0].pitch).toBe(originalPitch)
+    expect(source.tracks[0].notes.find(note => note.start === 2.5)?.start).toBe(2.5)
+  })
   it('converts MIDI pitch to concert frequency', () => { expect(midiFrequency(69)).toBeCloseTo(440); expect(midiFrequency(81)).toBeCloseTo(880) })
   it('converts tempo to seconds per beat', () => { expect(secondsPerBeat(120)).toBe(.5); expect(secondsPerBeat(60)).toBe(1) })
   it('arranges tracks in chronological order and respects mute', () => { const queue = arrange(initial, 0, new Set([3])); expect(queue.every((item, i) => i === 0 || item.note.start >= queue[i - 1].note.start)).toBe(true); expect(queue.every(item => item.track !== 3)).toBe(true) })
