@@ -1,0 +1,5 @@
+# Original progressions for trying the backing-track generator.
+# One chord or rest equals one 4/4 bar.
+C Am F G
+Dm G7 C -
+Bb Gm Eb F7
