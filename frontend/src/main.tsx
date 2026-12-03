@@ -12,6 +12,7 @@ import CopyrightPage from './pages/CopyrightPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
 import Workstation from './daw/Workstation.tsx'
 import WorkstationShell from './daw/WorkstationShell.tsx'
+import BackingTrackPage from './backingTracks/BackingTrackPage.tsx'
 import './index.css'
 
 // 预连接 Google Fonts 以提升性能
@@ -48,6 +49,7 @@ const router = createBrowserRouter([
     ),
     children: [
       { path: '', element: <CreatePage /> },
+      { path: 'backing-tracks', element: <BackingTrackPage /> },
       { path: 'history', element: <HistoryPage /> },
       { path: 'about', element: <AboutPage /> },
       { path: 'compliance', element: <CompliancePage /> },

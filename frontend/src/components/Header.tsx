@@ -40,6 +40,7 @@ export default function Header() {
 
   const navItems = [
     { name: '创作', path: '/', icon: Music },
+    { name: '伴奏', path: '/backing-tracks', icon: Music },
     { name: '历史', path: '/history', icon: Music },
     { name: '合规检测', path: '/compliance', icon: Shield },
     { name: '版权存证', path: '/copyright', icon: Stamp },

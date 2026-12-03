@@ -1,0 +1,51 @@
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { encodeMidi } from '../../daw/midi'
+import { parseMidi } from '../../daw/midiImport'
+import { buildBackingScore, parseChord } from '../../backingTracks/arrangement'
+import BackingTrackPage from '../../backingTracks/BackingTrackPage'
+
+const audio = vi.hoisted(() => ({ beat: 0 }))
+vi.mock('../../daw/synth', () => ({
+  Synth: class {
+    async play(_score: unknown, from: number) { audio.beat = from }
+    position() { return audio.beat }
+    stop() {}
+    dispose() {}
+  },
+}))
+
+afterEach(() => { vi.useRealTimers(); audio.beat = 0 })
+
+describe('backing track', () => {
+  it('builds named MIDI parts and changes the rhythm for swing', () => {
+    const straight = buildBackingScore(['C', 'Am', 'F', 'G7'], 100, 'straight')
+    const swing = buildBackingScore(['C', 'Am', 'F', 'G7'], 100, 'swing')
+    expect(straight.tracks.map(track => track.name)).toEqual(['Bass', 'Accompaniment', 'Drums'])
+    expect(swing.tracks[0].notes.map(note => note.start)).not.toEqual(straight.tracks[0].notes.map(note => note.start))
+    const readBack = parseMidi(encodeMidi(straight).buffer as ArrayBuffer)
+    expect(readBack.tracks.map(track => track.name)).toEqual(['Bass', 'Accompaniment', 'Drums'])
+  })
+
+  it('accepts the documented chord qualities and rests', () => {
+    expect(parseChord('Cm').intervals).toEqual([0, 3, 7])
+    expect(parseChord('G7').intervals).toEqual([0, 4, 7, 10])
+    expect(parseChord('N.C.').rest).toBe(true)
+    expect(() => parseChord('Cmaj7')).toThrow(/Unsupported chord/)
+  })
+
+  it('advances the visible bar cursor and lets each part be muted', async () => {
+    vi.useFakeTimers()
+    render(<BackingTrackPage />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Play backing track' })) })
+    expect(screen.getByTestId('current-bar')).toHaveTextContent('Bar 1 / 4')
+    audio.beat = 4
+    act(() => { vi.advanceTimersByTime(30) })
+    expect(screen.getByTestId('current-bar')).toHaveTextContent('Bar 2 / 4')
+    for (const part of ['bass', 'accompaniment', 'drums']) {
+      const mute = screen.getByRole('button', { name: `Mute ${part}` })
+      fireEvent.click(mute)
+      expect(screen.getByRole('button', { name: `Unmute ${part}` })).toHaveAttribute('aria-pressed', 'true')
+    }
+  })
+})
