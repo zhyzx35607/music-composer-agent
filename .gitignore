@@ -4,6 +4,9 @@
 !.env.example
 *.local
 
+# Local factory caches
+.factory-cache/
+
 # Python
 .venv/
 venv/
