@@ -11,14 +11,20 @@ const pitchClasses: Record<string, number> = {
 export function parseChord(symbol: string): Chord {
   const token = symbol.trim()
   if (token === '-' || /^N\.C\.$/i.test(token)) return { symbol: 'N.C.', root: 0, intervals: [], rest: true }
-  const match = /^([A-Ga-g])([#b]?)(m|7)?$/.exec(token)
-  if (!match) throw new Error(`Unsupported chord “${symbol}”. Use major, minor (m), dominant seventh (7), or N.C.`)
+  const match = /^([A-Ga-g])([#b]?)(maj7|Maj7|M7|major7|Major7|min7|minor7|m7|m|min|minor|7)?$/.exec(token)
+  if (!match) throw new Error(`Unsupported chord “${symbol}”. Use major, minor (m), seventh (7), or N.C.`)
   const rootName = match[1].toUpperCase() + match[2]
-  const suffix = match[3] ?? ''
+  const quality = match[3] ?? ''
+  const suffix = ['maj7', 'Maj7', 'M7', 'major7', 'Major7'].includes(quality) ? 'maj7'
+    : ['m7', 'min7', 'minor7'].includes(quality) ? 'm7'
+      : ['m', 'min', 'minor'].includes(quality) ? 'm' : quality
   return {
     symbol: `${rootName}${suffix}`,
     root: pitchClasses[rootName],
-    intervals: suffix === 'm' ? [0, 3, 7] : suffix === '7' ? [0, 4, 7, 10] : [0, 4, 7],
+    intervals: suffix === 'm' ? [0, 3, 7]
+      : suffix === 'maj7' ? [0, 4, 7, 11]
+        : suffix === 'm7' ? [0, 3, 7, 10]
+          : suffix === '7' ? [0, 4, 7, 10] : [0, 4, 7],
     rest: false,
   }
 }

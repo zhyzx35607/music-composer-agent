@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Download, FileJson, FileMusic, GitBranch, Gauge, Headphones, Pause, Play, Plus, RotateCcw, Save, SlidersHorizontal, Sparkles, Upload, Volume2, VolumeX } from 'lucide-react'
 import PianoRoll from './PianoRoll'
+import AccompanimentPanel from './AccompanimentPanel'
 import BackingBandPanel from './BackingBandPanel'
 import TapRhythmPanel from './TapRhythmPanel'
 import VariationsPanel from './VariationsPanel'
@@ -172,6 +173,16 @@ export default function Workstation() {
     setPosition(start * 60 / bpm)
     notify(`Added ${loopBeats / 4}-bar tap rhythm to ${next.tracks[drumTrack].name}`)
   }
+  const addAccompaniment = (track: Score['tracks'][number], preview: boolean) => {
+    stop()
+    const next = withTiming({ ...copy(score), tracks: [...copy(score.tracks), track] })
+    commit(next)
+    const addedTrack = next.tracks.length - 1
+    setTrackIndex(addedTrack)
+    setPosition(0)
+    if (preview) void playScore(next, 0, new Set())
+    notify(`${track.name} added as an editable track`)
+  }
   const edit = (selected: Selection, note: Note | null) => {
     const next = editNote(score, selected, note); commit(next)
     if (note) setSelection(selected)
@@ -267,6 +278,7 @@ export default function Workstation() {
         }} />
       </div>
       <LeadSheetPanel score={score} onPlaybackStart={stop} />
+      <AccompanimentPanel score={score} onInsert={addAccompaniment} />
       <BackingBandPanel score={score} onArrange={arranged => {
         stop(); commit(arranged); setPosition(0); setTrackIndex(Math.max(0, arranged.tracks.length - 3));
         void playScore(arranged, 0, new Set())

@@ -31,7 +31,7 @@ describe('backing track', () => {
     expect(parseChord('Cm').intervals).toEqual([0, 3, 7])
     expect(parseChord('G7').intervals).toEqual([0, 4, 7, 10])
     expect(parseChord('N.C.').rest).toBe(true)
-    expect(() => parseChord('Cmaj7')).toThrow(/Unsupported chord/)
+    expect(parseChord('Cmaj7').intervals).toEqual([0, 4, 7, 11])
     const restBar = buildBackingScore(['-'], 100, 'straight')
     expect(restBar.tracks[0].notes).toHaveLength(0)
     expect(restBar.tracks[1].notes).toHaveLength(0)

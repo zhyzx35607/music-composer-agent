@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "progressions": [
+    {
+      "name": "Window Light",
+      "description": "A warm pop loop with a gentle dominant turn.",
+      "tempo_bpm": 100,
+      "meter": "4/4",
+      "bars_per_chord": 1,
+      "chords": ["C", "Am", "F", "G7"]
+    },
+    {
+      "name": "Blue Stair",
+      "description": "A slower three-beat loop for a lilting piano part.",
+      "tempo_bpm": 84,
+      "meter": "3/4",
+      "bars_per_chord": 2,
+      "chords": ["Dm", "G7", "C", "A7"]
+    },
+    {
+      "name": "Low Tide",
+      "description": "A minor progression with a clear return to the tonic.",
+      "tempo_bpm": 92,
+      "meter": "4/4",
+      "bars_per_chord": 1,
+      "chords": ["Em", "C", "Am", "B7"]
+    }
+  ]
+}
