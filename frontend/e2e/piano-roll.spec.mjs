@@ -193,6 +193,10 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
   expect(exportedMelody).toBeTruthy()
   expect(exportedBass).toBeTruthy()
   expect(noteEvents(exportedBass)).toEqual(noteEvents(sourceBass))
+  const expectedMelodyNotes = noteEvents(sourceMelody).map((note) => note.tick === originalNote.tick && note.pitch === originalNote.pitch
+    ? { ...note, pitch: originalNote.pitch + 1, duration: Math.round(0.75 * sourceMidi.division) }
+    : note).sort((a, b) => a.tick - b.tick || a.pitch - b.pitch)
+  expect(noteEvents(exportedMelody)).toEqual(expectedMelodyNotes)
   const editedNote = exportedMelody.notes.find((note) => note.tick === originalNote.tick && note.pitch === originalNote.pitch + 1)
   expect(editedNote).toBeTruthy()
   expect(editedNote.duration).toBe(Math.round(0.75 * sourceMidi.division))
