@@ -261,7 +261,7 @@ export default function Workstation() {
   const exportTree = () => saveBlob(new Blob([JSON.stringify({ nodes: revisions.map(({ score: _score, ...node }) => node), head: revisions.at(-1)?.id ?? null }, null, 2)], { type: 'application/json' }), 'revision-lineage.json')
 
   const barLength = measureBeats(score.time_signature)
-  const playhead = position * score.tempo_bpm / 60
+  const playhead = position * playbackScore.tempo_bpm / 60
   const noteUpdate = (key: 'velocity' | 'duration', value: number) => {
     if (!selection || !chosen) return
     edit(selection, { ...chosen, [key]: value })
@@ -303,7 +303,7 @@ export default function Workstation() {
       }} />
       <TapRhythmPanel initialTempo={score.tempo_bpm} onAdd={addTapRhythm} />
       <div ref={arrangerRef}>
-        <SectionArrangerPanel score={score} arrangement={arrangement}
+        <SectionArrangerPanel score={score} arrangement={arrangement} playbackBeat={playhead} onSeek={seek}
           onChange={next => { stop(); setPosition(0); setArrangement(next) }}
           onExport={exportMidi} />
       </div>

@@ -6,11 +6,13 @@ import { measureBeats, type Score } from './score'
 interface SectionArrangerPanelProps {
   score: Score
   arrangement: SongArrangement
+  playbackBeat: number
   onChange: (arrangement: SongArrangement) => void
   onExport: () => void
+  onSeek: (beat: number) => void
 }
 
-export default function SectionArrangerPanel({ score, arrangement, onChange, onExport }: SectionArrangerPanelProps) {
+export default function SectionArrangerPanel({ score, arrangement, playbackBeat, onChange, onExport, onSeek }: SectionArrangerPanelProps) {
   const [name, setName] = useState('Verse')
   const [startBar, setStartBar] = useState('1')
   const [barCount, setBarCount] = useState('2')
@@ -42,6 +44,15 @@ export default function SectionArrangerPanel({ score, arrangement, onChange, onE
 
   const sections = new Map(arrangement.sections.map(section => [section.id, section]))
   const tracksInRange = score.tracks.map((track, index) => ({ track, index }))
+  const barBeats = measureBeats(score.time_signature)
+  let timelineBeat = 0
+  const timeline = arrangement.instances.flatMap((instance, index) => {
+    const section = sections.get(instance.sectionId)
+    if (!section) return []
+    const startBeat = timelineBeat
+    timelineBeat += section.barCount * barBeats
+    return [{ section, index, startBeat, endBeat: timelineBeat }]
+  })
 
   return <section aria-label="Arrange song sections" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
     <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
@@ -71,6 +82,34 @@ export default function SectionArrangerPanel({ score, arrangement, onChange, onE
       </button>
       {error && <p role="alert" className="basis-full text-xs text-red-600">{error}</p>}
     </div>
+
+    {timeline.length > 0 && <div className="mt-3">
+      <div className="mb-1 flex items-center justify-between text-[10px] text-slate-500">
+        <span>Song timeline · click a section to seek</span>
+        <span>{timelineBeat / barBeats} bars</span>
+      </div>
+      <div role="group" aria-label="Arrangement timeline" className="flex gap-2 overflow-x-auto pb-1">
+        {timeline.map(({ section, index, startBeat, endBeat }) => {
+          const length = endBeat - startBeat
+          const progress = Math.max(0, Math.min(100, (playbackBeat - startBeat) / length * 100))
+          const current = playbackBeat >= startBeat && playbackBeat < endBeat
+          return <button key={arrangement.instances[index].id} type="button"
+            aria-label={`Seek to section ${index + 1}, ${section.name}`}
+            aria-current={current ? 'step' : undefined}
+            title={`${section.name} · ${section.barCount} bars · click to seek`}
+            onClick={() => onSeek(startBeat)}
+            className={`relative flex min-h-[68px] shrink-0 flex-col justify-between overflow-hidden rounded-lg border px-3 py-2 text-left ${current ? 'border-violet-400 bg-violet-50 ring-1 ring-violet-300' : 'border-slate-200 bg-slate-50 hover:border-violet-300'}`}
+            style={{ width: `${Math.max(8, section.barCount * 3.5)}rem` }}>
+            <span className="text-[9px] text-slate-500">Part {index + 1}</span>
+            <span className="truncate text-xs font-semibold text-slate-800">{section.name}</span>
+            <span className="text-[9px] text-slate-500">{section.barCount} bars</span>
+            <span className="absolute inset-x-0 bottom-0 h-1 bg-slate-200">
+              <span className="block h-full bg-violet-500" style={{ width: `${progress}%` }} />
+            </span>
+          </button>
+        })}
+      </div>
+    </div>}
 
     {arrangement.instances.length ? <ol aria-label="Arrangement section instances" className="mt-3 space-y-2">
       {arrangement.instances.map((instance, index) => {
