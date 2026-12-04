@@ -49,6 +49,31 @@ describe('section arrangement timing', () => {
     expect(exported.tracks[0].notes.map(note => [note.pitch, note.start])).toEqual([[64, 0.5], [60, 4.5]])
   })
 
+  it('clips source notes to selected bars and preserves meter-relative offsets in MIDI', () => {
+    const score = demoScore()
+    score.time_signature = '3/4'
+    score.total_beats = 6
+    score.tracks = [{ ...score.tracks[0], notes: [
+      { pitch: 60, start: 2.5, duration: 1, velocity: 90 },
+      { pitch: 64, start: 3.25, duration: 0.5, velocity: 90 },
+      { pitch: 67, start: 5.75, duration: 0.5, velocity: 90 },
+    ] }]
+
+    const verse = createSection(score, 'Verse', 0, 1)
+    const chorus = createSection(score, 'Chorus', 1, 1)
+    const arrangement = reorderInstance(addSection(addSection(emptyArrangement(), verse), chorus), 0, 1)
+    const flattened = flattenArrangement(score, arrangement)
+    const exported = parseMidi(encodeMidi(score, arrangement).buffer as ArrayBuffer)
+
+    expect(flattened.total_beats).toBe(6)
+    expect(flattened.tracks[0].notes.map(note => [note.pitch, note.start, note.duration])).toEqual([
+      [60, 0, 0.5], [64, 0.25, 0.5], [67, 2.75, 0.25], [60, 5.5, 0.5],
+    ])
+    expect(exported.tracks[0].notes.map(note => [note.pitch, note.start, note.duration])).toEqual([
+      [60, 0, 0.5], [64, 0.25, 0.5], [67, 2.75, 0.25], [60, 5.5, 0.5],
+    ])
+  })
+
   it('restores saved arrangements and accepts score-only projects', () => {
     const score = demoScore()
     const section = createSection(score, 'Verse', 0, 2)
