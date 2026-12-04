@@ -125,6 +125,7 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
   const originalDuration = originalNote.duration / sourceMidi.division
   const noteX = 58 + (originalNote.tick / sourceMidi.division) * 30 + 5
   const noteY = 30 + (84 - originalNote.pitch) * 18 + 9
+  const editedNoteY = noteY - 18
   const sourcesBeforeAudition = await page.evaluate(() => window.__scheduledAudioSources)
   await canvas.click({ position: { x: noteX, y: noteY } })
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(sourcesBeforeAudition)
@@ -134,16 +135,23 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
   await expect(page.getByText(new RegExp(`pitch ${originalNote.pitch + 1}`))).toBeVisible()
   await page.getByLabel('Note duration').fill('0.75')
   await page.getByRole('button', { name: 'Undo' }).click()
+  await canvas.click({ position: { x: noteX, y: editedNoteY } })
   await expect(page.getByText(`${originalDuration.toFixed(2)} beats`)).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).click()
+  await canvas.click({ position: { x: noteX, y: noteY } })
   await expect(page.getByText(new RegExp(`pitch ${originalNote.pitch}`))).toBeVisible()
   await page.getByRole('button', { name: 'Redo' }).click()
   await page.getByRole('button', { name: 'Redo' }).click()
+  const sourcesBeforeEditedAudition = await page.evaluate(() => window.__scheduledAudioSources)
+  await canvas.click({ position: { x: noteX, y: editedNoteY } })
   await expect(page.getByLabel('Note duration')).toHaveValue('0.75')
+  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(sourcesBeforeEditedAudition)
 
+  await canvas.click({ position: { x: noteX, y: 15 } })
+  const sourcesBeforeScorePlayback = await page.evaluate(() => window.__scheduledAudioSources)
   await page.getByRole('button', { name: 'Play score' }).click()
   await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(0)
+  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(sourcesBeforeScorePlayback)
   await page.waitForTimeout(350)
   const playheadX = await canvas.evaluate((element) => {
     const context = element.getContext('2d')
@@ -158,7 +166,7 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
     }
     return rightmost / ratio
   })
-  expect(playheadX).toBeGreaterThan(63)
+  expect(playheadX).toBeGreaterThan(noteX + 5)
   await page.getByRole('button', { name: 'Stop playback' }).click()
 
   await page.getByRole('button', { name: 'Save project' }).click()
