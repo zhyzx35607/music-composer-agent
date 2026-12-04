@@ -31,6 +31,13 @@ test('assembles, reorders, plays, saves, reloads, and exports a verse-chorus arr
   await expect(instances).toContainText('Verse')
   await expect(instances).toContainText('Chorus')
   await page.getByRole('button', { name: 'Add linked repeat of Verse', exact: true }).click()
+  const originalOrder = await instances.innerText()
+  const originalVerse = originalOrder.indexOf('Verse')
+  const originalChorus = originalOrder.indexOf('Chorus')
+  assert.ok(
+    originalVerse < originalChorus && originalOrder.lastIndexOf('Verse') > originalChorus,
+    originalOrder,
+  )
   await page.getByRole('button', { name: 'Move Chorus earlier', exact: true }).click()
   const order = await instances.innerText()
   assert.ok(order.indexOf('Chorus') < order.indexOf('Verse'), order)
