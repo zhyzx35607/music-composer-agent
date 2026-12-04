@@ -1,4 +1,5 @@
 import { parseMeter, type Score, type Track } from './score'
+import { flattenArrangement, type SongArrangement } from './sectionArranger'
 
 const encoder = new TextEncoder()
 const bytes = (text: string) => Array.from(encoder.encode(text))
@@ -29,7 +30,8 @@ function chunk(events: Event[]): number[] {
   return [...bytes('MTrk'), ...be(output.length, 4), ...output]
 }
 
-export function encodeMidi(score: Score): Uint8Array<ArrayBuffer> {
+export function encodeMidi(score: Score, arrangement?: SongArrangement): Uint8Array<ArrayBuffer> {
+  if (arrangement?.instances.length) score = flattenArrangement(score, arrangement)
   if (score.midi_source) return encodeImportedMidi(score)
   return encodeNewMidi(score, score.ticks_per_beat)
 }
@@ -171,7 +173,7 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
     const replacedChannels = new Set(trackIndexes.map(index => source.score_track_channels[index]))
     const kept = events.filter(event => !(event.kind === 'end' ||
       (event.kind && event.channel !== undefined && replacedChannels.has(event.channel))))
-    let latest = Math.max(0, ...kept.map(event => event.tick))
+    let latest = Math.max(Math.round(score.total_beats * division), ...kept.map(event => event.tick))
     const inserted: SourceEvent[] = []
     for (const trackIndex of trackIndexes) {
       const track = score.tracks[trackIndex]
