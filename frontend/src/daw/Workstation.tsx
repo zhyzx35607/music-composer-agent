@@ -6,8 +6,10 @@ import BackingBandPanel from './BackingBandPanel'
 import TapRhythmPanel from './TapRhythmPanel'
 import VariationsPanel from './VariationsPanel'
 import LeadSheetPanel from './LeadSheetPanel'
+import SectionArrangerPanel from './SectionArrangerPanel'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeMidi } from './midi'
+import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
 import { Synth } from './synth'
 import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackColor, voiceFor, withTiming, type Note, type Score, type Selection, type Voice } from './score'
@@ -49,6 +51,7 @@ function Radar({ values }: { values: Metrics }) {
 
 export default function Workstation() {
   const [score, setScore] = useState<Score>(demoScore)
+  const [arrangement, setArrangement] = useState<SongArrangement>(emptyArrangement)
   const [past, setPast] = useState<Score[]>([])
   const [future, setFuture] = useState<Score[]>([])
   const [trackIndex, setTrackIndex] = useState(0)
@@ -74,11 +77,15 @@ export default function Workstation() {
   const scoreFile = useRef<HTMLInputElement>(null)
   const reportFile = useRef<HTMLInputElement>(null)
   const variationsRef = useRef<HTMLDivElement>(null)
+  const arrangerRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
+  const playbackTarget = useRef<Score>(score)
   const analysis = useMemo(() => analyzeLocally(score), [score])
+  const playbackScore = useMemo(() => arrangement.instances.length ? flattenArrangement(score, arrangement) : score,
+    [score, arrangement])
   const metrics = report ?? analysis.metrics
   const chosen = selection && score.tracks[selection.track]?.notes[selection.note]
-  const duration = score.duration_seconds
+  const duration = playbackScore.duration_seconds
   const silent = useMemo(() => solo === null ? muted : new Set(score.tracks.map((_, i) => i).filter(i => i !== solo)), [solo, muted, score.tracks])
   const tree = useMemo(() => flattenTree(revisions), [revisions])
   const revision = revisions.find(entry => entry.id === selectedRevision)
@@ -109,29 +116,32 @@ export default function Workstation() {
   const stop = () => { synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
   const playScore = async (target: Score, from: number, mutedTracks: ReadonlySet<number>) => {
     stop()
+    playbackTarget.current = target
     try {
       const instance = new Synth(); synth.current = instance
       await instance.play(target, from, mutedTracks)
       setPlaying(true)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Audio playback failed') }
   }
-  const play = async () => playScore(score, position * score.tempo_bpm / 60, silent)
+  const play = async () => playScore(playbackScore, position * playbackScore.tempo_bpm / 60, silent)
   const pause = () => {
-    const beat = synth.current?.position() ?? position * score.tempo_bpm / 60
-    setPosition(beat * 60 / score.tempo_bpm); stop()
+    const target = playbackTarget.current
+    const beat = synth.current?.position() ?? position * target.tempo_bpm / 60
+    setPosition(beat * 60 / target.tempo_bpm); stop()
   }
   useEffect(() => {
     if (!playing) return
     let frame = 0
     const tick = () => {
+      const target = playbackTarget.current
       const beat = synth.current?.position() ?? 0
-      setPosition(beat * 60 / score.tempo_bpm)
-      if (beat >= score.total_beats) { setPosition(duration); stop() }
+      setPosition(beat * 60 / target.tempo_bpm)
+      if (beat >= target.total_beats) { setPosition(target.duration_seconds); stop() }
       else frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [playing, score.tempo_bpm, score.total_beats, duration])
+  }, [playing])
   useEffect(() => () => { synth.current?.dispose(); auditionSynth.current?.dispose(); window.clearTimeout(timer.current) }, [])
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -143,9 +153,12 @@ export default function Workstation() {
   })
 
   const seek = (beat: number) => {
-    const seconds = beat * 60 / score.tempo_bpm
+    const seconds = beat * 60 / playbackScore.tempo_bpm
     setPosition(seconds)
-    if (playing) void synth.current?.play(score, beat, silent)
+    if (playing) {
+      playbackTarget.current = playbackScore
+      void synth.current?.play(playbackScore, beat, silent)
+    }
   }
   const add = (track: number, note: Note) => {
     const next = copy(score); next.tracks[track].notes.push(note); next.tracks[track].notes.sort((a, b) => a.start - b.start)
@@ -195,7 +208,9 @@ export default function Workstation() {
       if (file.size > 5e6) throw new Error('Maximum JSON size is 5 MB')
       const parsed = JSON.parse(await file.text())
       if (file.name.toLowerCase().includes('lineage')) { setImported(parseLineage(parsed)); notify('Version lineage loaded') }
-      else { commit(parseScore(parsed)); setPosition(0); setReport(null); notify('Score loaded') }
+      else {
+        commit(parseScore(parsed)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); notify('Score loaded')
+      }
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load JSON') }
     finally { if (scoreFile.current) scoreFile.current.value = '' }
@@ -217,7 +232,7 @@ export default function Workstation() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save revision') }
   }
   const saveProject = () => {
-    localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex }))
+    localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement }))
     setHasSavedProject(true)
     notify('Project saved in this browser')
   }
@@ -225,12 +240,14 @@ export default function Workstation() {
     try {
       const saved = localStorage.getItem(PROJECT_STORAGE_KEY)
       if (!saved) throw new Error('No saved project is available in this browser')
-      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown }
+      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown }
       const next = parseScore(project.score ?? project)
+      const nextArrangement = parseArrangement(project.arrangement, next)
       const track = typeof project.selected_track === 'number' && project.selected_track >= 0 && project.selected_track < next.tracks.length
         ? project.selected_track : 0
       stop()
       commit(next)
+      setArrangement(nextArrangement)
       setTrackIndex(track)
       setPosition(0)
       setReport(null)
@@ -240,7 +257,7 @@ export default function Workstation() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not reopen project') }
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
-  const exportMidi = () => saveBlob(new Blob([encodeMidi(score)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
   const exportTree = () => saveBlob(new Blob([JSON.stringify({ nodes: revisions.map(({ score: _score, ...node }) => node), head: revisions.at(-1)?.id ?? null }, null, 2)], { type: 'application/json' }), 'revision-lineage.json')
 
   const barLength = measureBeats(score.time_signature)
@@ -263,6 +280,7 @@ export default function Workstation() {
         <div className="flex flex-wrap gap-2">
           <button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={14} />Open</button>
           <button className="tool" onClick={() => variationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />Variations</button>
+          <button className="tool" onClick={() => arrangerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Arrange</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />MIDI</button>
           <button className="tool" onClick={undo} disabled={!past.length}><RotateCcw size={14} />Undo</button>
@@ -274,7 +292,7 @@ export default function Workstation() {
       </header>
       <div ref={variationsRef}>
         <VariationsPanel initialScore={score} onImported={(loaded, index) => {
-          stop(); commit(loaded); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI melody loaded')
+          stop(); commit(loaded); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI melody loaded')
         }} />
       </div>
       <LeadSheetPanel score={score} onPlaybackStart={stop} />
@@ -284,12 +302,17 @@ export default function Workstation() {
         void playScore(arranged, 0, new Set())
       }} />
       <TapRhythmPanel initialTempo={score.tempo_bpm} onAdd={addTapRhythm} />
+      <div ref={arrangerRef}>
+        <SectionArrangerPanel score={score} arrangement={arrangement}
+          onChange={next => { stop(); setPosition(0); setArrangement(next) }}
+          onExport={exportMidi} />
+      </div>
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-3">
             <div className="flex min-w-52 flex-1 items-center gap-2">
-              <button aria-label={playing ? 'Pause playback' : 'Play score'} onClick={() => playing ? pause() : void play()} className="rounded-full bg-violet-600 p-2 text-white">{playing ? <Pause size={16} /> : <Play size={16} fill="currentColor" />}</button>
+              <button aria-label={playing ? 'Pause playback' : arrangement.instances.length ? 'Play arrangement' : 'Play score'} onClick={() => playing ? pause() : void play()} className="rounded-full bg-violet-600 p-2 text-white">{playing ? <Pause size={16} /> : <Play size={16} fill="currentColor" />}</button>
               <button aria-label="Stop playback" onClick={() => { stop(); setPosition(0) }} className="rounded-full border p-2 text-slate-600"><span className="block size-2 rounded-sm bg-current" /></button>
               <span className="text-[10px] tabular-nums text-slate-500">{position.toFixed(1)}s</span>
               <input className="min-w-16 flex-1 accent-violet-600" aria-label="Playback position" type="range" min="0" max={duration} step=".05" value={position} onChange={event => seek(Number(event.target.value) * score.tempo_bpm / 60)} />

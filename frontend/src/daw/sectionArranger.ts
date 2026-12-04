@@ -30,6 +30,66 @@ export function emptyArrangement(): SongArrangement {
   return { sections: [], instances: [] }
 }
 
+export function parseArrangement(value: unknown, score: Score): SongArrangement {
+  if (value === undefined || value === null) return emptyArrangement()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid song arrangement')
+  const data = value as Record<string, unknown>
+  if (!Array.isArray(data.sections) || !Array.isArray(data.instances)) throw new Error('Invalid song arrangement')
+
+  const barBeats = measureBeats(score.time_signature)
+  const sectionIds = new Set<string>()
+  const sections = data.sections.map((value): SongSection => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid arrangement section')
+    const section = value as Record<string, unknown>
+    if (typeof section.id !== 'string' || !section.id || section.id.length > 160 || sectionIds.has(section.id) ||
+        typeof section.name !== 'string' || !section.name.trim() || section.name.length > 140 ||
+        !Number.isInteger(section.sourceStartBar) || Number(section.sourceStartBar) < 0 ||
+        !Number.isInteger(section.barCount) || Number(section.barCount) < 1 || Number(section.barCount) > 168 ||
+        !Array.isArray(section.tracks)) throw new Error('Invalid arrangement section')
+    sectionIds.add(section.id)
+    const trackIds = new Set<number>()
+    const tracks = section.tracks.map((value): SectionTrack => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid arrangement track')
+      const track = value as Record<string, unknown>
+      if (!Number.isInteger(track.trackIndex) || Number(track.trackIndex) < 0 || Number(track.trackIndex) >= score.tracks.length ||
+          trackIds.has(Number(track.trackIndex)) || !Array.isArray(track.notes)) throw new Error('Invalid arrangement track')
+      const trackIndex = Number(track.trackIndex)
+      trackIds.add(trackIndex)
+      const notes = track.notes.map((value): Note => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid arrangement note')
+        const note = value as Record<string, unknown>
+        if (!Number.isInteger(note.pitch) || Number(note.pitch) < 0 || Number(note.pitch) > 127 ||
+            typeof note.start !== 'number' || !Number.isFinite(note.start) || note.start < 0 ||
+            typeof note.duration !== 'number' || !Number.isFinite(note.duration) || note.duration <= 0 ||
+            note.start + note.duration > Number(section.barCount) * barBeats + Number.EPSILON ||
+            !Number.isInteger(note.velocity) || Number(note.velocity) < 1 || Number(note.velocity) > 127) {
+          throw new Error('Invalid arrangement note')
+        }
+        return { pitch: Number(note.pitch), start: note.start, duration: note.duration, velocity: Number(note.velocity) }
+      })
+      return { trackIndex, notes }
+    })
+    return {
+      id: section.id,
+      name: section.name.trim(),
+      sourceStartBar: Number(section.sourceStartBar),
+      barCount: Number(section.barCount),
+      tracks,
+    }
+  })
+
+  const instanceIds = new Set<string>()
+  const instances = data.instances.map((value): SectionInstance => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid section instance')
+    const instance = value as Record<string, unknown>
+    if (typeof instance.id !== 'string' || !instance.id || instance.id.length > 160 || instanceIds.has(instance.id) ||
+        typeof instance.sectionId !== 'string' || !sectionIds.has(instance.sectionId)) throw new Error('Invalid section instance')
+    instanceIds.add(instance.id)
+    return { id: instance.id, sectionId: instance.sectionId }
+  })
+  return { sections, instances }
+}
+
 export function createSection(score: Score, name: string, startBar: number, barCount: number): SongSection {
   if (!Number.isInteger(startBar) || startBar < 0 || !Number.isInteger(barCount) || barCount < 1) {
     throw new Error('Choose a non-negative start bar and a positive whole number of bars')

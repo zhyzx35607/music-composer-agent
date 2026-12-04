@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { encodeMidi } from '../../daw/midi'
-import { addSection, createSection, duplicateInstance, emptyArrangement, flattenArrangement, reorderInstance, removeInstance } from '../../daw/sectionArranger'
+import { addSection, createSection, duplicateInstance, emptyArrangement, flattenArrangement, parseArrangement, reorderInstance, removeInstance } from '../../daw/sectionArranger'
 import { demoScore } from '../../daw/score'
 import { parseMidi } from '../../daw/midiImport'
 
@@ -47,5 +47,14 @@ describe('section arrangement timing', () => {
     expect(flattened.midi_source).toBeUndefined()
     expect(flattened.tracks[0].notes.map(note => [note.pitch, note.start])).toEqual([[64, 0.5], [60, 4.5]])
     expect(exported.tracks[0].notes.map(note => [note.pitch, note.start])).toEqual([[64, 0.5], [60, 4.5]])
+  })
+
+  it('restores saved arrangements and accepts score-only projects', () => {
+    const score = demoScore()
+    const section = createSection(score, 'Verse', 0, 2)
+    const arrangement = addSection(emptyArrangement(), section)
+
+    expect(parseArrangement(JSON.parse(JSON.stringify(arrangement)), score)).toEqual(arrangement)
+    expect(parseArrangement(undefined, score)).toEqual(emptyArrangement())
   })
 })
