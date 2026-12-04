@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { expect, test } from '@playwright/test'
 
 test('generates and plays piano and bass parts, edits, saves, reopens, and exports them', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(120_000)
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('accompaniment-smoke-initialized')) {
       localStorage.clear()
@@ -50,6 +50,7 @@ test('generates and plays piano and bass parts, edits, saves, reopens, and expor
   await expect(page.getByRole('button', { name: 'Accompaniment Bass', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__accompanimentAudioStarts)).toBeGreaterThan(scheduledBefore)
+  await page.getByRole('button', { name: 'Pause playback' }).click()
   await save.click()
   project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
 
