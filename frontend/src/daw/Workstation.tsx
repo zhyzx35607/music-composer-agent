@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Download, FileJson, FileMusic, GitBranch, Gauge, Headphones, Pause, Play, Plus, RotateCcw, Save, SlidersHorizontal, Sparkles, Upload, Volume2, VolumeX } from 'lucide-react'
 import PianoRoll from './PianoRoll'
 import BackingBandPanel from './BackingBandPanel'
+import TapRhythmPanel from './TapRhythmPanel'
 import VariationsPanel from './VariationsPanel'
 import LeadSheetPanel from './LeadSheetPanel'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
@@ -9,6 +10,7 @@ import { encodeMidi } from './midi'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
 import { Synth } from './synth'
 import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackColor, voiceFor, withTiming, type Note, type Score, type Selection, type Voice } from './score'
+import { DRUM_KEYS, type TapEvent } from './tapRhythm'
 
 const snapOptions = [[0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [1 / 3, 'Triplet']] as const
 const voiceOptions: Voice[] = ['piano', 'electric', 'strings', 'bass', 'drums']
@@ -149,6 +151,27 @@ export default function Workstation() {
     commit(next); setSelection({ track, note: next.tracks[track].notes.indexOf(note) })
     auditionNote(track, note)
   }
+  const addTapRhythm = (events: TapEvent[], bpm: number, loopBeats: number) => {
+    stop()
+    const next = copy(score)
+    let drumTrack = next.tracks.findIndex(track => track.is_drum)
+    if (drumTrack < 0) {
+      if (next.tracks.length >= 32) { setError('This composition already has the maximum of 32 tracks'); return }
+      next.tracks.push({ name: 'Tap Rhythm', role: 'drums', instrument: 'standard_drum_kit',
+        channel: 9, program: 0, is_drum: true, notes: [] })
+      drumTrack = next.tracks.length - 1
+    }
+    const start = next.total_beats
+    next.tracks[drumTrack].notes.push(...events.map(event => ({
+      pitch: DRUM_KEYS[event.drum].pitch, start: start + event.beat, duration: 0.12, velocity: event.velocity,
+    })))
+    next.tempo_bpm = bpm
+    next.total_beats = Math.max(next.total_beats, start + loopBeats)
+    commit(withTiming(next))
+    setTrackIndex(drumTrack)
+    setPosition(start * 60 / bpm)
+    notify(`Added ${loopBeats / 4}-bar tap rhythm to ${next.tracks[drumTrack].name}`)
+  }
   const edit = (selected: Selection, note: Note | null) => {
     const next = editNote(score, selected, note); commit(next)
     if (note) setSelection(selected)
@@ -248,6 +271,7 @@ export default function Workstation() {
         stop(); commit(arranged); setPosition(0); setTrackIndex(Math.max(0, arranged.tracks.length - 3));
         void playScore(arranged, 0, new Set())
       }} />
+      <TapRhythmPanel initialTempo={score.tempo_bpm} onAdd={addTapRhythm} />
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

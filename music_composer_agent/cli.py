@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import sys
 from pathlib import Path
 
 
@@ -16,6 +17,12 @@ def section_label(value: str) -> tuple[int, str]:
 
 
 def main(argv: list[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == "tap-rhythm":
+        from .tap_rhythm.cli import main as tap_rhythm_main
+
+        tap_rhythm_main(argv[1:])
+        return
     parser = argparse.ArgumentParser(prog="music-composer")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser(
@@ -42,6 +49,7 @@ def main(argv: list[str] | None = None) -> None:
         default=[],
         metavar="MEASURE=LABEL",
     )
+    commands.add_parser("tap-rhythm", help="record, quantize, and export drum loops")
     args = parser.parse_args(argv)
     try:
         from .lead_sheet_export import read_lead_sheet, to_musicxml, to_svg

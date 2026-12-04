@@ -1,0 +1,23 @@
+{
+  "title": "Night Bus Pocket",
+  "tempo_bpm": 92,
+  "loop_beats": 4,
+  "quantization": "eighth",
+  "retain_original": true,
+  "hits": [
+    { "drum": "kick", "beat": 0, "velocity": 110 },
+    { "drum": "hat", "beat": 0, "velocity": 58 },
+    { "drum": "hat", "beat": 0.5, "velocity": 44 },
+    { "drum": "snare", "beat": 1, "velocity": 96 },
+    { "drum": "hat", "beat": 1, "velocity": 62 },
+    { "drum": "hat", "beat": 1.5, "velocity": 46 },
+    { "drum": "kick", "beat": 1.75, "velocity": 83 },
+    { "drum": "kick", "beat": 2, "velocity": 101 },
+    { "drum": "hat", "beat": 2, "velocity": 60 },
+    { "drum": "hat", "beat": 2.5, "velocity": 45 },
+    { "drum": "snare", "beat": 3, "velocity": 92 },
+    { "drum": "hat", "beat": 3, "velocity": 64 },
+    { "drum": "hat", "beat": 3.5, "velocity": 48 },
+    { "drum": "kick", "beat": 3.75, "velocity": 78 }
+  ]
+}
