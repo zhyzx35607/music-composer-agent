@@ -20,10 +20,11 @@ from midi_timeline import read_smf  # noqa: E402
 def run_browser_smoke(output: Path) -> None:
     temp = CACHE / "tmp"
     temp.mkdir(parents=True, exist_ok=True)
+    browser_cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH", CACHE / "playwright-browsers"))
     environment = dict(os.environ)
     environment.update({
         "TMPDIR": str(temp),
-        "PLAYWRIGHT_BROWSERS_PATH": str(CACHE / "playwright-browsers"),
+        "PLAYWRIGHT_BROWSERS_PATH": str(browser_cache),
         "SECTION_ARRANGER_MIDI_OUTPUT": str(output),
         "CI": "1",
         "npm_config_cache": str(CACHE / "npm-cache"),
@@ -64,15 +65,14 @@ def main() -> None:
             assert midi.format == 1 and midi.division == 480
             assert "Lead" in tracks, f"missing Lead track: {list(tracks)}"
             lead = note_ons(tracks["Lead"])
-            # Chorus (source bars 3–4) was moved before two Verse instances.
-            # The demo's first lead notes are 77 in bar 3 and 72 in bar 1.
-            assert (0, 77) in lead, f"chorus should begin at tick 0: {lead[:8]}"
-            assert (8 * midi.division, 72) in lead, "first verse should begin at arrangement bar 3"
+            # Verse, Chorus, Verse: the demo's lead starts at pitches 72, 77, 72.
+            assert (0, 72) in lead, f"first verse should begin at tick 0: {lead[:8]}"
+            assert (8 * midi.division, 77) in lead, "chorus should begin at arrangement bar 3"
             assert (16 * midi.division, 72) in lead, "linked verse repeat should begin at arrangement bar 5"
             end_tick = max(event.tick for track in midi.tracks for event in track.events)
             assert end_tick >= 24 * midi.division, f"three two-bar sections should last 24 beats, got {end_tick}"
             print("Browser Arrange playback, reorder, save/reopen, and MIDI export passed")
-            print("Independent MIDI parser verified C-V-V placement at beats 0, 8, and 16")
+            print("Independent MIDI parser verified V-C-V note placement at beats 0, 8, and 16")
     finally:
         if CACHE.exists():
             shutil.rmtree(CACHE)

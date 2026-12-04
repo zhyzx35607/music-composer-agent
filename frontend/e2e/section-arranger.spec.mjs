@@ -49,7 +49,7 @@ test('assembles, reorders, plays, saves, reloads, and exports a verse-chorus arr
   await expect(timelineParts.nth(0)).toHaveAttribute('aria-current', 'step')
   await timelineParts.nth(1).click()
   await expect(timelineParts.nth(1)).toHaveAttribute('aria-current', 'step')
-  const transportPosition = page.getByRole('slider', { name: 'Playback position' })
+  const transportPosition = page.getByRole('slider', { name: 'Playback position', exact: true })
   assert.ok(Number(await transportPosition.inputValue()) > 4, 'seeking to the second arrangement part should advance transport')
   await timelineParts.nth(0).click()
 
@@ -83,6 +83,13 @@ test('assembles, reorders, plays, saves, reloads, and exports a verse-chorus arr
   await expect(verseEditor.getByLabel('Section note Pitch (Lead note 1)')).toHaveValue('72')
   await independentVerse.getByRole('button', { name: 'Remove Verse copy instance 3' }).click()
 
+  await instances.getByRole('listitem', { name: 'Chorus section instance 1' })
+    .getByRole('button', { name: 'Move Chorus later' }).click()
+  const reordered = await instances.innerText()
+  const verseStart = reordered.indexOf('Verse')
+  const chorusMiddle = reordered.indexOf('Chorus')
+  assert.ok(verseStart < chorusMiddle && reordered.lastIndexOf('Verse') > chorusMiddle, reordered)
+
   const arrangePanel = page.getByRole('region', { name: 'Arrange song sections' })
   await page.getByRole('button', { name: 'Play arrangement', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
@@ -97,8 +104,24 @@ test('assembles, reorders, plays, saves, reloads, and exports a verse-chorus arr
   await expect(restored).toContainText('Chorus')
   await expect(restored).toContainText('Verse')
   const restoredOrder = await restored.innerText()
-  assert.ok(restoredOrder.indexOf('Chorus') < restoredOrder.indexOf('Verse'), restoredOrder)
+  assert.ok(
+    restoredOrder.indexOf('Verse') < restoredOrder.indexOf('Chorus') &&
+      restoredOrder.lastIndexOf('Verse') > restoredOrder.indexOf('Chorus'),
+    restoredOrder,
+  )
   assert.equal((restoredOrder.match(/Verse/g) ?? []).length, 2, restoredOrder)
+
+  const restoredFirstVerse = restored.getByRole('listitem', { name: 'Verse section instance 1' })
+  const restoredLinkedVerse = restored.getByRole('listitem', { name: 'Verse section instance 3' })
+  await restoredLinkedVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
+  const restoredLinkedEditor = page.getByRole('region', { name: 'Edit section material: Verse' })
+  await restoredLinkedEditor.getByLabel('Section note Pitch (Lead note 1)').fill('74')
+  await restoredLinkedVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
+  await restoredFirstVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
+  const restoredFirstPitch = page.getByRole('region', { name: 'Edit section material: Verse' })
+    .getByLabel('Section note Pitch (Lead note 1)')
+  await expect(restoredFirstPitch).toHaveValue('74')
+  await restoredFirstPitch.fill('72')
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),

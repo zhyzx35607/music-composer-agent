@@ -16,7 +16,7 @@ export default function SectionArrangerPanel({ score, arrangement, playbackBeat,
   const [name, setName] = useState('Verse')
   const [startBar, setStartBar] = useState('1')
   const [barCount, setBarCount] = useState('2')
-  const [editingSectionId, setEditingSectionId] = useState<string | null>(null)
+  const [editingInstanceId, setEditingInstanceId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const barTotal = Math.ceil(score.total_beats / measureBeats(score.time_signature))
 
@@ -92,7 +92,7 @@ export default function SectionArrangerPanel({ score, arrangement, playbackBeat,
         {timeline.map(({ section, index, startBeat, endBeat }) => {
           const length = endBeat - startBeat
           const progress = Math.max(0, Math.min(100, (playbackBeat - startBeat) / length * 100))
-          const current = playbackBeat >= startBeat && playbackBeat < endBeat
+          const current = playbackBeat >= startBeat - 1e-6 && playbackBeat < endBeat - 1e-6
           return <button key={arrangement.instances[index].id} type="button"
             aria-label={`Seek to section ${index + 1}, ${section.name}`}
             aria-current={current ? 'step' : undefined}
@@ -117,7 +117,7 @@ export default function SectionArrangerPanel({ score, arrangement, playbackBeat,
         if (!section) return null
         const rowName = `${section.name} instance ${index + 1}`
         const editorName = `Edit section material: ${section.name}`
-        const editing = editingSectionId === section.id
+        const editing = editingInstanceId === instance.id
         return <li key={instance.id} aria-label={`${section.name} section instance ${index + 1}`} className="rounded-xl border border-slate-200 p-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto min-w-32">
@@ -130,7 +130,7 @@ export default function SectionArrangerPanel({ score, arrangement, playbackBeat,
             <button type="button" className="tool !p-1.5" aria-label={`Duplicate linked ${rowName}`} title="Duplicate beside this instance and keep it linked" onClick={() => onChange(duplicateInstance(arrangement, index, false))}>Duplicate linked</button>
             <button type="button" className="tool !p-1.5" aria-label={`Add independent copy of ${section.name}`} title="Create a separately editable copy beside this instance" onClick={() => onChange(duplicateInstance(arrangement, index, true))}><Unlink size={13} />Independent copy</button>
             <button type="button" className="tool !p-1.5 text-red-600" aria-label={`Remove ${rowName}`} title="Remove from song" onClick={() => onChange(removeInstance(arrangement, index))}><Trash2 size={13} />Remove</button>
-            <button type="button" className="tool !p-1.5" aria-label={editorName} aria-expanded={editing} onClick={() => setEditingSectionId(editing ? null : section.id)}>{editing ? 'Close editor' : 'Edit material'}</button>
+            <button type="button" className="tool !p-1.5" aria-label={editorName} aria-expanded={editing} onClick={() => setEditingInstanceId(editing ? null : instance.id)}>{editing ? 'Close editor' : 'Edit material'}</button>
           </div>
           {editing && <div role="region" aria-label={editorName} className="mt-3 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-4">
             {section.tracks.map(sectionTrack => {
