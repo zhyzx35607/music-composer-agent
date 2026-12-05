@@ -6,6 +6,7 @@ import BackingBandPanel from './BackingBandPanel'
 import TapRhythmPanel from './TapRhythmPanel'
 import VariationsPanel from './VariationsPanel'
 import LeadSheetPanel from './LeadSheetPanel'
+import ChordSheetPanel from './ChordSheetPanel'
 import SectionArrangerPanel from './SectionArrangerPanel'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeMidi } from './midi'
@@ -78,6 +79,7 @@ export default function Workstation() {
   const reportFile = useRef<HTMLInputElement>(null)
   const variationsRef = useRef<HTMLDivElement>(null)
   const arrangerRef = useRef<HTMLDivElement>(null)
+  const chordSheetRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
   const playbackTarget = useRef<Score>(score)
   const analysis = useMemo(() => analyzeLocally(score), [score])
@@ -280,6 +282,7 @@ export default function Workstation() {
         <div className="flex flex-wrap gap-2">
           <button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={14} />Open</button>
           <button className="tool" onClick={() => variationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />Variations</button>
+          <button data-testid="open-chord-sheets" className="tool" onClick={() => chordSheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Chord sheet</button>
           <button className="tool" onClick={() => arrangerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Arrange</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />MIDI</button>
@@ -296,6 +299,9 @@ export default function Workstation() {
         }} />
       </div>
       <LeadSheetPanel score={score} onPlaybackStart={stop} />
+      <div ref={chordSheetRef}>
+        <ChordSheetPanel key={score.title.trim().toLocaleLowerCase()} score={score} />
+      </div>
       <AccompanimentPanel score={score} onInsert={addAccompaniment} />
       <BackingBandPanel score={score} onArrange={arranged => {
         stop(); commit(arranged); setPosition(0); setTrackIndex(Math.max(0, arranged.tracks.length - 3));

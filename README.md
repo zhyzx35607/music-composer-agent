@@ -18,6 +18,8 @@ npm run dev
 
 Open [the workstation](http://localhost:3000/#/workstation). Use **Variations** to load a MIDI melody, choose its track, adjust transpose, swing, and rhythmic simplification, then play or download the original and three new versions. Select a track in the piano roll to add, move, resize, audition, or delete notes. Choose grid snap, edit velocity in the note inspector, and use Undo or Redo during the session. **Save project** and **Reopen project** keep your work in this browser. Export MIDI for a sequencer or `music_json` for editing and analysis. The [piano-roll example](examples/piano_roll/) includes an original melody and MIDI round-trip checks.
 
+Choose **Chord sheet** in the workstation toolbar to add verse and chorus sections, edit lyrics, and place chord symbols at lyric positions. Its A4 preview paginates long sheets; download a PDF for rehearsal or ChordPro for other musician tools. Sheets save in this browser alongside their composition. **Import composition chords** starts a lyric-free draft and leaves the arrangement intact. The [original song example](examples/chord_sheets/after_the_rain.cho) can be imported into the editor.
+
 Load a monophonic melody in **Variations** and use **Add a backing band** to enter one chord per four-beat bar, select pop, rock, or swing, set tempo and backing volume, then click **Arrange & play**. The workspace adds separate bass, chord, and drum tracks and downloads both multitrack MIDI and a procedural-synth WAV.
 
 打开工作站后，选轨并在网格上添加或拖动音符，点击播放进行多轨试听。MIDI 可导入其他音序器；`music_json` 可继续编辑或做乐理分析。
@@ -64,6 +66,15 @@ music-composer export-leadsheet examples/melody.mid --format svg --out melody.sv
 ```
 
 `--track N` selects the zero-based melody track. `--quantize` accepts 4, 8, 16, or 32 subdivisions per quarter note. The browser workstation's Lead sheet panel previews its current composition with synchronized measure playback and exports the same notation formats locally. Run the sample import and both export checks with `scripts/smoke-leadsheet.sh`.
+
+Convert a ChordPro rehearsal sheet to a printable PDF, or create a lyric-free draft from an existing chord progression:
+
+```sh
+python -m music_composer_agent chord-sheets convert examples/chord_sheets/after_the_rain.cho --format pdf --out after-the-rain.pdf
+python -m music_composer_agent chord-sheets draft --title "After the Rain" --key G --tempo 92 --chords "G D Em C" --out draft.chopro
+```
+
+The ChordPro module also exposes `parse_chordpro`, `to_chordpro`, and `to_pdf` for scripts. Run `python scripts/smoke-chord-sheets.py` to edit and reload a sheet in the browser workspace, export both formats, and inspect the PDF and ChordPro round-trip.
 
 Add a deterministic backing band from the repository root. Each chord fills one 4/4 bar, and the command writes both `song.mid` and `song.wav`:
 

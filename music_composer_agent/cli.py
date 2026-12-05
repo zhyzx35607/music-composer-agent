@@ -28,6 +28,11 @@ def main(argv: list[str] | None = None) -> None:
 
         accompaniment_main(argv[1:])
         return
+    if argv and argv[0] == "chord-sheets":
+        from .chord_sheets.cli import main as chord_sheets_main
+
+        chord_sheets_main(argv[1:])
+        return
     parser = argparse.ArgumentParser(prog="music-composer")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser(
@@ -56,6 +61,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     commands.add_parser("tap-rhythm", help="record, quantize, and export drum loops")
     commands.add_parser("accompaniment", help="generate and export chord accompaniment")
+    commands.add_parser("chord-sheets", help="create or export lyric and chord sheets")
     args = parser.parse_args(argv)
     try:
         from .lead_sheet_export import read_lead_sheet, to_musicxml, to_svg
