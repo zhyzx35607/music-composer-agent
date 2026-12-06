@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Activity, Download, FileJson, FileMusic, GitBranch, Gauge, Headphones, Pause, Play, Plus, RotateCcw, Save, SlidersHorizontal, Sparkles, Upload, Volume2, VolumeX } from 'lucide-react'
+import { Activity, Download, FileJson, FileMusic, GitBranch, Gauge, Headphones, Pause, Play, Plus, RotateCcw, Save, SlidersHorizontal, Sparkles, Upload } from 'lucide-react'
 import PianoRoll from './PianoRoll'
 import AccompanimentPanel from './AccompanimentPanel'
 import BackingBandPanel from './BackingBandPanel'
@@ -9,12 +9,15 @@ import LeadSheetPanel from './LeadSheetPanel'
 import ChordSheetPanel from './ChordSheetPanel'
 import SectionArrangerPanel from './SectionArrangerPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
+import TrackMixPanel from './TrackMixPanel'
 import { DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeMidi } from './midi'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
 import { Synth } from './synth'
+import { emptyTrackMixSettings, normalizeTrackMixSettings, type TrackMixSettings } from './trackMix'
+import { renderTrackMixWav } from './trackMixWav'
 import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
 import { DRUM_KEYS, type TapEvent } from './tapRhythm'
 
@@ -22,6 +25,14 @@ const snapOptions = [[0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [1 / 3, 'Triplet'
 const voiceOptions: Voice[] = ['piano', 'electric', 'strings', 'bass', 'drums']
 const PROJECT_STORAGE_KEY = 'composer-v2.project'
 const copy = <T,>(value: T): T => structuredClone(value)
+const volumesFor = (score: Score, settings: TrackMixSettings) => new Map(normalizeTrackMixSettings(score, settings).map((control, index) => [index, control.volume]))
+const mutedFor = (score: Score, settings: TrackMixSettings) => {
+  const controls = normalizeTrackMixSettings(score, settings)
+  const soloActive = controls.some(control => control.solo)
+  return new Set(controls.flatMap((control, index) => control.muted || control.volume === 0 || (soloActive && !control.solo) ? [index] : []))
+}
+const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSettings(score,
+  score.tracks.map(track => ({ volume: 1, muted: track.name === DRUM_ACCOMPANIMENT_TRACK && score.drum_accompaniment?.muted === true, solo: false })))
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'score'
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -58,13 +69,12 @@ export default function Workstation() {
   const [past, setPast] = useState<Score[]>([])
   const [future, setFuture] = useState<Score[]>([])
   const [trackIndex, setTrackIndex] = useState(0)
+  const [trackMix, setTrackMix] = useState<TrackMixSettings>(() => normalizeTrackMixSettings(demoScore(), emptyTrackMixSettings()))
   const [selection, setSelection] = useState<Selection | null>(null)
   const [snap, setSnap] = useState(.25)
   const [zoom, setZoom] = useState(30)
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const [muted, setMuted] = useState<ReadonlySet<number>>(new Set())
-  const [solo, setSolo] = useState<number | null>(null)
   const [revisions, setRevisions] = useState<LocalRevision[]>(loadRevisions)
   const [selectedRevision, setSelectedRevision] = useState<string | null>(null)
   const [imported, setImported] = useState<ImportedNode[]>([])
@@ -91,11 +101,12 @@ export default function Workstation() {
   const chosen = selection && score.tracks[selection.track]?.notes[selection.note]
   const duration = playbackScore.duration_seconds
   const drumTrackIndex = score.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
-  const silent = useMemo(() => {
-    const tracks = solo === null ? new Set(muted) : new Set(score.tracks.map((_, i) => i).filter(i => i !== solo))
-    if (score.drum_accompaniment?.muted && drumTrackIndex >= 0 && solo !== drumTrackIndex) tracks.add(drumTrackIndex)
-    return tracks
-  }, [solo, muted, score.tracks, score.drum_accompaniment, drumTrackIndex])
+  const drumPanelScore = useMemo(() => {
+    const control = trackMix[drumTrackIndex]
+    if (!score.drum_accompaniment || !control || control.muted === score.drum_accompaniment.muted) return score
+    return { ...score, drum_accompaniment: { ...score.drum_accompaniment, muted: control.muted } }
+  }, [score, trackMix, drumTrackIndex])
+  const silent = useMemo(() => mutedFor(score, trackMix), [score, trackMix])
   const tree = useMemo(() => flattenTree(revisions), [revisions])
   const revision = revisions.find(entry => entry.id === selectedRevision)
   const parent = revision?.parent_id ? revisions.find(entry => entry.id === revision.parent_id) : undefined
@@ -119,20 +130,27 @@ export default function Workstation() {
   }
   const cancelEdit = () => { editSession.current = null }
   const auditionNote = (track: number, note: Note) => {
+    const controls = normalizeTrackMixSettings(score, trackMix)
+    const soloActive = controls.some(control => control.solo)
+    const control = controls[track]
+    if (!control || control.muted || control.volume === 0 || (soloActive && !control.solo)) return
     const instance = synth.current ?? (auditionSynth.current ??= new Synth())
-    void instance.preview(voiceFor(score.tracks[track]), note).catch(() => {})
+    void instance.preview(voiceFor(score.tracks[track]), {
+      ...note, velocity: note.velocity * control.volume ** (1 / 1.45),
+    }).catch(() => {})
   }
   const stop = () => { synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
-  const playScore = async (target: Score, from: number, mutedTracks: ReadonlySet<number>) => {
+  const playScore = async (target: Score, from: number, settings = trackMix) => {
     stop()
     playbackTarget.current = target
     try {
       const instance = new Synth(); synth.current = instance
-      await instance.play(target, from, mutedTracks)
+      const controls = normalizeTrackMixSettings(target, settings)
+      await instance.play(target, from, mutedFor(target, controls), volumesFor(target, controls))
       setPlaying(true)
     } catch (cause) { setError(cause instanceof Error ? cause.message : '播放失败') }
   }
-  const play = async () => playScore(playbackScore, position * playbackScore.tempo_bpm / 60, silent)
+  const play = async () => playScore(playbackScore, position * playbackScore.tempo_bpm / 60)
   const pause = () => {
     const target = playbackTarget.current
     const beat = synth.current?.position() ?? position * target.tempo_bpm / 60
@@ -166,8 +184,13 @@ export default function Workstation() {
     setPosition(seconds)
     if (playing) {
       playbackTarget.current = playbackScore
-      void synth.current?.play(playbackScore, beat, silent)
+      void synth.current?.play(playbackScore, beat, silent, volumesFor(playbackScore, trackMix))
     }
+  }
+  const updateTrackMix = (settings: TrackMixSettings) => {
+    const next = normalizeTrackMixSettings(score, settings)
+    setTrackMix(next)
+    if (playing) synth.current?.setTrackVolumes(mutedFor(score, next), volumesFor(score, next))
   }
   const add = (track: number, note: Note) => {
     const next = copy(score); next.tracks[track].notes.push(note); next.tracks[track].notes.sort((a, b) => a.start - b.start)
@@ -191,6 +214,7 @@ export default function Workstation() {
     next.tempo_bpm = bpm
     next.total_beats = Math.max(next.total_beats, start + loopBeats)
     commit(withTiming(next))
+    setTrackMix(normalizeTrackMixSettings(next, trackMix))
     setTrackIndex(drumTrack)
     setPosition(start * 60 / bpm)
     notify(`Added ${loopBeats / 4}-bar tap rhythm to ${next.tracks[drumTrack].name}`)
@@ -199,21 +223,22 @@ export default function Workstation() {
     stop()
     const next = withTiming({ ...copy(score), tracks: [...copy(score.tracks), track] })
     commit(next)
+    setTrackMix(normalizeTrackMixSettings(next, trackMix))
     const addedTrack = next.tracks.length - 1
     setTrackIndex(addedTrack)
     setPosition(0)
-    if (preview) void playScore(next, 0, new Set())
+    if (preview) void playScore(next, 0)
     notify(`${track.name} added as an editable track`)
   }
   const previewDrumAccompaniment = (settings: DrumAccompanimentConfig) => {
     try {
       const target = withDrumAccompaniment(playbackScore, settings)
       const drumIndex = target.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
-      const mutedTracks = new Set([...silent].filter(index => index < target.tracks.length))
-      if ((!settings.enabled || settings.muted) && drumIndex >= 0) mutedTracks.add(drumIndex)
+      const controls = normalizeTrackMixSettings(target, trackMix)
+      if ((!settings.enabled || settings.muted) && drumIndex >= 0) controls[drumIndex] = { ...controls[drumIndex], muted: true }
       const startBeat = (settings.startBar - 1) * measureBeats(target.time_signature)
       setPosition(startBeat * 60 / target.tempo_bpm)
-      void playScore(target, startBeat, mutedTracks)
+      void playScore(target, startBeat, controls)
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法试听鼓组伴奏') }
   }
@@ -222,6 +247,10 @@ export default function Workstation() {
       const next = withTiming(withDrumAccompaniment(score, settings))
       stop()
       commit(next)
+      const controls = normalizeTrackMixSettings(next, trackMix)
+      const drumIndex = next.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
+      if (drumIndex >= 0) controls[drumIndex] = { ...controls[drumIndex], muted: settings.muted }
+      setTrackMix(controls)
       setTrackIndex(next.tracks.length - 1)
       setPosition(0)
       setError('')
@@ -229,9 +258,10 @@ export default function Workstation() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法保存鼓组伴奏') }
   }
   const setDrumMuted = (value: boolean) => {
-    if (!score.drum_accompaniment) return
-    commit({ ...score, drum_accompaniment: { ...score.drum_accompaniment, muted: value } })
-    setMuted(old => { const next = new Set(old); if (drumTrackIndex >= 0) next.delete(drumTrackIndex); return next })
+    const drumIndex = score.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
+    if (drumIndex < 0) return
+    updateTrackMix(trackMix.map((control, index) => index === drumIndex ? { ...control, muted: value } : control))
+    if (score.drum_accompaniment) setScore({ ...score, drum_accompaniment: { ...score.drum_accompaniment, muted: value } })
   }
   const edit = (selected: Selection, note: Note | null) => {
     const next = editNote(score, selected, note); commit(next)
@@ -246,7 +276,8 @@ export default function Workstation() {
       const parsed = JSON.parse(await file.text())
       if (file.name.toLowerCase().includes('lineage')) { setImported(parseLineage(parsed)); notify('Version lineage loaded') }
       else {
-        commit(parseScore(parsed)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); notify('Score loaded')
+        const loaded = parseScore(parsed)
+        commit(loaded); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); notify('作品已载入')
       }
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load JSON') }
@@ -269,7 +300,7 @@ export default function Workstation() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save revision') }
   }
   const saveProject = () => {
-    localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement }))
+    localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement, track_mix: trackMix }))
     setHasSavedProject(true)
     notify('作品已保存到此浏览器')
   }
@@ -277,13 +308,14 @@ export default function Workstation() {
     try {
       const saved = localStorage.getItem(PROJECT_STORAGE_KEY)
       if (!saved) throw new Error('No saved project is available in this browser')
-      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown }
+      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown; track_mix?: unknown }
       const next = parseScore(project.score ?? project)
       const nextArrangement = parseArrangement(project.arrangement, next)
       const track = typeof project.selected_track === 'number' && project.selected_track >= 0 && project.selected_track < next.tracks.length
         ? project.selected_track : 0
       stop()
       commit(next)
+      setTrackMix(normalizeTrackMixSettings(next, project.track_mix ?? defaultMixFor(next)))
       setArrangement(nextArrangement)
       setTrackIndex(track)
       setPosition(0)
@@ -295,6 +327,7 @@ export default function Workstation() {
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const exportWav = () => saveBlob(renderTrackMixWav(playbackScore, trackMix), `${filename(score.title)}.wav`)
   const exportTree = () => saveBlob(new Blob([JSON.stringify({ nodes: revisions.map(({ score: _score, ...node }) => node), head: revisions.at(-1)?.id ?? null }, null, 2)], { type: 'application/json' }), 'revision-lineage.json')
 
   const barLength = measureBeats(score.time_signature)
@@ -321,6 +354,7 @@ export default function Workstation() {
           <button className="tool" onClick={() => arrangerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Arrange</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />导出 JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />导出 MIDI</button>
+          <button className="tool" onClick={exportWav}><Download size={14} />导出 WAV</button>
           <button className="tool" onClick={undo} disabled={!past.length}><RotateCcw size={14} />Undo</button>
           <button className="tool" onClick={redo} disabled={!future.length}><RotateCcw className="rotate-180" size={14} />Redo</button>
           <button className="tool" onClick={reopenProject} disabled={!hasSavedProject}><Upload size={14} />重新打开作品</button>
@@ -330,7 +364,7 @@ export default function Workstation() {
       </header>
       <div ref={variationsRef}>
         <VariationsPanel initialScore={score} onImported={(loaded, index) => {
-          stop(); commit(loaded); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI melody loaded')
+          stop(); commit(loaded); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI 旋律已载入')
         }} />
       </div>
       <LeadSheetPanel score={score} onPlaybackStart={stop} />
@@ -340,9 +374,10 @@ export default function Workstation() {
       <AccompanimentPanel score={score} onInsert={addAccompaniment} />
       <BackingBandPanel score={score} onArrange={arranged => {
         stop(); commit(arranged); setPosition(0); setTrackIndex(Math.max(0, arranged.tracks.length - 3));
-        void playScore(arranged, 0, new Set())
+        setTrackMix(normalizeTrackMixSettings(arranged, trackMix))
+        void playScore(arranged, 0)
       }} />
-      <DrumAccompanimentPanel score={score} onPreview={previewDrumAccompaniment} onSave={saveDrumAccompaniment} onMute={setDrumMuted} />
+      <DrumAccompanimentPanel score={drumPanelScore} onPreview={previewDrumAccompaniment} onSave={saveDrumAccompaniment} onMute={setDrumMuted} />
       <TapRhythmPanel initialTempo={score.tempo_bpm} onAdd={addTapRhythm} />
       <div ref={arrangerRef}>
         <SectionArrangerPanel score={score} arrangement={arrangement} playbackBeat={playhead} onSeek={seek}
@@ -350,6 +385,7 @@ export default function Workstation() {
           onExport={exportMidi} />
       </div>
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
+      <TrackMixPanel score={score} settings={trackMix} onChange={updateTrackMix} />
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-3">
@@ -375,12 +411,6 @@ export default function Workstation() {
               {score.tracks.map((track, index) => <div key={index} className="flex h-[46px] items-center gap-2 border-t border-slate-700 px-2" style={{ width: 220, background: trackIndex === index ? '#252b38' : undefined }}>
                 <i className="size-2 shrink-0 rounded-full" style={{ background: trackColor(index) }} /><button className="min-w-0 flex-1 truncate text-left text-xs text-slate-200" aria-pressed={trackIndex === index} onClick={() => { setTrackIndex(index); setSelection(null) }}>{track.name}</button>
                 <select aria-label={`${track.name} instrument`} value={voiceFor(track)} className="w-[82px] rounded bg-slate-800 py-1 text-[10px] text-slate-300" onChange={event => commit(setVoice(score, index, event.target.value as Voice))}>{voiceOptions.map(voice => <option key={voice}>{voice}</option>)}</select>
-                <button aria-label={(track.name === DRUM_ACCOMPANIMENT_TRACK ? score.drum_accompaniment?.muted : muted.has(index)) ? `取消 ${track.name} 静音` : `静音 ${track.name}`} className="text-slate-400" onClick={() => {
-                  setSolo(null)
-                  if (track.name === DRUM_ACCOMPANIMENT_TRACK && score.drum_accompaniment) setDrumMuted(!score.drum_accompaniment.muted)
-                  else setMuted(old => { const next = new Set(old); next.has(index) ? next.delete(index) : next.add(index); return next })
-                }}>{(track.name === DRUM_ACCOMPANIMENT_TRACK ? score.drum_accompaniment?.muted : muted.has(index)) ? <VolumeX size={14} /> : <Volume2 size={14} />}</button>
-                <button aria-label={solo === index ? `取消 ${track.name} 独奏` : `独奏 ${track.name}`} className={solo === index ? 'font-bold text-amber-400' : 'text-slate-500'} onClick={() => setSolo(solo === index ? null : index)}>S</button>
               </div>)}
               <div className="flex h-10 items-center px-3 text-[10px] text-slate-500">Click · drag · resize · Alt-click delete</div>
             </div>

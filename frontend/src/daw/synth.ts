@@ -14,6 +14,7 @@ export class Synth {
   private context: AudioContext | null = null
   private bus: DynamicsCompressorNode | null = null
   private sources = new Set<AudioScheduledSourceNode>()
+  private trackBuses = new Map<number, GainNode>()
   private noise: AudioBuffer | null = null
   private timer: number | undefined
   private startedAt = 0
@@ -55,11 +56,11 @@ export class Synth {
     return this.noise
   }
 
-  private voice(voice: Voice, note: Note, when: number, length: number) {
+  private voice(voice: Voice, note: Note, when: number, length: number, destination: AudioNode = this.bus!) {
     const ctx = this.context!
     const volume = (note.velocity / 127) ** 1.45 * 0.18
     const gain = ctx.createGain()
-    gain.connect(this.bus!)
+    gain.connect(destination)
     const envelope = (attack: number, fall: number, hold: number, release: number) => {
       gain.gain.setValueAtTime(0.0001, when)
       gain.gain.linearRampToValueAtTime(volume, when + attack)
@@ -128,23 +129,25 @@ export class Synth {
     }
   }
 
-  async play(score: Score, from: number, muted: ReadonlySet<number>) {
+  async play(score: Score, from: number, muted: ReadonlySet<number>, volumes: ReadonlyMap<number, number> = new Map()) {
     this.stop()
     const generation = this.generation
     const context = await this.unlock()
     if (generation !== this.generation) return
-    const queue = arrange(score, from, muted)
+    score.tracks.forEach((_, index) => this.trackBus(index))
+    this.setTrackVolumes(muted, volumes)
+    const queue = arrange(score, from, new Set())
     this.startedAt = context.currentTime + 0.045
     const scale = secondsPerBeat(score.tempo_bpm)
     this.params = { from, scale, end: score.total_beats }
     let index = 0
     const schedule = () => {
       while (index < queue.length) {
-        const { note, voice } = queue[index]
+        const { note, voice, track } = queue[index]
         const start = Math.max(note.start, from)
         const when = this.startedAt + (start - from) * scale
         if (when > context.currentTime + 0.14) break
-        this.voice(voice, note, Math.max(when, context.currentTime), (note.start + note.duration - start) * scale)
+        this.voice(voice, note, Math.max(when, context.currentTime), (note.start + note.duration - start) * scale, this.trackBus(track))
         index++
       }
     }
@@ -163,6 +166,23 @@ export class Synth {
     this.voice(voice, note, ctx.currentTime + 0.01, 0.28)
   }
 
+  setTrackVolumes(muted: ReadonlySet<number>, volumes: ReadonlyMap<number, number> = new Map()) {
+    if (!this.context) return
+    for (const [index, bus] of this.trackBuses) {
+      const volume = muted.has(index) ? 0 : Math.max(0, Math.min(1, volumes.get(index) ?? 1))
+      bus.gain.setTargetAtTime(volume, this.context.currentTime, 0.012)
+    }
+  }
+
+  private trackBus(index: number) {
+    const existing = this.trackBuses.get(index)
+    if (existing) return existing
+    const bus = this.context!.createGain()
+    bus.connect(this.bus!)
+    this.trackBuses.set(index, bus)
+    return bus
+  }
+
   stop() {
     this.generation++
     window.clearInterval(this.timer)
@@ -177,6 +197,8 @@ export class Synth {
 
   dispose() {
     this.stop()
+    for (const bus of this.trackBuses.values()) bus.disconnect()
+    this.trackBuses.clear()
     if (this.context) void this.context.close().catch(() => {})
     this.context = this.bus = this.noise = null
   }
