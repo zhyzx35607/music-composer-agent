@@ -54,4 +54,5 @@ Thumbs.db
 
 # Lead-sheet sample and Python package metadata
 !examples/melody.mid
+!examples/drum_accompaniment/*.mid
 *.egg-info/

@@ -1,14 +1,12 @@
-# Music Composer Agent v2.0 · 音乐编曲智能体
+# 音乐编曲智能体
 
-An open-source AI arranging engine and browser piano-roll workstation. Create an original arrangement offline, inspect its theory report, edit the notes, and export the result as MIDI or `music_json`.
+音乐编曲智能体是一套开源的离线编曲引擎和浏览器音乐工作站。你可以载入旋律、编辑音符、生成伴奏、检查乐理，并将作品导出为标准 MIDI 或 `music_json`。浏览器使用 Web Audio 合成试听，不需要 API 密钥、服务端或 SoundFont。
 
-可离线生成原创编曲、检查乐理、用多轨钢琴卷帘编辑并导出 MIDI 或 `music_json` 的开源音乐工作站。浏览器通过 Web Audio 合成试听，无需 API Key、后端或 SoundFont。
+[打开在线工作站](https://zhyzx35607.github.io/music-composer-agent/#/workstation)
 
-[Open the browser workstation / 打开在线工作站](https://zhyzx35607.github.io/music-composer-agent/#/workstation)
+## 快速开始
 
-## Quick start / 快速开始
-
-Run the browser editor locally with Node.js 22.12 or later:
+需要 Node.js 22 或更高版本。在仓库根目录运行：
 
 ```sh
 cd frontend
@@ -16,98 +14,121 @@ npm ci
 npm run dev
 ```
 
-Open [the workstation](http://localhost:3000/#/workstation). Use **Variations** to load a MIDI melody, choose its track, adjust transpose, swing, and rhythmic simplification, then play or download the original and three new versions. Select a track in the piano roll to add, move, resize, audition, or delete notes. Choose grid snap, edit velocity in the note inspector, and use Undo or Redo during the session. **Save project** and **Reopen project** keep your work in this browser. Export MIDI for a sequencer or `music_json` for editing and analysis. The [piano-roll example](examples/piano_roll/) includes an original melody and MIDI round-trip checks.
+打开 <http://localhost:3000/#/workstation>。在工作站中载入 MIDI 旋律，在钢琴卷帘中选择声部并添加、移动、调整音长或删除音符；可以设置网格吸附、编辑力度、撤销和重做。使用“保存作品”和“重新打开”在当前浏览器中保存或恢复项目。MIDI 可用于其他音序器，`music_json` 可继续编辑或分析。示例目录 [examples/piano_roll](examples/piano_roll/) 包含原创旋律和 MIDI 往返检查。
 
-Choose **Chord sheet** in the workstation toolbar to add verse and chorus sections, edit lyrics, and place chord symbols at lyric positions. Its A4 preview paginates long sheets; download a PDF for rehearsal or ChordPro for other musician tools. Sheets save in this browser alongside their composition. **Import composition chords** starts a lyric-free draft and leaves the arrangement intact. The [original song example](examples/chord_sheets/after_the_rain.cho) can be imported into the editor.
+在工具栏打开“和弦谱”，可创建主歌、副歌等段落、编辑歌词，并将和弦标记放在歌词位置。A4 预览支持长谱分页，也可以下载 PDF 或 ChordPro 文件。和弦谱与作品一同保存在当前浏览器中。“导入作品和弦”会创建不带歌词的草稿，不会覆盖编曲。示例乐谱位于 [examples/chord_sheets/after_the_rain.cho](examples/chord_sheets/after_the_rain.cho)。
 
-Load a monophonic melody in **Variations** and use **Add a backing band** to enter one chord per four-beat bar, select pop, rock, or swing, set tempo and backing volume, then click **Arrange & play**. The workspace adds separate bass, chord, and drum tracks and downloads both multitrack MIDI and a procedural-synth WAV.
+### 为现有旋律添加鼓组
 
-打开工作站后，选轨并在网格上添加或拖动音符，点击播放进行多轨试听。MIDI 可导入其他音序器；`music_json` 可继续编辑或做乐理分析。
+载入已有旋律后，打开“鼓组”面板，可选择基础流行或摇滚鼓型，调整速度、力度、音量和起止小节，立即试听带鼓效果。满意后保存作品；再次打开时，鼓型设置和鼓轨会恢复。鼓轨可以单独静音，并与原旋律一起导出为多轨 MIDI。浏览器以轻量合成打击声试听，不要求下载大型音源。
 
-## Architecture / 架构
+运行端到端烟测可生成并保存原创示例旋律的鼓组伴奏、重新打开作品并检查 MIDI：
 
-| Layer / 层 | Responsibility / 职责 |
+```sh
+python scripts/smoke_drum_accompaniment.py
+```
+
+工作站也支持“添加伴奏乐队”：为每个 4/4 小节输入一个和弦，选择流行、摇滚或摇摆风格，设置速度和音量，然后试听。该功能会生成独立的贝斯、和弦和鼓轨，并可下载多轨 MIDI 和程序合成 WAV。
+
+## 功能
+
+- 离线、可复现的原创编曲和乐理分析。
+- 浏览器多轨钢琴卷帘、原生音频合成、版本对比和 MIDI 导出。
+- 可调整并试听的流行、摇滚鼓组；鼓轨可保存、静音和单独导出。
+- 自动伴奏、旋律变奏、节奏录入、和弦谱与总谱导出。
+- 可选 Spring Boot API，支持 SQLite 历史记录、文件上传和 AI 编曲调度。
+
+离线生成器提供古典钢琴奏鸣曲、Lo-Fi Hip-Hop、爵士 II–V–I 摇摆、日系流行、Synthwave 和电影弦乐风格。乐理报告会检查调内音、小节时值、和弦进行、音域及声部进行。
+
+## 架构
+
+| 部分 | 职责 |
 | --- | --- |
-| [Python agent](agent/) | Offline arrangements, theory scorecards, MIDI, deterministic revisions and SHA-256 evidence / 离线编曲、乐理评分、MIDI、确定性修订及 SHA-256 证据 |
-| [React + Canvas](frontend/) | Multi-track piano roll, Web Audio instruments, version branches and comparison, export / 多轨钢琴卷帘、原生音频合成、版本分支比较、导出 |
-| [Spring Boot](backend/) | Optional API, SQLite history, uploads and AI-assisted orchestration / 可选的 API、SQLite 历史、上传与 AI 编曲调度 |
+| [Python 编曲引擎](agent/) | 离线编曲、乐理评分、MIDI、确定性修订和 SHA-256 证据 |
+| [React 浏览器工作站](frontend/) | 多轨钢琴卷帘、Web Audio 合成、版本管理与导出 |
+| [Spring Boot 服务](backend/) | 可选 API、SQLite 历史记录、上传和 AI 编曲调度 |
+| [MIDI 时间线库](music_backend/midi_timeline/) | MIDI 节拍、音符、量化与标准 MIDI 文件读写 |
 
-The offline styles are classical piano sonata, lo-fi hip-hop, jazz II–V–I swing, Japanese pop, synthwave, and cinematic strings. Theory analysis reports how well the parts fit the key, how measures add up, which chords and progressions they form, and where players may encounter range or voice-leading issues.
+## 命令行
 
-确定性生成器提供古典钢琴奏鸣曲、Lo-Fi Hip-Hop、爵士 II–V–I 摇摆、日系流行、Synthwave 和电影弦乐。乐理报告按声部检查调内比例、小节时值、和声功能、音域和声部进行。
-
-## Offline CLI / 离线命令行
-
-From the repository root, install the Python dependencies and generate an original jazz arrangement:
+安装开发依赖并从仓库根目录生成一份原创爵士编曲：
 
 ```sh
 python -m pip install -r agent/requirements-dev.txt
 python -m agent.generators jazz --seed 42 --output agent/gpt_music_pipeline/outputs/demo
 ```
 
-The command writes `demo.json`, `demo.mid`, and `demo.theory.json`. Run it with the same seed and arguments to reproduce the arrangement. Available style IDs: `classical`, `lofi`, `jazz`, `jpop`, `synthwave`, and `cinematic`.
+命令会写出 `demo.json`、`demo.mid` 和 `demo.theory.json`。相同参数和随机种子会得到可复现的编曲。可用风格：`classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
 
-命令会生成编曲 JSON、标准多轨 MIDI 和乐理报告。同一组参数和种子可重现同一份编曲。
-
-Create local melody variations from any format 0 or 1 Standard MIDI file (no cloud model or extra package required):
+从格式 0 或格式 1 的标准 MIDI 文件生成旋律变奏，无需云端模型或额外依赖：
 
 ```sh
 python -m music_composer_agent.melody_variations examples/original-melody.mid --output melody-variations
 ```
 
-The output folder contains an unchanged `original.mid`, three MIDI variations, and a `manifest.json` describing the pitch and rhythm changes. Use `--track N` to select a zero-based input track.
+输出目录包含未改动的 `original.mid`、三个 MIDI 变奏和说明音高、节奏改动的 `manifest.json`。使用 `--track N` 选择从零开始编号的输入轨道。
 
-Export an imported melody as quantized notation with chord symbols, tempo, meter, key, and section markers. Install the local command once, then export MusicXML or a printable SVG:
+将 MIDI 旋律导出为带和弦、速度、拍号、调性和段落标记的乐谱。安装本地命令后可生成 MusicXML 或可打印 SVG：
 
 ```sh
 python -m pip install -e .
 music-composer export-leadsheet examples/melody.mid --format musicxml --out melody.musicxml --key "C major" --section 1=Intro --section 3=Bridge
-music-composer export-leadsheet examples/melody.mid --format svg --out melody.svg --composer "Composer Name"
+music-composer export-leadsheet examples/melody.mid --format svg --out melody.svg --composer "作曲者"
 ```
 
-`--track N` selects the zero-based melody track. `--quantize` accepts 4, 8, 16, or 32 subdivisions per quarter note. The browser workstation's Lead sheet panel previews its current composition with synchronized measure playback and exports the same notation formats locally. Run the sample import and both export checks with `scripts/smoke-leadsheet.sh`.
+`--track N` 选择输入旋律轨道；`--quantize` 支持每拍 4、8、16 或 32 个细分。工作站的“总谱”面板可预览当前作品，并导出相同格式。可运行 `scripts/smoke-leadsheet.sh` 检查示例导入和两种导出。
 
-Convert a ChordPro rehearsal sheet to a printable PDF, or create a lyric-free draft from an existing chord progression:
+将 ChordPro 排练谱转为 PDF，或根据和弦进行创建不带歌词的草稿：
 
 ```sh
 python -m music_composer_agent chord-sheets convert examples/chord_sheets/after_the_rain.cho --format pdf --out after-the-rain.pdf
-python -m music_composer_agent chord-sheets draft --title "After the Rain" --key G --tempo 92 --chords "G D Em C" --out draft.chopro
+python -m music_composer_agent chord-sheets draft --title "雨后" --key G --tempo 92 --chords "G D Em C" --out draft.chopro
 ```
 
-The ChordPro module also exposes `parse_chordpro`, `to_chordpro`, and `to_pdf` for scripts. Run `python scripts/smoke-chord-sheets.py` to edit and reload a sheet in the browser workspace, export both formats, and inspect the PDF and ChordPro round-trip.
+ChordPro 模块也提供 `parse_chordpro`、`to_chordpro` 和 `to_pdf` 函数。运行 `python scripts/smoke-chord-sheets.py`，可检查浏览器中的编辑、重新打开、PDF 与 ChordPro 导出及往返转换。
 
-Add a deterministic backing band from the repository root. Each chord fills one 4/4 bar, and the command writes both `song.mid` and `song.wav`:
+从仓库根目录生成确定性伴奏乐队。每个和弦对应一个 4/4 小节，命令会写出 `song.mid` 和 `song.wav`：
 
 ```sh
-python -m music_composer_agent.backing_band arrange examples/backing_band/short-melody.mid --chords "C Am F G" --style pop --bpm 100 --volume 0.8 --out ./song
+python -m music_composer_agent.backing_band arrange examples/melody.mid --chords "C Am F G" --style pop --bpm 100 --volume 0.8 --out ./song
 ```
 
-Choose `--style pop`, `rock`, or `swing`; the exported MIDI keeps the source melody and labels the generated **Bass**, **Chords**, and **Drums** tracks. The WAV uses a bundled procedural synth, so it needs no SoundFont. See [the backing-band workflow](music_composer_agent/backing_band/README.md) and run `python scripts/smoke-backing-band.py` to arrange and inspect the example in all three styles, then play its WAV with `ffplay`.
+`--style` 支持 `pop`、`rock` 和 `swing`。导出的 MIDI 保留原旋律，并包含独立的 `Bass`、`Chords` 和 `Drums` 轨。WAV 使用程序合成音色，不需要 SoundFont。详见[伴奏乐队说明](music_composer_agent/backing_band/README.md)，运行 `python scripts/smoke-backing-band.py` 可生成并检查三种风格；可用 `ffplay` 播放 WAV。
 
-## Full stack / 全栈运行
+查看命令行用法：
+
+```sh
+python -m music_composer_agent --help
+```
+
+## 运行完整服务
 
 ```sh
 docker compose up --build --wait
-# Open http://localhost:8080/
-docker compose down --remove-orphans
 ```
 
-Docker keeps SQLite, uploads and generated files in the named data volume. To use the optional AI provider, set `MUSIC_API_KEY`, `MUSIC_MODEL`, and, for a compatible provider, `MUSIC_API_BASE_URL` before starting Compose. Server WAV rendering uses FluidSynth and needs a General MIDI SoundFont. To enable it with Docker, mount the SoundFont read-only and set `MUSIC_PLATFORM_PIPELINE_SOUNDFONT_PATH` to the mounted path.
+打开 <http://localhost:8080/>。SQLite、上传文件和生成结果保存在 Docker 数据卷中。配置 `MUSIC_API_KEY`、`MUSIC_MODEL`，以及兼容服务商所需的 `MUSIC_API_BASE_URL`，即可启用可选的 AI 服务。服务端 MIDI 转 WAV 需要 General MIDI SoundFont；使用 Compose 时，可只读挂载音源并设置 `MUSIC_PLATFORM_PIPELINE_SOUNDFONT_PATH`。浏览器试听不依赖这些配置。更多信息参见[后端 API](backend/API.md)和 [SoundFont 配置说明](agent/soundfonts/README.md)。
 
-容器中的数据卷保存 SQLite、上传文件和生成结果。AI 改编可通过环境变量配置；服务端 MIDI 转 WAV 需要单独提供兼容的 SoundFont。浏览器播放无需这些配置。详见[后端 API](backend/API.md)与 [SoundFont 配置](agent/soundfonts/README.md)。
+停止完整服务并清理测试数据卷：
 
-## Verification / 验证
+```sh
+docker compose down --remove-orphans -v
+```
 
-Use Python 3.12, Java 17 with Maven, and Node.js 22:
+## 验证
+
+本地验证环境为 Python 3.12、Java 17 和 Node.js 22。以下命令与 GitHub Actions 中的 Python、Java 和前端检查保持一致：
 
 ```sh
 python -m pip install -r agent/requirements-dev.txt
 python -m pytest agent music_composer_agent
 ruff check agent music_composer_agent
 (cd backend && mvn test)
-(cd frontend && npm ci && npm test && VITE_DEFAULT_WORKSTATION=true npm run build)
+(cd frontend && npm ci && npm test && npm run build && VITE_DEFAULT_WORKSTATION=true npm run build)
 ```
 
-[GitHub Actions](.github/workflows/ci.yml) runs these checks and deploys the workstation to GitHub Pages when they pass on `main`. The repository's Pages source is GitHub Actions.
+CI 会在检查通过后为 `main` 分支部署浏览器工作站到 GitHub Pages；仓库已将 Pages 来源配置为 GitHub Actions。鼓组端到端烟测命令见上文。
 
-Project code is licensed under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for the separate terms of bundled dependencies. / 项目代码采用 MIT 协议；第三方组件适用各自的许可条款。
+## 许可
+
+项目代码采用 [MIT 许可](LICENSE)。打包的第三方组件适用各自的许可条款，详见[第三方声明](THIRD_PARTY_NOTICES.md)。

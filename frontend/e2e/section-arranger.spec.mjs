@@ -49,7 +49,7 @@ test('assembles, reorders, plays, saves, reloads, and exports a verse-chorus arr
   await expect(timelineParts.nth(0)).toHaveAttribute('aria-current', 'step')
   await timelineParts.nth(1).click()
   await expect(timelineParts.nth(1)).toHaveAttribute('aria-current', 'step')
-  const transportPosition = page.getByRole('slider', { name: 'Playback position', exact: true })
+  const transportPosition = page.getByRole('slider', { name: '播放进度', exact: true })
   assert.ok(Number(await transportPosition.inputValue()) > 4, 'seeking to the second arrangement part should advance transport')
   await timelineParts.nth(0).click()
 
@@ -91,14 +91,14 @@ test('assembles, reorders, plays, saves, reloads, and exports a verse-chorus arr
   assert.ok(verseStart < chorusMiddle && reordered.lastIndexOf('Verse') > chorusMiddle, reordered)
 
   const arrangePanel = page.getByRole('region', { name: 'Arrange song sections' })
-  await page.getByRole('button', { name: 'Play arrangement', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
+  await page.getByRole('button', { name: '播放编曲', exact: true }).click()
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__sectionAudioStarts)).toBeGreaterThan(0)
-  await page.getByRole('button', { name: 'Pause playback' }).click()
+  await page.getByRole('button', { name: '暂停播放' }).click()
 
-  await page.getByRole('button', { name: 'Save project', exact: true }).click()
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
   await page.reload()
-  await page.getByRole('button', { name: 'Reopen project', exact: true }).click()
+  await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
   await page.getByRole('button', { name: 'Arrange', exact: true }).click()
   const restored = page.getByRole('list', { name: 'Arrangement section instances' })
   await expect(restored).toContainText('Chorus')

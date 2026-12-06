@@ -1,4 +1,4 @@
-"""Command-line entry point for local composition tools."""
+"""本地音乐创作工具的命令行入口。"""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from pathlib import Path
 
 
 def section_label(value: str) -> tuple[int, str]:
-    """Parse a one-based measure and its rehearsal label."""
+    """解析从 1 开始的小节编号及排练标签。"""
     measure, separator, label = value.partition("=")
     if not separator or not measure.isdigit() or int(measure) < 1 or not label.strip():
-        raise argparse.ArgumentTypeError("use MEASURE=LABEL, for example 1=Verse")
+        raise argparse.ArgumentTypeError("格式应为 小节=标签，例如 1=主歌")
     return int(measure), label.strip()
 
 
@@ -33,35 +33,42 @@ def main(argv: list[str] | None = None) -> None:
 
         chord_sheets_main(argv[1:])
         return
-    parser = argparse.ArgumentParser(prog="music-composer")
+    if argv and argv[0] == "drum-accompaniment":
+        from .drum_accompaniment.cli import main as drum_accompaniment_main
+
+        drum_accompaniment_main(argv[1:])
+        return
+    parser = argparse.ArgumentParser(prog="music-composer", description="离线音乐创作工具。")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser(
-        "export-leadsheet", help="Convert a MIDI melody to MusicXML or printable SVG"
+        "export-leadsheet", help="将 MIDI 旋律导出为 MusicXML 或 SVG 乐谱"
     )
     export.add_argument(
-        "input", type=Path, help="Input format 0 or 1 Standard MIDI file"
+        "input", type=Path, help="输入的标准 MIDI 文件（格式 0 或 1）"
     )
-    export.add_argument("--format", choices=("musicxml", "svg"), default="musicxml")
+    export.add_argument("--format", choices=("musicxml", "svg"), default="musicxml", help="输出格式")
     export.add_argument(
-        "--out", type=Path, help="Output path, defaults to TITLE-lead-sheet.FORMAT"
+        "--out", type=Path, help="输出路径；默认使用作品标题生成文件名"
     )
-    export.add_argument("--track", type=int, help="Zero-based MIDI melody track")
+    export.add_argument("--track", type=int, help="旋律轨编号（从 0 开始）")
     export.add_argument(
-        "--key", help="Key signature, for example 'Bb major' or 'D minor'"
+        "--key", help="调号，例如 Bb 大调或 D 小调"
     )
-    export.add_argument("--title", help="Composition title, defaults to MIDI metadata")
-    export.add_argument("--composer", default="", help="Composer credit")
-    export.add_argument("--quantize", type=int, choices=(4, 8, 16, 32), default=16)
+    export.add_argument("--title", help="作品标题；默认读取 MIDI 元数据")
+    export.add_argument("--composer", default="", help="作曲者署名")
+    export.add_argument("--quantize", type=int, choices=(4, 8, 16, 32), default=16, help="量化细分")
     export.add_argument(
         "--section",
         action="append",
         type=section_label,
         default=[],
         metavar="MEASURE=LABEL",
+        help="排练段落，可重复指定，例如 1=主歌",
     )
-    commands.add_parser("tap-rhythm", help="record, quantize, and export drum loops")
-    commands.add_parser("accompaniment", help="generate and export chord accompaniment")
-    commands.add_parser("chord-sheets", help="create or export lyric and chord sheets")
+    commands.add_parser("tap-rhythm", help="录制、量化并导出鼓循环")
+    commands.add_parser("accompaniment", help="生成并导出和弦伴奏")
+    commands.add_parser("chord-sheets", help="创建或导出歌词与和弦谱")
+    commands.add_parser("drum-accompaniment", help="为已有旋律添加、保存并导出鼓组伴奏")
     args = parser.parse_args(argv)
     try:
         from .lead_sheet_export import read_lead_sheet, to_musicxml, to_svg
@@ -84,7 +91,7 @@ def main(argv: list[str] | None = None) -> None:
         destination.write_text(content, encoding="utf-8")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    print(f"Exported {len(sheet.measures)} measures to {destination}")
+    print(f"已将 {len(sheet.measures)} 小节导出到 {destination}")
 
 
 if __name__ == "__main__":

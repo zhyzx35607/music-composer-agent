@@ -169,10 +169,20 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
   const stems = source.track_chunks.map((encoded, sourceIndex) => {
     const { bytes: original, events } = rawTrackEvents(encoded)
     const trackIndexes = mappings.get(sourceIndex) ?? []
-    if (!trackIndexes.length) return Array.from(original)
+    if (!trackIndexes.length && sourceIndex !== 0) return Array.from(original)
     const replacedChannels = new Set(trackIndexes.map(index => source.score_track_channels[index]))
+    const tempoData = [0xff, 0x51, 3, ...be(Math.round(60_000_000 / score.tempo_bpm), 3)]
+    let foundInitialTempo = false
     const kept = events.filter(event => !(event.kind === 'end' ||
       (event.kind && event.channel !== undefined && replacedChannels.has(event.channel))))
+      .map(event => {
+        if (sourceIndex === 0 && event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x51) {
+          foundInitialTempo = true
+          return { ...event, data: tempoData }
+        }
+        return event
+      })
+    if (sourceIndex === 0 && !foundInitialTempo) kept.push({ tick: 0, order: -1, data: tempoData })
     let latest = Math.max(Math.round(score.total_beats * division), ...kept.map(event => event.tick))
     const inserted: SourceEvent[] = []
     for (const trackIndex of trackIndexes) {

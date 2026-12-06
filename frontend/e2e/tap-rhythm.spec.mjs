@@ -154,8 +154,8 @@ test('records, previews, saves, reopens, exports, and auditions a tapped drum lo
 
   await page.getByRole('button', { name: 'Add loop to arrangement' }).click()
   await expect(page.getByRole('button', { name: 'Kit', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'Save project' }).click()
-  await expect(page.getByRole('status')).toContainText(/saved/i)
+  await page.getByRole('button', { name: '保存作品' }).click()
+  await expect(page.getByRole('status')).toContainText('作品已保存')
   const savedProject = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project') ?? 'null'))
   assert.ok(savedProject)
   const savedScore = savedProject.score
@@ -171,11 +171,11 @@ test('records, previews, saves, reopens, exports, and auditions a tapped drum lo
   assert.deepEqual(savedTaps, expectedSavedTaps)
 
   await page.reload()
-  await page.getByRole('button', { name: 'Reopen project' }).click()
+  await page.getByRole('button', { name: '重新打开作品' }).click()
   await expect(page.getByRole('button', { name: 'Kit', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'MIDI', exact: true }).click(),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
   ])
   const exported = inspectMidi(await readFile(await download.path()))
   assert.equal(exported.format, 1)

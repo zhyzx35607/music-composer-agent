@@ -8,12 +8,14 @@ import VariationsPanel from './VariationsPanel'
 import LeadSheetPanel from './LeadSheetPanel'
 import ChordSheetPanel from './ChordSheetPanel'
 import SectionArrangerPanel from './SectionArrangerPanel'
+import DrumAccompanimentPanel from './DrumAccompanimentPanel'
+import { DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeMidi } from './midi'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
 import { Synth } from './synth'
-import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackColor, voiceFor, withTiming, type Note, type Score, type Selection, type Voice } from './score'
+import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
 import { DRUM_KEYS, type TapEvent } from './tapRhythm'
 
 const snapOptions = [[0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [1 / 3, 'Triplet']] as const
@@ -88,7 +90,12 @@ export default function Workstation() {
   const metrics = report ?? analysis.metrics
   const chosen = selection && score.tracks[selection.track]?.notes[selection.note]
   const duration = playbackScore.duration_seconds
-  const silent = useMemo(() => solo === null ? muted : new Set(score.tracks.map((_, i) => i).filter(i => i !== solo)), [solo, muted, score.tracks])
+  const drumTrackIndex = score.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
+  const silent = useMemo(() => {
+    const tracks = solo === null ? new Set(muted) : new Set(score.tracks.map((_, i) => i).filter(i => i !== solo))
+    if (score.drum_accompaniment?.muted && drumTrackIndex >= 0 && solo !== drumTrackIndex) tracks.add(drumTrackIndex)
+    return tracks
+  }, [solo, muted, score.tracks, score.drum_accompaniment, drumTrackIndex])
   const tree = useMemo(() => flattenTree(revisions), [revisions])
   const revision = revisions.find(entry => entry.id === selectedRevision)
   const parent = revision?.parent_id ? revisions.find(entry => entry.id === revision.parent_id) : undefined
@@ -123,7 +130,7 @@ export default function Workstation() {
       const instance = new Synth(); synth.current = instance
       await instance.play(target, from, mutedTracks)
       setPlaying(true)
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Audio playback failed') }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '播放失败') }
   }
   const play = async () => playScore(playbackScore, position * playbackScore.tempo_bpm / 60, silent)
   const pause = () => {
@@ -198,6 +205,34 @@ export default function Workstation() {
     if (preview) void playScore(next, 0, new Set())
     notify(`${track.name} added as an editable track`)
   }
+  const previewDrumAccompaniment = (settings: DrumAccompanimentConfig) => {
+    try {
+      const target = withDrumAccompaniment(playbackScore, settings)
+      const drumIndex = target.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
+      const mutedTracks = new Set([...silent].filter(index => index < target.tracks.length))
+      if ((!settings.enabled || settings.muted) && drumIndex >= 0) mutedTracks.add(drumIndex)
+      const startBeat = (settings.startBar - 1) * measureBeats(target.time_signature)
+      setPosition(startBeat * 60 / target.tempo_bpm)
+      void playScore(target, startBeat, mutedTracks)
+      setError('')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法试听鼓组伴奏') }
+  }
+  const saveDrumAccompaniment = (settings: DrumAccompanimentConfig) => {
+    try {
+      const next = withTiming(withDrumAccompaniment(score, settings))
+      stop()
+      commit(next)
+      setTrackIndex(next.tracks.length - 1)
+      setPosition(0)
+      setError('')
+      notify('鼓轨已加入作品；点击“保存作品”后可在之后重新打开')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法保存鼓组伴奏') }
+  }
+  const setDrumMuted = (value: boolean) => {
+    if (!score.drum_accompaniment) return
+    commit({ ...score, drum_accompaniment: { ...score.drum_accompaniment, muted: value } })
+    setMuted(old => { const next = new Set(old); if (drumTrackIndex >= 0) next.delete(drumTrackIndex); return next })
+  }
   const edit = (selected: Selection, note: Note | null) => {
     const next = editNote(score, selected, note); commit(next)
     if (note) setSelection(selected)
@@ -236,7 +271,7 @@ export default function Workstation() {
   const saveProject = () => {
     localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement }))
     setHasSavedProject(true)
-    notify('Project saved in this browser')
+    notify('作品已保存到此浏览器')
   }
   const reopenProject = () => {
     try {
@@ -254,7 +289,7 @@ export default function Workstation() {
       setPosition(0)
       setReport(null)
       setSelection(null)
-      notify('Saved project reopened')
+      notify('作品已重新打开')
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not reopen project') }
   }
@@ -269,7 +304,7 @@ export default function Workstation() {
     edit(selection, { ...chosen, [key]: value })
   }
   return <main className="daw min-h-screen bg-[#f6f7f9] px-3 py-4 text-slate-900 sm:px-5">
-    <input className="hidden" ref={scoreFile} type="file" accept=".json,application/json" aria-label="Open score or lineage" onChange={event => void importJson(event.target.files?.[0])} />
+    <input className="hidden" ref={scoreFile} type="file" accept=".json,application/json" aria-label="打开乐谱或版本记录" onChange={event => void importJson(event.target.files?.[0])} />
     <input className="hidden" ref={reportFile} type="file" accept=".json,application/json" aria-label="Open theory report" onChange={event => void importReport(event.target.files?.[0])} />
     <div className="mx-auto max-w-[1480px] space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -280,16 +315,16 @@ export default function Workstation() {
           <p className="text-xs text-slate-500">Browser music workstation · {score.key} · {score.style}</p>
         </div></div>
         <div className="flex flex-wrap gap-2">
-          <button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={14} />Open</button>
+          <button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={14} />打开作品</button>
           <button className="tool" onClick={() => variationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />Variations</button>
           <button data-testid="open-chord-sheets" className="tool" onClick={() => chordSheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Chord sheet</button>
           <button className="tool" onClick={() => arrangerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Arrange</button>
-          <button className="tool" onClick={exportJson}><FileJson size={14} />JSON</button>
-          <button className="tool" onClick={exportMidi}><FileMusic size={14} />MIDI</button>
+          <button className="tool" onClick={exportJson}><FileJson size={14} />导出 JSON</button>
+          <button className="tool" onClick={exportMidi}><FileMusic size={14} />导出 MIDI</button>
           <button className="tool" onClick={undo} disabled={!past.length}><RotateCcw size={14} />Undo</button>
           <button className="tool" onClick={redo} disabled={!future.length}><RotateCcw className="rotate-180" size={14} />Redo</button>
-          <button className="tool" onClick={reopenProject} disabled={!hasSavedProject}><Upload size={14} />Reopen project</button>
-          <button className="tool" onClick={saveProject}><Save size={14} />Save project</button>
+          <button className="tool" onClick={reopenProject} disabled={!hasSavedProject}><Upload size={14} />重新打开作品</button>
+          <button className="tool" onClick={saveProject}><Save size={14} />保存作品</button>
           <button className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => void saveRevision()}><Save className="mr-1 inline" size={14} />Save version</button>
         </div>
       </header>
@@ -307,6 +342,7 @@ export default function Workstation() {
         stop(); commit(arranged); setPosition(0); setTrackIndex(Math.max(0, arranged.tracks.length - 3));
         void playScore(arranged, 0, new Set())
       }} />
+      <DrumAccompanimentPanel score={score} onPreview={previewDrumAccompaniment} onSave={saveDrumAccompaniment} onMute={setDrumMuted} />
       <TapRhythmPanel initialTempo={score.tempo_bpm} onAdd={addTapRhythm} />
       <div ref={arrangerRef}>
         <SectionArrangerPanel score={score} arrangement={arrangement} playbackBeat={playhead} onSeek={seek}
@@ -318,14 +354,14 @@ export default function Workstation() {
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-3">
             <div className="flex min-w-52 flex-1 items-center gap-2">
-              <button aria-label={playing ? 'Pause playback' : arrangement.instances.length ? 'Play arrangement' : 'Play score'} onClick={() => playing ? pause() : void play()} className="rounded-full bg-violet-600 p-2 text-white">{playing ? <Pause size={16} /> : <Play size={16} fill="currentColor" />}</button>
-              <button aria-label="Stop playback" onClick={() => { stop(); setPosition(0) }} className="rounded-full border p-2 text-slate-600"><span className="block size-2 rounded-sm bg-current" /></button>
+              <button aria-label={playing ? '暂停播放' : arrangement.instances.length ? '播放编曲' : '播放作品'} onClick={() => playing ? pause() : void play()} className="rounded-full bg-violet-600 p-2 text-white">{playing ? <Pause size={16} /> : <Play size={16} fill="currentColor" />}</button>
+              <button aria-label="停止播放" onClick={() => { stop(); setPosition(0) }} className="rounded-full border p-2 text-slate-600"><span className="block size-2 rounded-sm bg-current" /></button>
               <span className="text-[10px] tabular-nums text-slate-500">{position.toFixed(1)}s</span>
-              <input className="min-w-16 flex-1 accent-violet-600" aria-label="Playback position" type="range" min="0" max={duration} step=".05" value={position} onChange={event => seek(Number(event.target.value) * score.tempo_bpm / 60)} />
+              <input className="min-w-16 flex-1 accent-violet-600" aria-label="播放进度" type="range" min="0" max={duration} step=".05" value={position} onChange={event => seek(Number(event.target.value) * score.tempo_bpm / 60)} />
               <span className="text-[10px] tabular-nums text-slate-500">{duration.toFixed(1)}s</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><Gauge size={14} className="text-violet-600" /><input aria-label="Tempo BPM" className="w-12 bg-transparent text-center font-semibold" type="number" min="40" max="220" value={score.tempo_bpm} onChange={event => { const bpm = Number(event.target.value); if (bpm >= 40 && bpm <= 220) commit(withTiming({ ...score, tempo_bpm: bpm })) }} /> BPM</label>
+              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><Gauge size={14} className="text-violet-600" /><input aria-label="作品速度 BPM" className="w-12 bg-transparent text-center font-semibold" type="number" min="40" max="220" value={score.tempo_bpm} onChange={event => { const bpm = Number(event.target.value); if (bpm >= 40 && bpm <= 220) commit(withTiming({ ...score, tempo_bpm: bpm, ...(score.drum_accompaniment ? { drum_accompaniment: { ...score.drum_accompaniment, bpm } } : {}) })) }} /> BPM</label>
               <select aria-label="Time signature" className="rounded-lg bg-slate-50 px-2 py-1.5" value={score.time_signature} onChange={event => { const meter = event.target.value; const length = measureBeats(meter); const beats = Math.ceil(score.total_beats / length) * length; commit({ ...score, time_signature: meter, total_beats: beats, duration_seconds: beats * 60 / score.tempo_bpm }) }}>
                 {['4/4', '3/4', '6/8', '5/4'].map(value => <option key={value}>{value}</option>)}
               </select>
@@ -339,8 +375,12 @@ export default function Workstation() {
               {score.tracks.map((track, index) => <div key={index} className="flex h-[46px] items-center gap-2 border-t border-slate-700 px-2" style={{ width: 220, background: trackIndex === index ? '#252b38' : undefined }}>
                 <i className="size-2 shrink-0 rounded-full" style={{ background: trackColor(index) }} /><button className="min-w-0 flex-1 truncate text-left text-xs text-slate-200" aria-pressed={trackIndex === index} onClick={() => { setTrackIndex(index); setSelection(null) }}>{track.name}</button>
                 <select aria-label={`${track.name} instrument`} value={voiceFor(track)} className="w-[82px] rounded bg-slate-800 py-1 text-[10px] text-slate-300" onChange={event => commit(setVoice(score, index, event.target.value as Voice))}>{voiceOptions.map(voice => <option key={voice}>{voice}</option>)}</select>
-                <button aria-label={muted.has(index) ? `Unmute ${track.name}` : `Mute ${track.name}`} className="text-slate-400" onClick={() => { setSolo(null); setMuted(old => { const next = new Set(old); next.has(index) ? next.delete(index) : next.add(index); return next }) }}>{muted.has(index) ? <VolumeX size={14} /> : <Volume2 size={14} />}</button>
-                <button aria-label={solo === index ? `Unsolo ${track.name}` : `Solo ${track.name}`} className={solo === index ? 'font-bold text-amber-400' : 'text-slate-500'} onClick={() => setSolo(solo === index ? null : index)}>S</button>
+                <button aria-label={(track.name === DRUM_ACCOMPANIMENT_TRACK ? score.drum_accompaniment?.muted : muted.has(index)) ? `取消 ${track.name} 静音` : `静音 ${track.name}`} className="text-slate-400" onClick={() => {
+                  setSolo(null)
+                  if (track.name === DRUM_ACCOMPANIMENT_TRACK && score.drum_accompaniment) setDrumMuted(!score.drum_accompaniment.muted)
+                  else setMuted(old => { const next = new Set(old); next.has(index) ? next.delete(index) : next.add(index); return next })
+                }}>{(track.name === DRUM_ACCOMPANIMENT_TRACK ? score.drum_accompaniment?.muted : muted.has(index)) ? <VolumeX size={14} /> : <Volume2 size={14} />}</button>
+                <button aria-label={solo === index ? `取消 ${track.name} 独奏` : `独奏 ${track.name}`} className={solo === index ? 'font-bold text-amber-400' : 'text-slate-500'} onClick={() => setSolo(solo === index ? null : index)}>S</button>
               </div>)}
               <div className="flex h-10 items-center px-3 text-[10px] text-slate-500">Click · drag · resize · Alt-click delete</div>
             </div>

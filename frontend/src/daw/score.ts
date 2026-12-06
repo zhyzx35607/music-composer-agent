@@ -23,6 +23,17 @@ export interface MidiSource {
   score_track_channels: number[]
 }
 
+export interface DrumAccompanimentConfig {
+  enabled: boolean
+  pattern: 'pop' | 'rock'
+  bpm: number
+  intensity: number
+  volume: number
+  startBar: number
+  endBar: number
+  muted: boolean
+}
+
 export interface Score {
   version: '1.0'
   title: string
@@ -38,6 +49,7 @@ export interface Score {
   chord_progression: string[]
   tracks: Track[]
   midi_source?: MidiSource
+  drum_accompaniment?: DrumAccompanimentConfig
 }
 
 export const MAX_BEATS = 672
@@ -159,6 +171,30 @@ export function parseScore(value: unknown): Score {
   }
   const meter = string(data.time_signature, '4/4')
   parseMeter(meter)
+  let drumAccompaniment: DrumAccompanimentConfig | undefined
+  if (data.drum_accompaniment !== undefined) {
+    const settings = record(data.drum_accompaniment, 'drum accompaniment settings')
+    const pattern = settings.pattern
+    if (pattern !== 'pop' && pattern !== 'rock') throw new Error('Invalid drum accompaniment pattern')
+    const startBar = settings.startBar ?? settings.start_bar
+    const endBar = settings.endBar ?? settings.end_bar
+    if (typeof settings.enabled !== 'boolean' || typeof settings.muted !== 'boolean') {
+      throw new Error('Invalid drum accompaniment enabled or muted setting')
+    }
+    drumAccompaniment = {
+      enabled: settings.enabled,
+      pattern,
+      bpm: number(settings.bpm, 40, 220, 'drum accompaniment tempo'),
+      intensity: number(settings.intensity, 1, 127, 'drum accompaniment intensity', true),
+      volume: number(settings.volume, 0, 1, 'drum accompaniment volume'),
+      startBar: number(startBar, 1, 168, 'drum accompaniment start bar', true),
+      endBar: number(endBar, 1, 168, 'drum accompaniment end bar', true),
+      muted: settings.muted,
+    }
+    if (drumAccompaniment.endBar < drumAccompaniment.startBar) {
+      throw new Error('Drum accompaniment end bar must not precede its start bar')
+    }
+  }
   let noteCount = 0
   const tracks = data.tracks.map((entry, index): Track => {
     const track = record(entry, 'track')
@@ -219,6 +255,7 @@ export function parseScore(value: unknown): Score {
     total_beats: total, style: string(data.style, 'Piano roll'),
     mood: strings(data.mood, ['original']), chord_progression: strings(data.chord_progression, ['N.C.']),
     tracks,
+    ...(drumAccompaniment ? { drum_accompaniment: drumAccompaniment } : {}),
     ...(midiSource ? { midi_source: midiSource } : {}),
   }
 }

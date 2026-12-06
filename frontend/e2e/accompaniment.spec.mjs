@@ -17,7 +17,7 @@ test('generates and plays piano and bass parts, edits, saves, reopens, and expor
   })
 
   await page.goto('/#/workstation')
-  const save = page.getByRole('button', { name: 'Save project', exact: true })
+  const save = page.getByRole('button', { name: '保存作品', exact: true })
   await save.click()
   const original = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
   const leadNotes = original.tracks.find(track => track.name === 'Lead').notes
@@ -30,7 +30,7 @@ test('generates and plays piano and bass parts, edits, saves, reopens, and expor
   await panel.getByLabel('Accompaniment style').selectOption('block')
   await panel.getByRole('button', { name: 'Generate & play' }).click()
   await expect(page.getByRole('button', { name: 'Block Chords', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__accompanimentAudioStarts)).toBeGreaterThan(0)
 
   const roll = page.getByLabel('Selected track piano roll')
@@ -48,9 +48,9 @@ test('generates and plays piano and bass parts, edits, saves, reopens, and expor
   const scheduledBefore = await page.evaluate(() => window.__accompanimentAudioStarts)
   await panel.getByRole('button', { name: 'Generate & play' }).click()
   await expect(page.getByRole('button', { name: 'Accompaniment Bass', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__accompanimentAudioStarts)).toBeGreaterThan(scheduledBefore)
-  await page.getByRole('button', { name: 'Pause playback' }).click()
+  await page.getByRole('button', { name: '暂停播放' }).click()
   await save.click()
   project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
 
@@ -63,11 +63,11 @@ test('generates and plays piano and bass parts, edits, saves, reopens, and expor
   assert.ok(bass.notes.every(note => note.pitch >= 0 && note.pitch <= 127))
 
   await page.reload()
-  await page.getByRole('button', { name: 'Reopen project', exact: true }).click()
+  await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Accompaniment Bass', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'MIDI', exact: true }).click(),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
   ])
   if (process.env.ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.ACCOMPANIMENT_MIDI_OUTPUT)
 })

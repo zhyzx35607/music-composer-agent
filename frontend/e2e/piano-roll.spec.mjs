@@ -149,8 +149,8 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
 
   await canvas.click({ position: { x: noteX, y: 15 } })
   const sourcesBeforeScorePlayback = await page.evaluate(() => window.__scheduledAudioSources)
-  await page.getByRole('button', { name: 'Play score' }).click()
-  await expect(page.getByRole('button', { name: 'Pause playback' })).toBeVisible()
+  await page.getByRole('button', { name: '播放作品' }).click()
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(sourcesBeforeScorePlayback)
   await page.waitForTimeout(350)
   const playheadX = await canvas.evaluate((element) => {
@@ -167,21 +167,21 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
     return rightmost / ratio
   })
   expect(playheadX).toBeGreaterThan(noteX + 5)
-  await page.getByRole('button', { name: 'Stop playback' }).click()
+  await page.getByRole('button', { name: '停止播放' }).click()
 
-  await page.getByRole('button', { name: 'Save project' }).click()
-  await expect(page.getByRole('status')).toContainText(/saved/i)
+  await page.getByRole('button', { name: '保存作品' }).click()
+  await expect(page.getByRole('status')).toContainText('作品已保存')
   const savedProject = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project') ?? 'null'))
   expect(savedProject).toBeTruthy()
   const editedSavedNote = savedProject.score.tracks[savedProject.selected_track].notes.find((note) => note.start === originalNote.tick / sourceMidi.division)
   expect(editedSavedNote).toMatchObject({ pitch: originalNote.pitch + 1, duration: 0.75 })
   await page.reload()
-  await page.getByRole('button', { name: 'Reopen project' }).click()
+  await page.getByRole('button', { name: '重新打开作品' }).click()
   await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: 'MIDI', exact: true }).click(),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
   ])
   const exportedMidi = inspectMidi(await readFile(await download.path()))
   expect(exportedMidi.format).toBe(sourceMidi.format)

@@ -11,7 +11,7 @@ test('edits, saves, reloads, and exports a printable lyric and chord sheet', asy
   })
   await page.goto('/#/workstation')
 
-  await page.getByRole('button', { name: 'Save project', exact: true }).click()
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const projectBeforeImport = await page.evaluate(() => localStorage.getItem('composer-v2.project'))
   await page.getByTestId('open-chord-sheets').click()
   await page.getByRole('button', { name: /Import composition chords/ }).click()
@@ -25,7 +25,7 @@ test('edits, saves, reloads, and exports a printable lyric and chord sheet', asy
   // Start the edited sheet from a clean draft after proving composition import is non-destructive.
   await page.evaluate(() => localStorage.removeItem('composer-v2.chord-sheet:afterglow'))
   await page.reload()
-  await page.getByRole('button', { name: 'Reopen project', exact: true }).click()
+  await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
   await page.getByTestId('open-chord-sheets').click()
 
   await page.getByLabel('Sheet title').fill('After the Rain')
@@ -43,9 +43,9 @@ test('edits, saves, reloads, and exports a printable lyric and chord sheet', asy
   const preview = page.getByTestId('chord-sheet-preview')
   await expect(preview.getByTestId('preview-lyrics-line')).toContainText('The road turns gold at dawn')
   await expect(preview.getByTestId('preview-chord')).toHaveCount(2)
-  await page.getByRole('button', { name: 'Save project', exact: true }).click()
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
   await page.reload()
-  await page.getByRole('button', { name: 'Reopen project', exact: true }).click()
+  await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
   await page.getByTestId('open-chord-sheets').click()
   await expect(page.getByLabel('Sheet title')).toHaveValue('After the Rain')
   await expect(page.getByLabel('Lyrics 1.1')).toHaveValue('The road turns gold at dawn')
