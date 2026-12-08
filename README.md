@@ -27,13 +27,13 @@ npm run dev
 运行端到端烟测可生成并保存原创示例旋律的鼓组伴奏、重新打开作品并检查 MIDI：
 
 ```sh
-python scripts/smoke_drum_accompaniment.py
+python3 scripts/smoke_drum_accompaniment.py
 ```
 
 也可以在命令行中直接为 MIDI 生成鼓轨。下面为第 2–7 小节添加摇滚鼓点，并保存可继续处理的工程和多轨 MIDI；`--pattern` 还支持 `pop`（流行）与 `light`（轻节奏）：
 
 ```sh
-python -m music_composer_agent drum-accompaniment examples/drum_accompaniment/original_melody.mid \
+python3 -m music_composer_agent drum-accompaniment examples/drum_accompaniment/original_melody.mid \
   --pattern rock --bpm 108 --intensity 100 --volume 0.8 \
   --start-bar 2 --end-bar 7 \
   --project-out /tmp/after-rain-rock.drum.json --midi-out /tmp/after-rain-rock.mid

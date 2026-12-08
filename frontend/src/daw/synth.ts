@@ -137,7 +137,7 @@ export class Synth {
     score.tracks.forEach((_, index) => this.trackBus(index))
     this.setTrackVolumes(muted, volumes)
     const queue = arrange(score, from, new Set())
-    this.startedAt = context.currentTime + 0.045
+    this.startedAt = context.currentTime + 0.3
     const scale = secondsPerBeat(score.tempo_bpm)
     this.params = { from, scale, end: score.total_beats }
     let index = 0
@@ -146,7 +146,8 @@ export class Synth {
         const { note, voice, track } = queue[index]
         const start = Math.max(note.start, from)
         const when = this.startedAt + (start - from) * scale
-        if (when > context.currentTime + 0.14) break
+        // Queue ahead of UI stalls so overdue notes don't collapse into a burst.
+        if (when > context.currentTime + 4.5) break
         this.voice(voice, note, Math.max(when, context.currentTime), (note.start + note.duration - start) * scale, this.trackBus(track))
         index++
       }
