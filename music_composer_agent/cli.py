@@ -28,6 +28,11 @@ def main(argv: list[str] | None = None) -> None:
 
         accompaniment_main(argv[1:])
         return
+    if argv and argv[0] == "chord-accompaniment":
+        from .chord_accompaniment.cli import main as chord_accompaniment_main
+
+        chord_accompaniment_main(argv[1:])
+        return
     if argv and argv[0] == "chord-sheets":
         from .chord_sheets.cli import main as chord_sheets_main
 
@@ -67,6 +72,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     commands.add_parser("tap-rhythm", help="录制、量化并导出鼓循环")
     commands.add_parser("accompaniment", help="生成并导出和弦伴奏")
+    commands.add_parser("chord-accompaniment", help="为已有 MIDI 旋律生成独立钢琴和弦轨")
     commands.add_parser("chord-sheets", help="创建或导出歌词与和弦谱")
     commands.add_parser("drum-accompaniment", help="为已有旋律添加、保存并导出鼓组伴奏")
     args = parser.parse_args(argv)

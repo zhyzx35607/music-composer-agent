@@ -11,6 +11,7 @@ import SectionArrangerPanel from './SectionArrangerPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
 import { DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
+import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeMidi } from './midi'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
@@ -65,6 +66,7 @@ function Radar({ values }: { values: Metrics }) {
 
 export default function Workstation() {
   const [score, setScore] = useState<Score>(demoScore)
+  const [chordConfig, setChordConfig] = useState<ChordAccompanimentConfig>(() => defaultChordAccompaniment(demoScore()))
   const [arrangement, setArrangement] = useState<SongArrangement>(emptyArrangement)
   const [past, setPast] = useState<Score[]>([])
   const [future, setFuture] = useState<Score[]>([])
@@ -100,6 +102,10 @@ export default function Workstation() {
   const metrics = report ?? analysis.metrics
   const chosen = selection && score.tracks[selection.track]?.notes[selection.note]
   const duration = playbackScore.duration_seconds
+  useEffect(() => {
+    const bars = Math.max(1, Math.ceil(score.total_beats / measureBeats(score.time_signature)))
+    setChordConfig(current => resizeChordConfig(current, bars))
+  }, [score.total_beats, score.time_signature])
   const drumTrackIndex = score.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
   const drumPanelScore = useMemo(() => {
     const control = trackMix[drumTrackIndex]
@@ -219,16 +225,22 @@ export default function Workstation() {
     setPosition(start * 60 / bpm)
     notify(`Added ${loopBeats / 4}-bar tap rhythm to ${next.tracks[drumTrack].name}`)
   }
-  const addAccompaniment = (track: Score['tracks'][number], preview: boolean) => {
+  const generateChordTrack = (track: Score['tracks'][number], preview: boolean) => {
     stop()
-    const next = withTiming({ ...copy(score), tracks: [...copy(score.tracks), track] })
+    const tracks = copy(score.tracks)
+    let trackToSelect = tracks.findIndex(existing => existing.name === CHORD_TRACK_NAME)
+    if (trackToSelect < 0) {
+      if (tracks.length >= 32) { setError('作品已达到 32 条轨道上限，无法添加和弦伴奏。'); return }
+      tracks.push(track)
+      trackToSelect = tracks.length - 1
+    } else tracks[trackToSelect] = track
+    const next = withTiming({ ...copy(score), tracks })
     commit(next)
     setTrackMix(normalizeTrackMixSettings(next, trackMix))
-    const addedTrack = next.tracks.length - 1
-    setTrackIndex(addedTrack)
+    setTrackIndex(trackToSelect)
     setPosition(0)
     if (preview) void playScore(next, 0)
-    notify(`${track.name} added as an editable track`)
+    notify('和弦伴奏轨已更新，可在钢琴卷帘中编辑音符')
   }
   const previewDrumAccompaniment = (settings: DrumAccompanimentConfig) => {
     try {
@@ -277,7 +289,7 @@ export default function Workstation() {
       if (file.name.toLowerCase().includes('lineage')) { setImported(parseLineage(parsed)); notify('Version lineage loaded') }
       else {
         const loaded = parseScore(parsed)
-        commit(loaded); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); notify('作品已载入')
+        commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); notify('作品已载入')
       }
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load JSON') }
@@ -300,7 +312,7 @@ export default function Workstation() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save revision') }
   }
   const saveProject = () => {
-    localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement, track_mix: trackMix }))
+    localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement, track_mix: trackMix, chord_accompaniment: chordConfig }))
     setHasSavedProject(true)
     notify('作品已保存到此浏览器')
   }
@@ -308,15 +320,17 @@ export default function Workstation() {
     try {
       const saved = localStorage.getItem(PROJECT_STORAGE_KEY)
       if (!saved) throw new Error('No saved project is available in this browser')
-      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown; track_mix?: unknown }
+      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown; track_mix?: unknown; chord_accompaniment?: unknown }
       const next = parseScore(project.score ?? project)
       const nextArrangement = parseArrangement(project.arrangement, next)
+      const nextChordConfig = parseChordAccompanimentConfig(project.chord_accompaniment, next)
       const track = typeof project.selected_track === 'number' && project.selected_track >= 0 && project.selected_track < next.tracks.length
         ? project.selected_track : 0
       stop()
       commit(next)
       setTrackMix(normalizeTrackMixSettings(next, project.track_mix ?? defaultMixFor(next)))
       setArrangement(nextArrangement)
+      setChordConfig(nextChordConfig)
       setTrackIndex(track)
       setPosition(0)
       setReport(null)
@@ -364,14 +378,14 @@ export default function Workstation() {
       </header>
       <div ref={variationsRef}>
         <VariationsPanel initialScore={score} onImported={(loaded, index) => {
-          stop(); commit(loaded); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI 旋律已载入')
+          stop(); commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI 旋律已载入')
         }} />
       </div>
       <LeadSheetPanel score={score} onPlaybackStart={stop} />
       <div ref={chordSheetRef}>
         <ChordSheetPanel key={score.title.trim().toLocaleLowerCase()} score={score} />
       </div>
-      <AccompanimentPanel score={score} onInsert={addAccompaniment} />
+      <AccompanimentPanel score={score} config={chordConfig} onChange={setChordConfig} onGenerate={generateChordTrack} />
       <BackingBandPanel score={score} onArrange={arranged => {
         stop(); commit(arranged); setPosition(0); setTrackIndex(Math.max(0, arranged.tracks.length - 3));
         setTrackMix(normalizeTrackMixSettings(arranged, trackMix))

@@ -1,73 +1,168 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
-test('generates and plays piano and bass parts, edits, saves, reopens, and exports them', async ({ page }) => {
+function variableLength(bytes, cursor) {
+  let value = 0
+  let byte
+  do {
+    byte = bytes[cursor.offset++]
+    value = (value << 7) | (byte & 0x7f)
+  } while (byte & 0x80)
+  return value
+}
+
+function inspectMidi(bytes) {
+  assert.equal(bytes.toString('ascii', 0, 4), 'MThd')
+  const division = bytes.readUInt16BE(12)
+  const trackCount = bytes.readUInt16BE(10)
+  const tracks = []
+  let offset = 8 + bytes.readUInt32BE(4)
+  for (let index = 0; index < trackCount; index++) {
+    assert.equal(bytes.toString('ascii', offset, offset + 4), 'MTrk')
+    const end = offset + 8 + bytes.readUInt32BE(offset + 4)
+    const cursor = { offset: offset + 8 }
+    const active = new Map()
+    const notes = []
+    let tick = 0
+    let running = 0
+    let name = ''
+    while (cursor.offset < end) {
+      tick += variableLength(bytes, cursor)
+      let status = bytes[cursor.offset]
+      if (status & 0x80) {
+        cursor.offset++
+        running = status < 0xf0 ? status : 0
+      } else status = running
+      if (status === 0xff) {
+        const type = bytes[cursor.offset++]
+        const length = variableLength(bytes, cursor)
+        const payload = bytes.subarray(cursor.offset, cursor.offset + length)
+        cursor.offset += length
+        if (type === 3) name = payload.toString('utf8')
+        if (type === 0x2f) break
+        continue
+      }
+      if (status === 0xf0 || status === 0xf7) {
+        cursor.offset += variableLength(bytes, cursor)
+        continue
+      }
+      const command = status >> 4
+      const channel = status & 15
+      const pitch = bytes[cursor.offset++]
+      const velocity = command === 0xc || command === 0xd ? 0 : bytes[cursor.offset++]
+      if (command !== 8 && command !== 9) continue
+      const key = `${channel}:${pitch}`
+      const queue = active.get(key) ?? []
+      if (command === 9 && velocity > 0) queue.push({ tick, pitch, velocity, channel })
+      else {
+        const started = queue.shift()
+        if (started) notes.push({ ...started, duration: tick - started.tick })
+      }
+      active.set(key, queue)
+    }
+    notes.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch)
+    tracks.push({ name, notes })
+    offset = end
+  }
+  return { division, tracks }
+}
+
+const midiNotes = track => track.notes.map(({ tick, pitch, velocity, duration, channel }) => ({ tick, pitch, velocity, duration, channel }))
+const expectedNotes = (track, division) => track.notes.map(note => ({
+  tick: Math.round(note.start * division), pitch: note.pitch, velocity: note.velocity,
+  duration: Math.max(1, Math.round(note.duration * division)), channel: track.channel,
+})).sort((a, b) => a.tick - b.tick || a.pitch - b.pitch)
+
+test('按小节生成柱式与分解和弦，试听、保存重开并导出多轨 MIDI', async ({ page }) => {
   test.setTimeout(120_000)
   await page.addInitScript(() => {
-    if (!sessionStorage.getItem('accompaniment-smoke-initialized')) {
+    if (!sessionStorage.getItem('chord-accompaniment-smoke-initialized')) {
       localStorage.clear()
-      sessionStorage.setItem('accompaniment-smoke-initialized', 'true')
+      sessionStorage.setItem('chord-accompaniment-smoke-initialized', 'true')
     }
-    window.__accompanimentAudioStarts = 0
+    window.__chordAudioStarts = 0
     const start = AudioScheduledSourceNode.prototype.start
     AudioScheduledSourceNode.prototype.start = function (...args) {
-      window.__accompanimentAudioStarts++
+      window.__chordAudioStarts++
       return Reflect.apply(start, this, args)
     }
   })
 
   await page.goto('/#/workstation')
-  const save = page.getByRole('button', { name: '保存作品', exact: true })
-  await save.click()
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const original = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
-  const leadNotes = original.tracks.find(track => track.name === 'Lead').notes
-  const kitNotes = original.tracks.find(track => track.name === 'Kit').notes
+  const originalLead = original.tracks.find(track => track.name === 'Lead')
+  const originalKit = original.tracks.find(track => track.name === 'Kit')
+  assert.equal(original.total_beats, 32, 'the original Afterglow melody has eight bars in 4/4')
 
-  const panel = page.getByRole('region', { name: 'Add chord accompaniment' })
+  const panel = page.getByRole('region', { name: '和弦伴奏' })
   await expect(panel).toBeVisible()
-  await panel.getByLabel('Chord progression').fill('Bb Gm Eb F7')
-  await panel.getByLabel('Bars per chord').selectOption('2')
-  await panel.getByLabel('Accompaniment style').selectOption('block')
-  await panel.getByRole('button', { name: 'Generate & play' }).click()
-  await expect(page.getByRole('button', { name: 'Block Chords', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.__accompanimentAudioStarts)).toBeGreaterThan(0)
+  await panel.getByLabel('和弦伴奏调性').selectOption('C major')
+  const progression = ['C', 'Am', 'F', 'G', 'C', 'Am', 'F', 'G']
+  for (let index = 0; index < progression.length; index++) {
+    await panel.getByLabel(`第 ${index + 1} 小节和弦`).fill(progression[index])
+  }
 
-  const roll = page.getByLabel('Selected track piano roll')
-  await roll.click({ position: { x: 61, y: 30 + (84 - 58) * 18 + 9 } })
-  await roll.press('ArrowRight')
-  await save.click()
-  let project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
-  const block = project.score.tracks.find(track => track.name === 'Block Chords')
-  assert.ok(block)
-  assert.equal(block.notes.length > 0, true)
-  assert.equal(block.notes[0].start, 0.25, 'the generated piano note should be editable in the piano roll')
-  assert.equal(project.score.total_beats, 32, 'two bars per chord should fill eight 4/4 bars')
-
-  await panel.getByLabel('Accompaniment style').selectOption('bass')
-  const scheduledBefore = await page.evaluate(() => window.__accompanimentAudioStarts)
-  await panel.getByRole('button', { name: 'Generate & play' }).click()
-  await expect(page.getByRole('button', { name: 'Accompaniment Bass', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  let scheduled = await page.evaluate(() => window.__chordAudioStarts)
+  await panel.getByRole('button', { name: '生成并试听' }).click()
+  await expect(page.getByRole('button', { name: '钢琴和弦伴奏', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.__accompanimentAudioStarts)).toBeGreaterThan(scheduledBefore)
+  await expect.poll(() => page.evaluate(() => window.__chordAudioStarts)).toBeGreaterThan(scheduled)
   await page.getByRole('button', { name: '暂停播放' }).click()
-  await save.click()
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
+  let project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
+  const block = project.score.tracks.find(track => track.name === '钢琴和弦伴奏')
+  assert.equal(block.notes.length, 24)
+  assert.deepEqual(block.notes.filter(note => note.start === 0).map(note => note.pitch), [60, 64, 67])
+  assert.deepEqual(new Set(block.notes.map(note => note.start)), new Set(Array.from({ length: 8 }, (_, bar) => bar * 4)))
+  const roll = page.getByLabel('Selected track piano roll')
+  await roll.scrollIntoViewIfNeeded()
+  await roll.click({ position: { x: 63, y: 471 } })
+  await expect(page.getByLabel('Note duration')).toBeVisible()
+  await roll.press('ArrowRight')
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
   project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
+  assert.equal(project.score.tracks.find(track => track.name === '钢琴和弦伴奏').notes.find(note => note.pitch === 60).start, .25,
+    'generated chord notes remain editable in the piano roll')
 
-  const names = project.score.tracks.map(track => track.name)
-  for (const name of ['Lead', 'Keys', 'Bass', 'Kit', 'Block Chords', 'Accompaniment Bass']) assert.ok(names.includes(name), name)
-  assert.deepEqual(project.score.tracks.find(track => track.name === 'Lead').notes, leadNotes)
-  assert.deepEqual(project.score.tracks.find(track => track.name === 'Kit').notes, kitNotes)
-  const bass = project.score.tracks.find(track => track.name === 'Accompaniment Bass')
-  assert.ok(bass.notes.length > 0)
-  assert.ok(bass.notes.every(note => note.pitch >= 0 && note.pitch <= 127))
+  await panel.getByLabel('分解和弦').check()
+  scheduled = await page.evaluate(() => window.__chordAudioStarts)
+  await panel.getByRole('button', { name: '生成并试听' }).click()
+  await expect.poll(() => page.evaluate(() => window.__chordAudioStarts)).toBeGreaterThan(scheduled)
+  await page.getByRole('button', { name: '暂停播放' }).click()
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
+  project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
+  const broken = project.score.tracks.filter(track => track.name === '钢琴和弦伴奏')
+  assert.equal(broken.length, 1, 'regeneration updates the one generated track')
+  assert.equal(broken[0].notes.length, 64)
+  assert.deepEqual(broken[0].notes.slice(0, 8).map(note => note.start), [0, .5, 1, 1.5, 2, 2.5, 3, 3.5])
+  assert.deepEqual(project.chord_accompaniment, { key: 'C major', chords: progression, style: 'broken', octave: 4 })
+  assert.deepEqual(project.score.tracks.find(track => track.name === 'Lead').notes, originalLead.notes)
+  assert.deepEqual(project.score.tracks.find(track => track.name === 'Kit').notes, originalKit.notes)
 
+  await page.getByRole('button', { name: '静音 钢琴和弦伴奏' }).click()
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
   await page.reload()
   await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Accompaniment Bass', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.getByLabel('和弦伴奏调性')).toHaveValue('C major')
+  await expect(panel.getByLabel('第 8 小节和弦')).toHaveValue('G')
+  await expect(panel.getByLabel('分解和弦')).toBeChecked()
+  await expect(page.getByRole('button', { name: '取消静音 钢琴和弦伴奏' })).toBeVisible()
+
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
   ])
-  if (process.env.ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.ACCOMPANIMENT_MIDI_OUTPUT)
+  const exported = inspectMidi(await readFile(await download.path()))
+  assert.equal(exported.division, 480)
+  const chordTrack = exported.tracks.find(track => track.name === '钢琴和弦伴奏')
+  const melodyTrack = exported.tracks.find(track => track.name === 'Lead')
+  const kitTrack = exported.tracks.find(track => track.name === 'Kit')
+  assert.ok(chordTrack?.notes.length)
+  assert.equal(chordTrack.notes.length, 64)
+  assert.deepEqual(new Set(chordTrack.notes.map(note => note.tick)), new Set(Array.from({ length: 64 }, (_, event) => event * 240)))
+  assert.deepEqual(midiNotes(melodyTrack), expectedNotes(originalLead, exported.division), 'the original melody remains intact')
+  assert.deepEqual(midiNotes(kitTrack), expectedNotes(originalKit, exported.division), 'the original drum track remains intact')
+  if (process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT)
 })
