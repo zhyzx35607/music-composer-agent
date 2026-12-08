@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Download, FileMusic, Pause, Play, Sparkles, Upload } from 'lucide-react'
 import { encodeMidi } from './midi'
 import { parseMidi } from './midiImport'
@@ -7,6 +7,7 @@ import { createVariations, type MelodyVariation } from './variations'
 import type { Score } from './score'
 
 interface Props { initialScore: Score; onImported: (score: Score, trackIndex: number) => void }
+export interface VariationsPanelHandle { openImportDialog: () => void }
 
 function PianoPreview({ score, trackIndex }: { score: Score; trackIndex: number }) {
   const track = score.tracks[trackIndex]
@@ -65,7 +66,7 @@ function variationLabel(id: MelodyVariation['id'], transpose: number, swing: num
   return { name: '节奏简化', change: `节奏对齐至 ${gridLabel} 网格` }
 }
 
-export default function VariationsPanel({ initialScore, onImported }: Props) {
+const VariationsPanel = forwardRef<VariationsPanelHandle, Props>(function VariationsPanel({ initialScore, onImported }, ref) {
   const [original, setOriginal] = useState(initialScore)
   const [trackIndex, setTrackIndex] = useState(() => melodyTrack(initialScore))
   const [variations, setVariations] = useState<MelodyVariation[]>([])
@@ -78,6 +79,7 @@ export default function VariationsPanel({ initialScore, onImported }: Props) {
   const [playing, setPlaying] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const synth = useRef<Synth | null>(null)
+  useImperativeHandle(ref, () => ({ openImportDialog: () => file.current?.click() }), [])
   const activeScore = selected === 'original' ? original : variations.find(variation => variation.id === selected)?.score ?? original
   const activeVariation = variations.find(variation => variation.id === selected)
   const activeName = selected === 'original' ? '原版' : activeVariation ? variationLabel(activeVariation.id, generatedSettings.transpose, generatedSettings.swing, generatedSettings.simplifyGrid).name : '原版'
@@ -205,4 +207,6 @@ export default function VariationsPanel({ initialScore, onImported }: Props) {
       </div>
     </div>
   </section>
-}
+})
+
+export default VariationsPanel

@@ -255,7 +255,7 @@ export default function PianoRoll({ score, activeTrack, selected, cursor, muted,
 
   return <canvas ref={canvas} className="block h-[560px] w-full touch-none rounded-xl bg-[#10131c] outline-none"
     style={{ height: Math.max(560, gridHeight + HEAD) }}
-    aria-label="Selected track piano roll" role="img" tabIndex={0}
+    aria-label="所选轨道钢琴卷帘" role="img" tabIndex={0}
     onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp}
     onPointerCancel={() => { if (drag) onEditEnd(); setDrag(null) }} onKeyDown={keyDown}
     onContextMenu={deleteAtPointer}

@@ -11,12 +11,27 @@ from .core import analyze_track, pitch_name, transpose_track
 
 def main(argv: list[str] | None = None) -> None:
     parser = ChineseArgumentParser(prog="music-composer range-transpose", description=__doc__)
-    parser.add_argument("input", type=Path, help="输入的标准 MIDI 文件")
-    parser.add_argument("--track", type=int, required=True, help="旋律 MIDI 轨编号，从 0 开始")
-    parser.add_argument("--target-low", type=int, required=True, help="目标音域最低 MIDI 音高编号")
-    parser.add_argument("--target-high", type=int, required=True, help="目标音域最高 MIDI 音高编号")
-    parser.add_argument("--semitones", type=int, help="手动指定移调半音数；设置后会导出新文件")
-    parser.add_argument("--out", type=Path, help="导出路径；与 --semitones 同时使用")
+    parser.add_argument("input", metavar="输入文件", type=Path, help="输入的标准 MIDI 文件")
+    parser.add_argument(
+        "--track", metavar="轨道编号", type=int, required=True,
+        help="旋律 MIDI 轨编号，从 0 开始",
+    )
+    parser.add_argument(
+        "--target-low", metavar="最低音高编号", type=int, required=True,
+        help="目标音域最低 MIDI 音高编号",
+    )
+    parser.add_argument(
+        "--target-high", metavar="最高音高编号", type=int, required=True,
+        help="目标音域最高 MIDI 音高编号",
+    )
+    parser.add_argument(
+        "--semitones", metavar="半音数", type=int,
+        help="手动指定移调半音数；设置后会导出新文件",
+    )
+    parser.add_argument(
+        "--out", metavar="输出文件", type=Path,
+        help="导出路径；与 --semitones 同时使用",
+    )
     args = parser.parse_args(argv)
 
     try:

@@ -153,7 +153,7 @@ export function duplicateInstance(arrangement: SongArrangement, index: number, i
   if (independent) {
     const section = clone(source)
     section.id = id('section')
-    section.name = `${source.name} copy`
+    section.name = `${source.name} 副本`
     sections.push(section)
     instance.sectionId = section.id
   }

@@ -26,10 +26,14 @@ export interface ChordSheet {
 }
 
 const makeId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+const SECTION_KINDS: Record<string, string> = {
+  '主歌': 'verse', '副歌': 'chorus', '桥段': 'bridge', '前副歌': 'pre_chorus',
+  '前奏': 'intro', '尾奏': 'outro', '间奏': 'interlude', '尾句': 'tag',
+}
 const sectionKind = (label: string) => {
   const normalized = label.trim().toLowerCase().replace(/[\s-]+/g, '_')
-  return ['verse', 'chorus', 'bridge', 'pre_chorus', 'intro', 'outro', 'interlude', 'tag'].includes(normalized)
-    ? normalized : null
+  return SECTION_KINDS[label.trim()] ?? (['verse', 'chorus', 'bridge', 'pre_chorus', 'intro', 'outro', 'interlude', 'tag'].includes(normalized)
+    ? normalized : null)
 }
 
 export const chordSheetStorageKey = (title: string) =>
@@ -40,7 +44,7 @@ export function emptyChordSheet(score: Pick<Score, 'title' | 'key' | 'tempo_bpm'
     title: score.title,
     key: score.key,
     tempo: score.tempo_bpm,
-    sections: [{ id: makeId(), label: 'Verse', lines: [{ id: makeId(), text: '', chords: [] }] }],
+    sections: [{ id: makeId(), label: '主歌', lines: [{ id: makeId(), text: '', chords: [] }] }],
   }
 }
 
@@ -71,11 +75,14 @@ export function loadChordSheet(score: Pick<Score, 'title' | 'key' | 'tempo_bpm'>
 
 export function importChordPro(source: string, fallback: ChordSheet): ChordSheet {
   const sheet: ChordSheet = { ...fallback, sections: [] }
-  let current: SheetSection = { id: makeId(), label: 'Verse', lines: [] }
+  let current: SheetSection = { id: makeId(), label: '主歌', lines: [] }
   const finishSection = () => {
     if (current.lines.length) sheet.sections.push(current)
   }
-  const chordProLabel = (tag: string) => tag.replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase())
+  const chordProLabel = (tag: string) => ({
+    verse: '主歌', chorus: '副歌', bridge: '桥段', pre_chorus: '前副歌',
+    intro: '前奏', outro: '尾奏', interlude: '间奏', tag: '尾句',
+  }[tag] ?? tag.replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase()))
   const addLine = (sourceLine: string) => {
     const line: SheetLine = { id: makeId(), text: '', chords: [] }
     const chordPattern = /\[([^\]]+)\]/g
@@ -106,17 +113,17 @@ export function importChordPro(source: string, fallback: ChordSheet): ChordSheet
         current = { id: makeId(), label: value || chordProLabel(kind.slice('start_of_'.length)), lines: [] }
       } else if (kind.startsWith('end_of_')) {
         finishSection()
-        current = { id: makeId(), label: 'Verse', lines: [] }
+        current = { id: makeId(), label: '主歌', lines: [] }
       } else if (kind === 'comment' || kind === 'c') {
         finishSection()
-        current = { id: makeId(), label: value || 'Section', lines: [] }
+        current = { id: makeId(), label: value || '段落', lines: [] }
       }
       continue
     }
     addLine(raw)
   }
   finishSection()
-  if (!sheet.sections.length) sheet.sections = [{ id: makeId(), label: 'Verse', lines: [{ id: makeId(), text: '', chords: [] }] }]
+  if (!sheet.sections.length) sheet.sections = [{ id: makeId(), label: '主歌', lines: [{ id: makeId(), text: '', chords: [] }] }]
   return sheet
 }
 
@@ -148,7 +155,7 @@ export function importedChordDraft(score: Score): ChordSheet {
   const chords = score.chord_progression.filter(chord => chord.trim() && chord !== 'N.C.')
   if (chords.length) {
     sheet.sections = [{
-      id: makeId(), label: 'Composition chords',
+      id: makeId(), label: '作品和弦',
       lines: chords.map(name => ({ id: makeId(), text: '', chords: [{ id: makeId(), name, at: 0 }] })),
     }]
   }

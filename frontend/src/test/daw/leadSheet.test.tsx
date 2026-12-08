@@ -39,16 +39,16 @@ describe('browser lead-sheet conversion and exports', () => {
 
   it('seeks and highlights the matching measure in the browser preview', () => {
     render(<LeadSheetPanel score={demoScore()} />)
-    expect(screen.getByRole('button', { name: 'Play lead sheet' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Stop lead sheet' })).toBeInTheDocument()
-    const position = screen.getByLabelText('Lead-sheet playback position')
+    expect(screen.getByRole('button', { name: '播放旋律谱' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '停止播放旋律谱' })).toBeInTheDocument()
+    const position = screen.getByLabelText('旋律谱播放位置')
     fireEvent.change(position, { target: { value: '3' } })
-    expect(screen.getByText(/Measure 3 \//)).toBeInTheDocument()
+    expect(screen.getByText(/第 3 \/ 4 小节/)).toBeInTheDocument()
     expect(document.querySelector('[data-measure="3"] rect')).toHaveAttribute('fill', '#ede9fa')
 
-    fireEvent.change(screen.getByLabelText('Lead-sheet section labels'), {
-      target: { value: '3: Verse' },
+    fireEvent.change(screen.getByLabelText('旋律谱段落标记'), {
+      target: { value: '3: 主歌' },
     })
-    expect(document.querySelector('[data-measure="3"]')?.textContent).toContain('Verse')
+    expect(document.querySelector('[data-measure="3"]')?.textContent).toContain('主歌')
   })
 })

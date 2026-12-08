@@ -17,7 +17,7 @@ __pycache__/
 /.verify-*/
 
 # Frontend
-frontend/node_modules/
+frontend/node_modules*/
 frontend/dist/
 frontend/test-results/
 npm-debug.log*

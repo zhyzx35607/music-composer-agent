@@ -60,7 +60,7 @@ export default function LeadSheetPanel({ score, onPlaybackStart }: Props) {
       setPlaying(true)
       setError('')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not play the lead sheet')
+      setError(cause instanceof Error ? cause.message : '无法播放旋律谱，请检查音频设备后重试。')
     }
   }
 
@@ -91,44 +91,44 @@ export default function LeadSheetPanel({ score, onPlaybackStart }: Props) {
 
   return <section className='overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm' aria-labelledby='lead-sheet-title'>
     <div className='flex flex-wrap items-center justify-between gap-3 border-b p-4'>
-      <div><h2 id='lead-sheet-title' className='text-sm font-semibold'>Lead sheet</h2><p className='mt-1 text-[10px] text-slate-500'>{score.title} · {score.tempo_bpm} BPM · {score.time_signature}</p></div>
+      <div><h2 id='lead-sheet-title' className='text-sm font-semibold'>旋律谱</h2><p className='mt-1 text-[10px] text-slate-500'>{score.title} · {score.tempo_bpm} BPM · {score.time_signature}</p></div>
       <div className='flex flex-wrap gap-2'>
-        <button className='tool' onClick={() => saveFile(leadSheetMusicXml(sheet), 'application/vnd.recordare.musicxml+xml', leadSheetFilename(sheet, 'musicxml'))}><Download size={13} />MusicXML</button>
-        <button className='tool' onClick={() => saveFile(leadSheetSvg(sheet), 'image/svg+xml', leadSheetFilename(sheet, 'svg'))}><Printer size={13} />Printable SVG</button>
+        <button className='tool' onClick={() => saveFile(leadSheetMusicXml(sheet), 'application/vnd.recordare.musicxml+xml', leadSheetFilename(sheet, 'musicxml'))}><Download size={13} />导出 MusicXML</button>
+        <button className='tool' onClick={() => saveFile(leadSheetSvg(sheet), 'image/svg+xml', leadSheetFilename(sheet, 'svg'))}><Printer size={13} />可打印 SVG</button>
       </div>
     </div>
     <div className='grid gap-3 border-b p-4 sm:grid-cols-2 lg:grid-cols-4'>
-      <label className='text-[10px] text-slate-500'>Melody track
-        <select aria-label='Lead-sheet melody track' className='mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs' value={trackIndex}
+      <label className='text-[10px] text-slate-500'>旋律轨
+        <select aria-label='旋律谱旋律轨' className='mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs' value={trackIndex}
           onChange={event => { stop(true); setTrackIndex(Number(event.target.value)) }}>
           {score.tracks.map((track, index) => <option key={index} value={index} disabled={track.is_drum || !track.notes.length}>{track.name}</option>)}
         </select>
       </label>
-      <label className='text-[10px] text-slate-500'>Key signature
-        <select aria-label='Lead-sheet key signature' className='mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs' value={key} onChange={event => setKey(event.target.value)}>
-          {(LEAD_SHEET_KEYS.includes(key) ? LEAD_SHEET_KEYS : [key, ...LEAD_SHEET_KEYS]).map(value => <option key={value}>{value}</option>)}
+      <label className='text-[10px] text-slate-500'>调号
+        <select aria-label='旋律谱调号' className='mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs' value={key} onChange={event => setKey(event.target.value)}>
+          {(LEAD_SHEET_KEYS.includes(key) ? LEAD_SHEET_KEYS : [key, ...LEAD_SHEET_KEYS]).map(value => <option key={value} value={value}>{value.replace(' major', ' 大调').replace(' minor', ' 小调')}</option>)}
         </select>
       </label>
-      <label className='text-[10px] text-slate-500'>Composer
-        <input aria-label='Lead-sheet composer' className='mt-1 block w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs' value={composer} onChange={event => setComposer(event.target.value)} placeholder='Composition metadata' />
+      <label className='text-[10px] text-slate-500'>作曲者
+        <input aria-label='旋律谱作曲者' className='mt-1 block w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs' value={composer} onChange={event => setComposer(event.target.value)} placeholder='作品信息' />
       </label>
-      <label className='text-[10px] text-slate-500'>Notation grid
-        <select aria-label='Lead-sheet quantization' className='mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs' value={quantize} onChange={event => setQuantize(Number(event.target.value) as 4 | 8 | 16 | 32)}>
-          <option value='4'>Quarter notes</option><option value='8'>Eighth notes</option><option value='16'>Sixteenth notes</option><option value='32'>Thirty-second notes</option>
+      <label className='text-[10px] text-slate-500'>记谱网格
+        <select aria-label='旋律谱量化' className='mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs' value={quantize} onChange={event => setQuantize(Number(event.target.value) as 4 | 8 | 16 | 32)}>
+          <option value='4'>四分音符</option><option value='8'>八分音符</option><option value='16'>十六分音符</option><option value='32'>三十二分音符</option>
         </select>
       </label>
-      <label className='text-[10px] text-slate-500 sm:col-span-2 lg:col-span-4'>Sections
-        <textarea aria-label='Lead-sheet section labels' rows={2} value={sectionText} onChange={event => setSectionText(event.target.value)}
-          placeholder={'1: Intro\n5: Chorus'} className='mt-1 block w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs' />
+      <label className='text-[10px] text-slate-500 sm:col-span-2 lg:col-span-4'>段落标记
+        <textarea aria-label='旋律谱段落标记' rows={2} value={sectionText} onChange={event => setSectionText(event.target.value)}
+          placeholder={'1: 前奏\n5: 副歌'} className='mt-1 block w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs' />
       </label>
     </div>
     <div className='flex flex-wrap items-center gap-2 border-b bg-slate-50 p-3'>
-      <button aria-label={playing ? 'Pause lead sheet' : 'Play lead sheet'} className='rounded-full bg-violet-600 p-2 text-white' onClick={() => playing
+      <button aria-label={playing ? '暂停播放旋律谱' : '播放旋律谱'} className='rounded-full bg-violet-600 p-2 text-white' onClick={() => playing
         ? (() => { const position = synth.current?.position() ?? beat; setBeat(position); stop() })()
         : void play()}>{playing ? <Pause size={15} /> : <Play size={15} />}</button>
-      <button aria-label='Stop lead sheet' className='rounded-full border p-2 text-slate-600' onClick={() => stop(true)}><Square size={13} /></button>
-      <label className='flex min-w-48 flex-1 items-center gap-2 text-[10px] text-slate-500'><span>Measure {activeMeasure} / {sheet.measures.length}</span>
-        <input aria-label='Lead-sheet playback position' className='min-w-16 flex-1 accent-violet-600' type='range' min='1' max={sheet.measures.length} step='1' value={activeMeasure}
+      <button aria-label='停止播放旋律谱' className='rounded-full border p-2 text-slate-600' onClick={() => stop(true)}><Square size={13} /></button>
+      <label className='flex min-w-48 flex-1 items-center gap-2 text-[10px] text-slate-500'><span>第 {activeMeasure} / {sheet.measures.length} 小节</span>
+        <input aria-label='旋律谱播放位置' className='min-w-16 flex-1 accent-violet-600' type='range' min='1' max={sheet.measures.length} step='1' value={activeMeasure}
           onChange={event => { const measure = Number(event.target.value); const position = (measure - 1) * sheet.barBeats; setBeat(position); if (playing) void play(position) }} />
       </label>
     </div>

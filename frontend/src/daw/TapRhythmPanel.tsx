@@ -31,8 +31,8 @@ function Timeline({ events, loopBeats, label }: { events: readonly TapEvent[]; l
         {beat % 4 === 0 && <span className="absolute left-1 top-0.5 text-[8px] text-slate-400">{beat / 4 + 1}</span>}
       </span>)}
       {events.map((event, index) => <span key={`${event.id}-${index}`} role="listitem"
-        aria-label={`${DRUM_KEYS[event.drum].label} at ${event.beat.toFixed(2)} beats`}
-        title={`${DRUM_KEYS[event.drum].label} · beat ${event.beat.toFixed(2)}`}
+        aria-label={`${DRUM_KEYS[event.drum].label}，第 ${event.beat.toFixed(2)} 拍`}
+        title={`${DRUM_KEYS[event.drum].label} · 第 ${event.beat.toFixed(2)} 拍`}
         className="absolute top-4 size-3 -translate-x-1/2 rounded-full ring-2 ring-white"
         style={{ left: `${event.beat / loopBeats * 100}%`, backgroundColor: DRUM_KEYS[event.drum].color }} />)}
     </div>
@@ -171,42 +171,44 @@ export default function TapRhythmPanel({ initialTempo, onAdd }: Props) {
     setEvents([])
   }
 
-  return <section aria-label="Tap rhythm recorder" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+  const quantizationLabel = quantization === 'off' ? '不量化' : quantization === 'eighth' ? '八分音符' : '十六分音符'
+
+  return <section aria-label="节奏录制器" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="flex items-center gap-2 text-sm font-semibold"><Radio size={15} className="text-violet-600" />Tap a rhythm</h2>
-        <p className="mt-1 text-[11px] text-slate-500">Record a short drum loop with your keyboard, preview both timings, then add it to the arrangement.</p>
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><Radio size={15} className="text-violet-600" />录制节奏</h2>
+        <p className="mt-1 text-[11px] text-slate-500">用键盘录制一段鼓循环，试听原始和量化后的节奏，然后将其添加到编曲中。</p>
       </div>
       <span aria-live="polite" className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${recording ? 'bg-red-50 text-red-700' : countdown ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'}`}>
-        {recording ? 'Recording · tap A / S / H' : countdown ? `Count-in · ${countdown}` : previewing ? 'Previewing loop' : 'Ready'}
+        {recording ? '录制中 · 按 A / S / H' : countdown ? `预备拍 · ${countdown}` : previewing ? '正在试听循环' : '就绪'}
       </span>
     </div>
 
     <div className="mt-4 flex flex-wrap items-end gap-3">
-      <label className="text-[10px] text-slate-500">Tempo BPM<input aria-label="Rhythm tempo BPM" disabled={recording || countdown !== null} className="mt-1 block w-20 rounded-lg bg-slate-50 px-2 py-1.5 font-semibold text-slate-800" type="number" min="40" max="220" value={tempo} onChange={event => setTempo(Math.max(40, Math.min(220, Number(event.target.value) || 40)))} /></label>
-      <label className="text-[10px] text-slate-500">Loop length<select aria-label="Loop length" disabled={recording || countdown !== null} className="mt-1 block rounded-lg bg-slate-50 px-2 py-1.5 text-slate-800" value={bars} onChange={event => setBars(Number(event.target.value))}><option value="1">1 bar</option><option value="2">2 bars</option><option value="4">4 bars</option></select></label>
-      <label className="text-[10px] text-slate-500">Count-in<select aria-label="Count-in" disabled={recording || countdown !== null} className="mt-1 block rounded-lg bg-slate-50 px-2 py-1.5 text-slate-800" value={countIn ? '1' : '0'} onChange={event => setCountIn(event.target.value === '1')}><option value="1">1 bar</option><option value="0">Off</option></select></label>
-      <label className="text-[10px] text-slate-500">Quantization<select aria-label="Quantization" className="mt-1 block rounded-lg bg-slate-50 px-2 py-1.5 text-slate-800" value={quantization} onChange={event => setQuantization(event.target.value as Quantization)}><option value="off">Off</option><option value="eighth">Eighth note</option><option value="sixteenth">Sixteenth note</option></select></label>
-      <label className="flex items-center gap-1.5 pb-1 text-[10px] text-slate-600"><input aria-label="Retain original timing" type="checkbox" checked={retainOriginal} onChange={event => setRetainOriginal(event.target.checked)} className="accent-violet-600" />Retain original timing</label>
+      <label className="text-[10px] text-slate-500">速度 BPM<input aria-label="节奏速度 BPM" disabled={recording || countdown !== null} className="mt-1 block w-20 rounded-lg bg-slate-50 px-2 py-1.5 font-semibold text-slate-800" type="number" min="40" max="220" value={tempo} onChange={event => setTempo(Math.max(40, Math.min(220, Number(event.target.value) || 40)))} /></label>
+      <label className="text-[10px] text-slate-500">循环长度<select aria-label="循环长度" disabled={recording || countdown !== null} className="mt-1 block rounded-lg bg-slate-50 px-2 py-1.5 text-slate-800" value={bars} onChange={event => setBars(Number(event.target.value))}><option value="1">1 小节</option><option value="2">2 小节</option><option value="4">4 小节</option></select></label>
+      <label className="text-[10px] text-slate-500">预备拍<select aria-label="预备拍" disabled={recording || countdown !== null} className="mt-1 block rounded-lg bg-slate-50 px-2 py-1.5 text-slate-800" value={countIn ? '1' : '0'} onChange={event => setCountIn(event.target.value === '1')}><option value="1">1 小节</option><option value="0">关闭</option></select></label>
+      <label className="text-[10px] text-slate-500">量化<select aria-label="量化" className="mt-1 block rounded-lg bg-slate-50 px-2 py-1.5 text-slate-800" value={quantization} onChange={event => setQuantization(event.target.value as Quantization)}><option value="off">不量化</option><option value="eighth">八分音符</option><option value="sixteenth">十六分音符</option></select></label>
+      <label className="flex items-center gap-1.5 pb-1 text-[10px] text-slate-600"><input aria-label="保留原始时值" type="checkbox" checked={retainOriginal} onChange={event => setRetainOriginal(event.target.checked)} className="accent-violet-600" />保留原始时值</label>
     </div>
 
     <div className="mt-3 flex flex-wrap items-center gap-2">
-      <button type="button" aria-label="Record" className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700" onClick={() => void record()} disabled={recording || countdown !== null}><span className="size-2 rounded-full bg-white" />Record</button>
-      <button type="button" aria-label="Stop recording" className="tool" onClick={stopRecording} disabled={!recording && countdown === null}><CircleStop size={14} />Stop recording</button>
-      <button type="button" aria-label="Clear" className="tool" onClick={clear}><Eraser size={14} />Clear</button>
-      <button type="button" aria-label="Preview original loop" className="tool" onClick={() => void preview(events)} disabled={!events.length}><Play size={13} />Preview original</button>
-      <button type="button" aria-label="Preview quantized loop" className="tool" onClick={() => void preview(quantized)} disabled={!events.length}><Play size={13} />Preview quantized</button>
-      <button type="button" aria-label="Add loop to arrangement" className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={add} disabled={!added.length || recording || countdown !== null}><Plus size={14} />Add to arrangement</button>
+      <button type="button" aria-label="录制" className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700" onClick={() => void record()} disabled={recording || countdown !== null}><span className="size-2 rounded-full bg-white" />录制</button>
+      <button type="button" aria-label="停止录制" className="tool" onClick={stopRecording} disabled={!recording && countdown === null}><CircleStop size={14} />停止录制</button>
+      <button type="button" aria-label="清空" className="tool" onClick={clear}><Eraser size={14} />清空</button>
+      <button type="button" aria-label="试听原始循环" className="tool" onClick={() => void preview(events)} disabled={!events.length}><Play size={13} />试听原始节奏</button>
+      <button type="button" aria-label="试听量化循环" className="tool" onClick={() => void preview(quantized)} disabled={!events.length}><Play size={13} />试听量化节奏</button>
+      <button type="button" aria-label="添加循环到编曲" className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={add} disabled={!added.length || recording || countdown !== null}><Plus size={14} />添加到编曲</button>
     </div>
-    <p className="mt-2 text-[10px] text-slate-400">Keyboard: <kbd className="rounded bg-slate-100 px-1">A</kbd> kick · <kbd className="rounded bg-slate-100 px-1">S</kbd> snare · <kbd className="rounded bg-slate-100 px-1">H</kbd> closed hat. A count-in click starts the loop after one bar.</p>
+    <p className="mt-2 text-[10px] text-slate-400">键盘：<kbd className="rounded bg-slate-100 px-1">A</kbd> 底鼓 · <kbd className="rounded bg-slate-100 px-1">S</kbd> 军鼓 · <kbd className="rounded bg-slate-100 px-1">H</kbd> 闭合踩镲。预备拍结束后开始录制一小节循环。</p>
 
-    <div role="group" aria-label="Rhythm timeline" className="mt-3 space-y-2 overflow-x-auto rounded-xl border border-slate-100 p-3">
-      <div className="flex min-w-[580px] items-center justify-between text-[9px] font-semibold uppercase tracking-wider text-slate-400"><span>Loop timeline · {loopBeats} beats</span><span>{events.length} taps</span></div>
+    <div role="group" aria-label="节奏时间线" className="mt-3 space-y-2 overflow-x-auto rounded-xl border border-slate-100 p-3">
+      <div className="flex min-w-[580px] items-center justify-between text-[9px] font-semibold uppercase tracking-wider text-slate-400"><span>循环时间线 · {loopBeats} 拍</span><span>{events.length} 次敲击</span></div>
       <div className="min-w-[580px] space-y-2">
-        <Timeline events={events} loopBeats={loopBeats} label="Original taps" />
-        <Timeline events={quantized} loopBeats={loopBeats} label={`After ${quantization} quantization`} />
+        <Timeline events={events} loopBeats={loopBeats} label="原始节奏" />
+        <Timeline events={quantized} loopBeats={loopBeats} label={`量化后（${quantizationLabel}）`} />
       </div>
-      {events.length > 0 && <p className="min-w-[580px] text-[9px] text-slate-400">{retainOriginal ? 'Adding captured timing as tapped.' : `Adding ${quantization === 'off' ? 'unquantized' : quantization + '-note quantized'} timing.`}</p>}
+      {events.length > 0 && <p className="min-w-[580px] text-[9px] text-slate-400">{retainOriginal ? '将按录制时值添加。' : `将添加${quantization === 'off' ? '未量化' : quantizationLabel + '量化'}的节奏。`}</p>}
     </div>
   </section>
 }

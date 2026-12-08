@@ -9,7 +9,12 @@ from music_composer_agent.cli import main
 
 @pytest.mark.parametrize(
     "arguments",
-    [["--help"], ["export-leadsheet", "--help"], ["drum-accompaniment", "--help"]],
+    [
+        ["--help"],
+        ["export-leadsheet", "--help"],
+        ["drum-accompaniment", "--help"],
+        ["range-transpose", "--help"],
+    ],
 )
 def test_cli_help_uses_simplified_chinese(arguments, capsys):
     with pytest.raises(SystemExit) as exit_info:
@@ -18,10 +23,41 @@ def test_cli_help_uses_simplified_chinese(arguments, capsys):
     assert exit_info.value.code == 0
     output = capsys.readouterr().out
     assert "用法：" in output
-    assert "选项:" in output
+    assert "选项：" in output
     assert "显示此帮助信息并退出" in output
     assert "positional arguments" not in output
     assert "show this help message and exit" not in output
+
+
+def test_range_transpose_help_uses_chinese_argument_labels(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(["range-transpose", "--help"])
+
+    assert exit_info.value.code == 0
+    output = capsys.readouterr().out
+    assert "输入文件" in output
+    assert "轨道编号" in output
+    assert "最低音高编号" in output
+    assert "TARGET_LOW" not in output
+
+
+def test_cli_errors_use_simplified_chinese_prefix(capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        main(
+            [
+                "range-transpose",
+                "examples/range_transpose/after-rain.mid",
+                "--track", "1",
+                "--target-low", "62",
+                "--target-high", "74",
+                "--out", ".tmp/range-transpose-invalid.mid",
+            ]
+        )
+
+    assert exit_info.value.code == 2
+    captured = capsys.readouterr()
+    assert "错误：指定 --out 时也必须指定 --semitones" in captured.err
+    assert "error:" not in captured.err
 
 
 def test_drum_example_generator_help_uses_simplified_chinese():

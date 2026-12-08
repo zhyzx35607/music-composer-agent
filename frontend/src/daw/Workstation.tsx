@@ -4,7 +4,7 @@ import PianoRoll from './PianoRoll'
 import AccompanimentPanel from './AccompanimentPanel'
 import BackingBandPanel from './BackingBandPanel'
 import TapRhythmPanel from './TapRhythmPanel'
-import VariationsPanel from './VariationsPanel'
+import VariationsPanel, { type VariationsPanelHandle } from './VariationsPanel'
 import LeadSheetPanel from './LeadSheetPanel'
 import ChordSheetPanel from './ChordSheetPanel'
 import SectionArrangerPanel from './SectionArrangerPanel'
@@ -104,6 +104,7 @@ export default function Workstation() {
   const scoreFile = useRef<HTMLInputElement>(null)
   const reportFile = useRef<HTMLInputElement>(null)
   const variationsRef = useRef<HTMLDivElement>(null)
+  const variationsImportRef = useRef<VariationsPanelHandle>(null)
   const arrangerRef = useRef<HTMLDivElement>(null)
   const chordSheetRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
@@ -404,6 +405,7 @@ export default function Workstation() {
         </div></div>
         <div className="flex flex-wrap gap-2">
           <button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={14} />打开作品</button>
+          <button className="tool" onClick={() => variationsImportRef.current?.openImportDialog()}><Upload size={14} />导入 MIDI</button>
           <button className="tool" onClick={() => variationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />变奏</button>
           <button data-testid="open-chord-sheets" className="tool" onClick={() => chordSheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>和弦谱</button>
           <button className="tool" onClick={() => arrangerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>编曲</button>
@@ -418,7 +420,7 @@ export default function Workstation() {
         </div>
       </header>
       <div ref={variationsRef}>
-        <VariationsPanel initialScore={score} onImported={(loaded, index) => {
+        <VariationsPanel ref={variationsImportRef} initialScore={score} onImported={(loaded, index) => {
           stop(); commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI 旋律已载入')
         }} />
       </div>

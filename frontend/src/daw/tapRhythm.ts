@@ -9,9 +9,9 @@ export interface TapEvent {
 }
 
 export const DRUM_KEYS: Record<DrumHitName, { key: string; label: string; pitch: number; color: string }> = {
-  kick: { key: 'A', label: 'Kick', pitch: 36, color: '#7c3aed' },
-  snare: { key: 'S', label: 'Snare', pitch: 38, color: '#ea580c' },
-  hat: { key: 'H', label: 'Closed hat', pitch: 42, color: '#0891b2' },
+  kick: { key: 'A', label: '底鼓', pitch: 36, color: '#7c3aed' },
+  snare: { key: 'S', label: '军鼓', pitch: 38, color: '#ea580c' },
+  hat: { key: 'H', label: '闭合踩镲', pitch: 42, color: '#0891b2' },
 }
 
 export function wrapLoopBeat(beat: number, loopBeats: number): number {
