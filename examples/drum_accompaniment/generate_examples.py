@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 import sys
 
@@ -10,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from music_backend.midi_timeline.midi_timeline import Event, MidiFile, Track, write_smf
+from music_composer_agent._cli import ChineseArgumentParser
 from music_composer_agent.drum_accompaniment import create_project, export_midi
 
 
@@ -47,7 +47,7 @@ def make_melody() -> bytes:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="生成八小节原创旋律与流行、摇滚、轻节奏 MIDI 示例。")
+    parser = ChineseArgumentParser(description="生成八小节原创旋律与流行、摇滚、轻节奏 MIDI 示例。")
     parser.add_argument(
         "--output-dir",
         type=Path,

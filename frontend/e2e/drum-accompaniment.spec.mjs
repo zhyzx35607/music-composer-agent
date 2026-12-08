@@ -12,30 +12,43 @@ const leadName = '雨后小路·八小节旋律'
 test.use({ launchOptions: { ignoreDefaultArgs: ['--mute-audio'] } })
 
 async function preview(page, bpm) {
-  const previousAudioCount = await page.evaluate(() => window.__drumAudio.length)
+  const previousEvents = await page.evaluate(() => window.__drumAudio.map(audio => {
+    audio.peak = 0
+    return audio.events.length
+  }))
   const playbackSeconds = await page.evaluate(() => {
     const startBar = Number(document.querySelector('[aria-label="鼓组起始小节"]').value)
     const endBar = Number(document.querySelector('[aria-label="鼓组结束小节"]').value)
     return (endBar - startBar + 1) * 4 * 60 / Number(document.querySelector('[aria-label="鼓组速度 BPM"]').value)
   })
   await page.getByRole('button', { name: '试听鼓型' }).click()
-  await expect.poll(() => page.evaluate(() => window.__drumAudio.length)).toBeGreaterThan(previousAudioCount)
-  const audioIndex = previousAudioCount
-  await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.events.length ?? 0, audioIndex)).toBeGreaterThan(0)
+  await expect.poll(() => page.evaluate(previous => {
+    for (let index = window.__drumAudio.length - 1; index >= 0; index--) {
+      if (window.__drumAudio[index].events.length > (previous[index] ?? 0)) return index
+    }
+    return -1
+  }, previousEvents)).toBeGreaterThanOrEqual(0)
+  const audioIndex = await page.evaluate(previous => {
+    for (let index = window.__drumAudio.length - 1; index >= 0; index--) {
+      if (window.__drumAudio[index].events.length > (previous[index] ?? 0)) return index
+    }
+    return -1
+  }, previousEvents)
+  const eventStart = previousEvents[audioIndex] ?? 0
   await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
   await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.peak ?? 0, audioIndex)).toBeGreaterThan(0.005)
-  await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.states.includes('running') ?? false, audioIndex)).toBe(true)
+  await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.context.state === 'running', audioIndex)).toBe(true)
   await expect.poll(() => page.evaluate(previous => {
     const audio = window.__drumAudio[previous.audioIndex]
-    const firstEvent = audio?.events[0]
+    const firstEvent = audio?.events[previous.eventStart]
     return firstEvent ? audio.context.currentTime - firstEvent.when : 0
-  }, { audioIndex }), { timeout: 10_000 }).toBeGreaterThan(playbackSeconds)
+  }, { audioIndex, eventStart }), { timeout: 10_000 }).toBeGreaterThan(playbackSeconds)
   await expect(page.getByRole('button', { name: '暂停播放' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: '播放作品' })).toBeVisible()
-  const result = await page.evaluate(audioIndex => {
+  const result = await page.evaluate(({ audioIndex, eventStart }) => {
     const audio = window.__drumAudio[audioIndex]
-    return { peak: audio.peak, events: audio.events, states: audio.states }
-  }, audioIndex)
+    return { peak: audio.peak, events: audio.events.slice(eventStart), states: audio.states }
+  }, { audioIndex, eventStart })
   assert.ok(result.states.includes('running'), 'the real AudioContext must run during playback')
   assert.ok(result.peak > 0.005, 'live playback must produce non-silent PCM')
   const melody = result.events.filter(event => event.frequency > 200)
