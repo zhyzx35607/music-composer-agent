@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 from pathlib import Path
 from typing import Any
 
+from .._cli import ChineseArgumentParser
 from .core import add_to_score, export_midi, preview_quantization
 
 
@@ -33,7 +33,7 @@ def _pattern(path: Path) -> tuple[dict[str, Any], float, list[dict[str, Any]], i
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
+    parser = ChineseArgumentParser(
         prog="music-composer tap-rhythm",
         description="预览敲击节奏的量化结果，将鼓点写入作品或导出 MIDI。",
     )

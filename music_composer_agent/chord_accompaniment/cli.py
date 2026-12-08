@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
+from .._cli import ChineseArgumentParser
 from .core import compose_midi
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="music-composer chord-accompaniment", description=__doc__)
+    parser = ChineseArgumentParser(prog="music-composer chord-accompaniment", description=__doc__)
     parser.add_argument("input", type=Path, help="输入的标准 MIDI 作品")
     parser.add_argument("--out", type=Path, required=True, help="输出的多轨 MIDI 文件")
     parser.add_argument("--key", default="C major", help="调性；未填写和弦时用于生成默认进行，例如 C major、A minor")

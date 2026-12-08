@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import argparse
 import math
 from pathlib import Path
 
 from music_backend.midi_timeline.midi_timeline import Event, MidiFile, Track, write_smf
 
+from .._cli import ChineseArgumentParser
 from .core import TICKS_PER_BEAT, generate_accompaniment
 
 
@@ -38,7 +38,7 @@ def write_midi(accompaniment, path: str | Path) -> Path:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="music-composer accompaniment", description=__doc__)
+    parser = ChineseArgumentParser(prog="music-composer accompaniment", description=__doc__)
     parser.add_argument("--chords", required=True, help="按顺序填写和弦名称，用空格或竖线分隔")
     parser.add_argument("--style", choices=("block", "broken", "bass"), default="block",
                         help="伴奏型：block（柱式）、broken（分解）或 bass（低音）")

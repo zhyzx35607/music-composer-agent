@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import shutil
 from pathlib import Path
 
+from .._cli import ChineseArgumentParser
 from .core import generate_variations, read_midi, write_midi
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ChineseArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path, help="输入的标准 MIDI 文件")
     parser.add_argument("--output", type=Path, required=True, help="原曲和变奏文件的输出目录")
     parser.add_argument("--track", type=int, default=None, help="旋律 MIDI 轨编号（从 0 开始）；默认选择首条含音符的轨道")

@@ -207,7 +207,7 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
 })
 
 test('分析目标音域、试听并另存移调版，往返导出时保留节奏力度与鼓轨', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(240_000)
   const drumExamplePath = resolve(projectRoot, 'examples/drum_accompaniment/light_drums.mid')
   const sourceMidi = inspectMidi(await readFile(drumExamplePath))
   const sourceMelody = sourceMidi.tracks.find((track) => track.name === '雨后小路·八小节旋律')

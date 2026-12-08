@@ -24,8 +24,18 @@ import { renderTrackMixWav } from './trackMixWav'
 import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
 import { DRUM_KEYS, type TapEvent } from './tapRhythm'
 
-const snapOptions = [[0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [1 / 3, 'Triplet']] as const
+const snapOptions = [[0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [1 / 3, '三连音']] as const
 const voiceOptions: Voice[] = ['piano', 'electric', 'strings', 'bass', 'drums']
+const voiceLabels: Record<Voice, string> = { piano: '钢琴', electric: '电钢琴', strings: '弦乐', bass: '贝斯', drums: '鼓组' }
+const axisLabels: Record<keyof Metrics, string> = {
+  in_key_ratio: '调性契合', rhythm_regularity: '节奏稳定性', harmonic_variety: '和声多样性', voice_balance: '声部均衡',
+}
+const warningLabels: Record<string, string> = {
+  'Key not recognized by the browser analysis.': '浏览器分析无法识别当前调性。',
+  'Many pitched notes are outside the declared key.': '许多有音高的音符不在标注调性内。',
+  'Some note values are outside straight and triplet subdivisions.': '部分音符时值不符合常规或三连音细分。',
+  'One part dominates the pitched tracks by duration and velocity.': '某个声部在时值和力度上明显占主导。',
+}
 const PROJECT_STORAGE_KEY = 'composer-v2.project'
 const copy = <T,>(value: T): T => structuredClone(value)
 const volumesFor = (score: Score, settings: TrackMixSettings) => new Map(normalizeTrackMixSettings(score, settings).map((control, index) => [index, control.volume]))
@@ -36,7 +46,7 @@ const mutedFor = (score: Score, settings: TrackMixSettings) => {
 }
 const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSettings(score,
   score.tracks.map(track => ({ volume: 1, muted: track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR && score.drum_accompaniment?.muted === true, solo: false })))
-const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'score'
+const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || '作品'
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -54,13 +64,13 @@ function Radar({ values }: { values: Metrics }) {
   }
   const polygon = AXES.map(([key], index) => point(index, values[key]).join(',')).join(' ')
   return <div className="flex flex-wrap items-center justify-center gap-3">
-    <svg viewBox="0 0 180 180" role="img" aria-label="Theory score radar">
+    <svg viewBox="0 0 180 180" role="img" aria-label="理论分析雷达图">
       {[.25, .5, .75, 1].map(scale => <polygon key={scale} points={AXES.map((_, i) => point(i, scale).join(',')).join(' ')} fill="none" stroke="#e2e8f0" />)}
       <polygon points={polygon} fill="#8b5cf633" stroke="#8b5cf6" strokeWidth="2" />
-      {AXES.map(([key, label], i) => { const [x, y] = point(i, 1.23); return <text key={key} x={x} y={y} fill="#64748b" fontSize="8" textAnchor="middle" dominantBaseline="middle">{label}</text> })}
+      {AXES.map(([key], i) => { const [x, y] = point(i, 1.23); return <text key={key} x={x} y={y} fill="#64748b" fontSize="8" textAnchor="middle" dominantBaseline="middle">{axisLabels[key]}</text> })}
     </svg>
-    <div className="min-w-32 flex-1 space-y-2">{AXES.map(([key, label]) => <div key={key}>
-      <div className="flex justify-between text-[10px] text-slate-500"><span>{label}</span><b>{Math.round(values[key] * 100)}%</b></div>
+    <div className="min-w-32 flex-1 space-y-2">{AXES.map(([key]) => <div key={key}>
+      <div className="flex justify-between text-[10px] text-slate-500"><span>{axisLabels[key]}</span><b>{Math.round(values[key] * 100)}%</b></div>
       <div className="h-1 overflow-hidden rounded bg-slate-100"><div className="h-full bg-violet-500" style={{ width: `${values[key] * 100}%` }} /></div>
     </div>)}</div>
   </div>
@@ -210,8 +220,8 @@ export default function Workstation() {
     const next = copy(score)
     let drumTrack = next.tracks.findIndex(track => track.is_drum)
     if (drumTrack < 0) {
-      if (next.tracks.length >= 32) { setError('This composition already has the maximum of 32 tracks'); return }
-      next.tracks.push({ name: 'Tap Rhythm', role: 'drums', instrument: 'standard_drum_kit',
+      if (next.tracks.length >= 32) { setError('作品已达到 32 条音轨上限，无法添加节奏采样。'); return }
+      next.tracks.push({ name: '节奏采样', role: 'drums', instrument: 'standard_drum_kit',
         channel: 9, program: 0, is_drum: true, notes: [] })
       drumTrack = next.tracks.length - 1
     }
@@ -225,7 +235,7 @@ export default function Workstation() {
     setTrackMix(normalizeTrackMixSettings(next, trackMix))
     setTrackIndex(drumTrack)
     setPosition(start * 60 / bpm)
-    notify(`Added ${loopBeats / 4}-bar tap rhythm to ${next.tracks[drumTrack].name}`)
+    notify(`已将 ${loopBeats / 4} 小节节奏采样添加到“${next.tracks[drumTrack].name}”`)
   }
   const generateChordTrack = (track: Score['tracks'][number], preview: boolean) => {
     stop()
@@ -286,24 +296,24 @@ export default function Workstation() {
   const importJson = async (file?: File) => {
     if (!file) return
     try {
-      if (file.size > 5e6) throw new Error('Maximum JSON size is 5 MB')
+      if (file.size > 5e6) throw new Error('JSON 文件最大不能超过 5 MB。')
       const parsed = JSON.parse(await file.text())
-      if (file.name.toLowerCase().includes('lineage')) { setImported(parseLineage(parsed)); notify('Version lineage loaded') }
+      if (file.name.toLowerCase().includes('lineage')) { setImported(parseLineage(parsed)); notify('版本记录已载入') }
       else {
         const loaded = parseScore(parsed)
         commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); notify('作品已载入')
       }
       setError('')
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load JSON') }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法载入 JSON 文件。') }
     finally { if (scoreFile.current) scoreFile.current.value = '' }
   }
   const importReport = async (file?: File) => {
     if (!file) return
     try {
       const result = readReport(JSON.parse(await file.text()))
-      if (!result) throw new Error('Missing valid scorecard metrics')
-      setReport(result); setError(''); notify('Theory report loaded')
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load report') }
+      if (!result) throw new Error('理论分析报告缺少有效的评分数据。')
+      setReport(result); setError(''); notify('理论分析报告已载入')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法载入理论分析报告。') }
     finally { if (reportFile.current) reportFile.current.value = '' }
   }
   const saveRevision = async () => {
@@ -311,7 +321,7 @@ export default function Workstation() {
       const value = await captureRevision(score, revisions.at(-1)?.id ?? null, score.title)
       const next = [...revisions, value]; setRevisions(next); storeRevisions(next); setSelectedRevision(value.id)
       notify(`SHA-256: ${value.music_sha256.slice(0, 12)}…`)
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not save revision') }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法保存版本。') }
   }
   const saveProject = () => {
     localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement, track_mix: trackMix, chord_accompaniment: chordConfig }))
@@ -321,7 +331,7 @@ export default function Workstation() {
   const reopenProject = () => {
     try {
       const saved = localStorage.getItem(PROJECT_STORAGE_KEY)
-      if (!saved) throw new Error('No saved project is available in this browser')
+      if (!saved) throw new Error('此浏览器中没有已保存的作品。')
       const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown; track_mix?: unknown; chord_accompaniment?: unknown }
       const next = parseScore(project.score ?? project)
       const nextArrangement = parseArrangement(project.arrangement, next)
@@ -339,7 +349,7 @@ export default function Workstation() {
       setSelection(null)
       notify('作品已重新打开')
       setError('')
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not reopen project') }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法重新打开作品。') }
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
@@ -386,20 +396,20 @@ export default function Workstation() {
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center gap-3"><span className="rounded-xl bg-violet-600 p-2.5 text-white"><FileMusic size={21} /></span><div>
           {titleEdit ? <form onSubmit={event => { event.preventDefault(); commit({ ...score, title: titleInput.trim() || 'Untitled' }); setTitleEdit(false) }}>
-            <input autoFocus aria-label="Score title" className="w-56 border-b border-violet-400 text-base font-bold outline-none" value={titleInput} onChange={event => setTitleInput(event.target.value)} />
+            <input autoFocus aria-label="作品标题" className="w-56 border-b border-violet-400 text-base font-bold outline-none" value={titleInput} onChange={event => setTitleInput(event.target.value)} />
           </form> : <button type="button" onClick={() => { setTitleInput(score.title); setTitleEdit(true) }} className="max-w-[60vw] truncate text-left font-bold hover:text-violet-700">{score.title} <span className="text-xs text-slate-400">✎</span></button>}
-          <p className="text-xs text-slate-500">Browser music workstation · {score.key} · {score.style}</p>
+          <p className="text-xs text-slate-500">浏览器音乐工作站 · {score.key} · {score.style}</p>
         </div></div>
         <div className="flex flex-wrap gap-2">
           <button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={14} />打开作品</button>
-          <button className="tool" onClick={() => variationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />Variations</button>
-          <button data-testid="open-chord-sheets" className="tool" onClick={() => chordSheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>Chord sheet</button>
-          <button className="tool" onClick={() => arrangerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Arrange</button>
+          <button className="tool" onClick={() => variationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />变奏</button>
+          <button data-testid="open-chord-sheets" className="tool" onClick={() => chordSheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>和弦谱</button>
+          <button className="tool" onClick={() => arrangerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>编曲</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />导出 JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />导出 MIDI</button>
           <button className="tool" onClick={exportWav}><Download size={14} />导出 WAV</button>
-          <button className="tool" onClick={undo} disabled={!past.length}><RotateCcw size={14} />Undo</button>
-          <button className="tool" onClick={redo} disabled={!future.length}><RotateCcw className="rotate-180" size={14} />Redo</button>
+          <button className="tool" onClick={undo} disabled={!past.length}><RotateCcw size={14} />撤销</button>
+          <button className="tool" onClick={redo} disabled={!future.length}><RotateCcw className="rotate-180" size={14} />重做</button>
           <button className="tool" onClick={reopenProject} disabled={!hasSavedProject}><Upload size={14} />重新打开作品</button>
           <button className="tool" onClick={saveProject}><Save size={14} />保存作品</button>
           <button className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => void saveRevision()}><Save className="mr-1 inline" size={14} />保存版本</button>
@@ -427,7 +437,7 @@ export default function Workstation() {
           onChange={next => { stop(); setPosition(0); setArrangement(next) }}
           onExport={exportMidi} />
       </div>
-      {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
+      {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="关闭错误提示">×</button></div>}
       <TrackMixPanel score={score} settings={trackMix} onChange={updateTrackMix} />
       <RangeTransposePanel score={playbackScore} trackIndex={trackIndex} onTrackChange={index => { setTrackIndex(index); setSelection(null) }}
         onPreviewOriginal={previewOriginal} onPreviewTransposed={previewTransposed}
@@ -444,51 +454,51 @@ export default function Workstation() {
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><Gauge size={14} className="text-violet-600" /><input aria-label="作品速度 BPM" className="w-12 bg-transparent text-center font-semibold" type="number" min="40" max="220" value={score.tempo_bpm} onChange={event => { const bpm = Number(event.target.value); if (bpm >= 40 && bpm <= 220) commit(withTiming({ ...score, tempo_bpm: bpm, ...(score.drum_accompaniment ? { drum_accompaniment: { ...score.drum_accompaniment, bpm } } : {}) })) }} /> BPM</label>
-              <select aria-label="Time signature" className="rounded-lg bg-slate-50 px-2 py-1.5" value={score.time_signature} onChange={event => { const meter = event.target.value; const length = measureBeats(meter); const beats = Math.ceil(score.total_beats / length) * length; commit({ ...score, time_signature: meter, total_beats: beats, duration_seconds: beats * 60 / score.tempo_bpm }) }}>
+              <select aria-label="拍号" className="rounded-lg bg-slate-50 px-2 py-1.5" value={score.time_signature} onChange={event => { const meter = event.target.value; const length = measureBeats(meter); const beats = Math.ceil(score.total_beats / length) * length; commit({ ...score, time_signature: meter, total_beats: beats, duration_seconds: beats * 60 / score.tempo_bpm }) }}>
                 {['4/4', '3/4', '6/8', '5/4'].map(value => <option key={value}>{value}</option>)}
               </select>
-              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><SlidersHorizontal size={13} />Snap<select aria-label="Grid snap" className="bg-transparent" value={snap} onChange={event => setSnap(Number(event.target.value))}>{snapOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-              <button aria-label="Zoom out" className="tool !p-1.5" onClick={() => setZoom(value => Math.max(16, value - 3))}>−</button><span className="text-slate-500">{Math.round(zoom / 30 * 100)}%</span><button aria-label="Zoom in" className="tool !p-1.5" onClick={() => setZoom(value => Math.min(76, value + 3))}><Plus size={13} /></button>
+              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><SlidersHorizontal size={13} />吸附<select aria-label="网格吸附" className="bg-transparent" value={snap} onChange={event => setSnap(Number(event.target.value))}>{snapOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              <button aria-label="缩小" className="tool !p-1.5" onClick={() => setZoom(value => Math.max(16, value - 3))}>−</button><span className="text-slate-500">{Math.round(zoom / 30 * 100)}%</span><button aria-label="放大" className="tool !p-1.5" onClick={() => setZoom(value => Math.min(76, value + 3))}><Plus size={13} /></button>
             </div>
           </div>
           <div className="flex overflow-x-auto bg-[#171b25]">
             <div className="sticky left-0 z-10 shrink-0 bg-[#171b25]">
-              <div className="flex h-[30px] items-center px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500">Tracks</div>
+              <div className="flex h-[30px] items-center px-3 text-[10px] font-semibold tracking-widest text-slate-500">音轨</div>
               {score.tracks.map((track, index) => <div key={index} className="flex h-[46px] items-center gap-2 border-t border-slate-700 px-2" style={{ width: 220, background: trackIndex === index ? '#252b38' : undefined }}>
                 <i className="size-2 shrink-0 rounded-full" style={{ background: trackColor(index) }} /><button className="min-w-0 flex-1 truncate text-left text-xs text-slate-200" aria-pressed={trackIndex === index} onClick={() => { setTrackIndex(index); setSelection(null) }}>{track.name}</button>
-                <select aria-label={`${track.name} instrument`} value={voiceFor(track)} className="w-[82px] rounded bg-slate-800 py-1 text-[10px] text-slate-300" onChange={event => commit(setVoice(score, index, event.target.value as Voice))}>{voiceOptions.map(voice => <option key={voice}>{voice}</option>)}</select>
+                <select aria-label={`${track.name} 乐器`} value={voiceFor(track)} className="w-[82px] rounded bg-slate-800 py-1 text-[10px] text-slate-300" onChange={event => commit(setVoice(score, index, event.target.value as Voice))}>{voiceOptions.map(voice => <option key={voice} value={voice}>{voiceLabels[voice]}</option>)}</select>
               </div>)}
-              <div className="flex h-10 items-center px-3 text-[10px] text-slate-500">Click · drag · resize · Alt-click delete</div>
+              <div className="flex h-10 items-center px-3 text-[10px] text-slate-500">单击添加 · 拖动音符移位 · 拖动边缘调整时长 · Alt+单击删除</div>
             </div>
             <div className="flex-1">
-              <div className="flex h-[30px] items-center justify-between border-b border-slate-700 px-3 text-[10px] text-slate-400"><span>PIANO ROLL · {score.tracks[trackIndex]?.name ?? 'No track selected'}</span><span>{score.tracks[trackIndex]?.notes.length ?? 0} notes</span></div>
+              <div className="flex h-[30px] items-center justify-between border-b border-slate-700 px-3 text-[10px] text-slate-400"><span>钢琴卷帘 · {score.tracks[trackIndex]?.name ?? '未选择音轨'}</span><span>{score.tracks[trackIndex]?.notes.length ?? 0} 个音符</span></div>
               <div className="h-[560px] min-w-[680px] overflow-auto"><div style={{ minWidth: Math.max(900, zoom * Math.max(32, score.total_beats) + 60) }}>
                 <PianoRoll score={score} activeTrack={trackIndex} selected={selection} cursor={playhead} muted={silent} snap={snap} zoom={zoom} onSelect={setSelection} onAdd={add} onUpdate={edit} onSeek={seek}
                   onAudition={auditionNote}
                   onEditStart={beginEdit} onEditEnd={endEdit} onEditCancel={cancelEdit} />
               </div></div>
-              <div className="flex h-10 items-center justify-between border-t border-slate-700 px-3 text-[10px] text-slate-500">{score.time_signature} · {score.total_beats / barLength} bars · {allNoteCount(score)} notes
-                <button className="text-violet-300 hover:text-white" onClick={() => { const next = copy(score); for (const track of next.tracks) track.notes.push(...track.notes.filter(note => note.start < barLength).map(note => ({ ...note, start: note.start + score.total_beats }))); next.total_beats += barLength; commit(next); notify('Added a deterministic bar from the opening motif') }}>Extend +1 bar</button>
+              <div className="flex h-10 items-center justify-between border-t border-slate-700 px-3 text-[10px] text-slate-500">{score.time_signature} · {score.total_beats / barLength} 小节 · {allNoteCount(score)} 个音符
+                <button className="text-violet-300 hover:text-white" onClick={() => { const next = copy(score); for (const track of next.tracks) track.notes.push(...track.notes.filter(note => note.start < barLength).map(note => ({ ...note, start: note.start + score.total_beats }))); next.total_beats += barLength; commit(next); notify('已将开头乐句重复并延长 1 小节') }}>延长 1 小节</button>
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t p-3 text-[10px] text-slate-500"><span><Headphones className="mr-1 inline text-violet-600" size={14} />Local Web Audio synthesis · no backend or SoundFont</span><span>Import/export valid music_json and multi-track MIDI</span></div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t p-3 text-[10px] text-slate-500"><span><Headphones className="mr-1 inline text-violet-600" size={14} />本地 Web Audio 合成 · 无需后端或 SoundFont</span><span>支持导入和导出 music_json 与多轨 MIDI</span></div>
         </div>
         <aside className="space-y-4">
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="mb-3 text-sm font-semibold">Note inspector</h2>
+            <h2 className="mb-3 text-sm font-semibold">音符属性</h2>
             {chosen && selection ? <div className="space-y-4">
-              <p className="text-xs text-slate-500">Track {selection.track + 1} · pitch {chosen.pitch} · beat {chosen.start.toFixed(2)}</p>
-              <label className="block text-xs text-slate-500">Velocity <b className="float-right">{chosen.velocity}</b><input className="mt-2 w-full accent-violet-600" aria-label="Note velocity" type="range" min="1" max="127" value={chosen.velocity} onChange={event => noteUpdate('velocity', Number(event.target.value))} /></label>
-              <label className="block text-xs text-slate-500">Duration <b className="float-right">{chosen.duration.toFixed(2)} beats</b><input className="mt-2 w-full accent-violet-600" aria-label="Note duration" type="range" min={snap} max="8" step={snap} value={clamp(chosen.duration, snap, 8)} onChange={event => noteUpdate('duration', Number(event.target.value))} /></label>
-              <button className="w-full rounded-lg border border-red-100 py-2 text-xs text-red-600 hover:bg-red-50" onClick={() => edit(selection, null)}>Delete note</button>
-            </div> : <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">Click an empty piano-roll cell to add a note. Drag notes to change pitch or timing; drag the right edge to resize. Use Alt-click or Delete to remove.</p>}
+              <p className="text-xs text-slate-500">音轨 {selection.track + 1} · 音高 {chosen.pitch} · 起拍 {chosen.start.toFixed(2)}</p>
+              <label className="block text-xs text-slate-500">力度 <b className="float-right">{chosen.velocity}</b><input className="mt-2 w-full accent-violet-600" aria-label="音符力度" type="range" min="1" max="127" value={chosen.velocity} onChange={event => noteUpdate('velocity', Number(event.target.value))} /></label>
+              <label className="block text-xs text-slate-500">时值 <b className="float-right">{chosen.duration.toFixed(2)} 拍</b><input className="mt-2 w-full accent-violet-600" aria-label="音符时值" type="range" min={snap} max="8" step={snap} value={clamp(chosen.duration, snap, 8)} onChange={event => noteUpdate('duration', Number(event.target.value))} /></label>
+              <button className="w-full rounded-lg border border-red-100 py-2 text-xs text-red-600 hover:bg-red-50" onClick={() => edit(selection, null)}>删除音符</button>
+            </div> : <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">单击钢琴卷帘中的空白格添加音符。拖动音符可调整音高或位置，拖动右侧边缘可调整时值。按住 Alt 单击或按 Delete 可删除音符。</p>}
           </section>
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="mb-1 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-semibold"><Activity size={15} className="text-violet-600" />Theory scorecard</h2><button aria-label="Import score report" title="Load theory report JSON" className="text-slate-400 hover:text-violet-600" onClick={() => reportFile.current?.click()}><Upload size={14} /></button></div>
-            <p className="mb-2 text-[10px] text-slate-400">Deterministic analysis {report ? '· imported report' : '· browser'}</p><Radar values={metrics} />
-            <div className="mt-2 space-y-1 text-[10px]">{analysis.warnings.length ? analysis.warnings.map((warning, index) => <p key={index} className="rounded bg-amber-50 p-2 text-amber-800">• {warning}</p>) : <p className="rounded bg-emerald-50 p-2 text-emerald-800">✓ Key fit and rhythm look consistent.</p>}</div>
-            {report && <button className="mt-2 text-[10px] text-violet-600" onClick={() => setReport(null)}>Use browser analysis</button>}
+            <div className="mb-1 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-semibold"><Activity size={15} className="text-violet-600" />理论分析评分</h2><button aria-label="导入理论分析报告" title="载入理论分析报告 JSON" className="text-slate-400 hover:text-violet-600" onClick={() => reportFile.current?.click()}><Upload size={14} /></button></div>
+            <p className="mb-2 text-[10px] text-slate-400">本地分析 {report ? '· 已导入报告' : '· 浏览器分析'}</p><Radar values={metrics} />
+            <div className="mt-2 space-y-1 text-[10px]">{analysis.warnings.length ? analysis.warnings.map((warning, index) => <p key={index} className="rounded bg-amber-50 p-2 text-amber-800">• {warningLabels[warning] ?? warning}</p>) : <p className="rounded bg-emerald-50 p-2 text-emerald-800">✓ 调性契合度和节奏均符合预期。</p>}</div>
+            {report && <button className="mt-2 text-[10px] text-violet-600" onClick={() => setReport(null)}>使用浏览器分析</button>}
           </section>
         </aside>
       </section>
@@ -502,7 +512,7 @@ export default function Workstation() {
           {revision && diff ? <><p className="mb-3 text-xs font-semibold">{parent?.title ?? '起始版本'} → {revision.title}</p><div className="grid grid-cols-4 gap-2 text-center">{[[diff.added, '新增音符'], [diff.modified, '修改音符'], [diff.removed, '删除音符'], [diff.measures.length, '小节']].map(([value, label]) => <div key={String(label)} className="rounded bg-slate-50 p-2"><b className="block text-lg text-violet-600">{value}</b><span className="text-[9px] text-slate-400">{label}</span></div>)}</div><p className="mt-3 text-[10px] text-slate-500">变更小节：{diff.measures.join('、') || '无'}。{diff.tempoChanged && '速度已变更。'}{diff.meterChanged && '拍号已变更。'}</p></> : <p className="flex h-full items-center justify-center text-center text-xs text-slate-400">选择一个保存的版本以查看乐谱差异。</p>}
         </div></div>
       </section>
-      <footer className="flex justify-between text-[10px] text-slate-400"><span>Composer Workstation v2.0 · Browser-native editor</span><span>Audio is synthesized locally and never uploaded.</span></footer>
+      <footer className="flex justify-between text-[10px] text-slate-400"><span>音乐工作站 v2.0 · 浏览器原生编辑器</span><span>音频仅在本地合成，不会上传。</span></footer>
       {message && <div role="status" className="fixed bottom-5 right-5 rounded-xl bg-slate-900 px-4 py-3 text-xs text-white shadow-xl">{message}</div>}
     </div>
   </main>

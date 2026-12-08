@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
+from .._cli import ChineseArgumentParser
 from .core import export_backing_track
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ChineseArgumentParser(description=__doc__)
     parser.add_argument("--chords", required=True, help="每个 4/4 小节填写一个和弦名称或休止符")
     parser.add_argument("--style", choices=("straight", "swing"), default="straight")
     parser.add_argument("--bpm", type=int, default=100)

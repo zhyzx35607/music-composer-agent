@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
+from .._cli import ChineseArgumentParser
 from .core import export_midi, import_midi, load_project, save_project
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="导入和导出钢琴卷帘 MIDI 工程")
+    parser = ChineseArgumentParser(description="导入和导出钢琴卷帘 MIDI 工程")
     commands = parser.add_subparsers(dest="command", required=True)
 
     import_command = commands.add_parser("import", help="将选定的 MIDI 轨保存为工程")

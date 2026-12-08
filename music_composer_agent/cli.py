@@ -7,6 +7,8 @@ import re
 import sys
 from pathlib import Path
 
+from ._cli import ChineseArgumentParser
+
 
 def section_label(value: str) -> tuple[int, str]:
     """解析从 1 开始的小节编号及排练标签。"""
@@ -43,7 +45,7 @@ def main(argv: list[str] | None = None) -> None:
 
         drum_accompaniment_main(argv[1:])
         return
-    parser = argparse.ArgumentParser(prog="music-composer", description="离线音乐创作工具。")
+    parser = ChineseArgumentParser(prog="music-composer", description="离线音乐创作工具。")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser(
         "export-leadsheet", help="将 MIDI 旋律导出为 MusicXML 或 SVG 乐谱"

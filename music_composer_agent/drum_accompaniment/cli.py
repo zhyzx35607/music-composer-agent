@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
+from .._cli import ChineseArgumentParser
 from .core import create_project, export_midi, save_project
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
+    parser = ChineseArgumentParser(
         prog="music-composer drum-accompaniment",
         description="为 4/4 拍 MIDI 旋律生成流行、摇滚或轻节奏鼓轨，并保存工程和导出 MIDI。",
     )

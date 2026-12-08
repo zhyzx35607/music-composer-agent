@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
+from .._cli import ChineseArgumentParser
 from .core import export_arrangement
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = ChineseArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     arrange = subparsers.add_parser("arrange", help="按四拍小节为单声部旋律编配伴奏")
     arrange.add_argument("melody", type=Path, help="输入的标准 MIDI 旋律文件")

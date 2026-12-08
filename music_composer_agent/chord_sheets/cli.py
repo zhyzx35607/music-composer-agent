@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-import argparse
 import re
 from pathlib import Path
 
+from .._cli import ChineseArgumentParser
 from .core import draft_from_chords, parse_chordpro, to_chordpro, to_pdf
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="music-composer chord-sheets", description=__doc__)
+    parser = ChineseArgumentParser(prog="music-composer chord-sheets", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     convert = commands.add_parser("convert", help="将 ChordPro 文件转换为 PDF 或 ChordPro")
     convert.add_argument("input", type=Path, help="输入的 ChordPro 文件")
