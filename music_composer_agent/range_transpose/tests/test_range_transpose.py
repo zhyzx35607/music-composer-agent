@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from music_backend.midi_timeline.midi_timeline import (
+    Event,
+    MidiFile,
+    Track,
+    pair_notes,
+    read_smf,
+    write_smf,
+)
+from music_composer_agent.range_transpose import analyze_track, transpose_track
+
+EXAMPLE = Path(__file__).parents[3] / "examples" / "piano_roll" / "short-melody.mid"
+
+
+def _signature(track: Track) -> tuple[tuple[object, ...], ...]:
+    return tuple(
+        (event.tick, event.kind, event.status, event.data, event.meta_type, event.payload)
+        for event in track.events
+    )
+
+
+def test_analysis_reports_pitch_range_candidates_and_span_limit() -> None:
+    source = EXAMPLE.read_bytes()
+    analysis = analyze_track(source, 1, 58, 75)
+    assert (analysis.lowest_pitch, analysis.highest_pitch, analysis.note_count) == (60, 72, 16)
+    assert analysis.feasible_offsets == tuple(range(-2, 4))
+    assert analyze_track(source, 1, 65, 75).out_of_range_count > 0
+
+    narrow = analyze_track(source, 1, 65, 73)
+    assert narrow.feasible_offsets == ()
+    assert narrow.limitation == "旋律跨度为 12 个半音，超过目标音域可容纳的 8 个半音，无法仅靠整体移调完整适配。"
+
+
+def test_transpose_keeps_timing_velocity_other_tracks_and_drums() -> None:
+    source_midi = MidiFile(1, 480, [
+        Track([Event(0, "meta", meta_type=0x51, payload=b"\x07\xa1\x20")]),
+        Track([
+            Event(0, "meta", meta_type=0x03, payload=b"Melody"),
+            Event(0, "midi", status=0x90, data=bytes((60, 91)), order=1),
+            Event(0, "midi", status=0x99, data=bytes((36, 100)), order=2),
+            Event(120, "midi", status=0x80, data=bytes((60, 23)), order=3),
+            Event(120, "midi", status=0x89, data=bytes((36, 11)), order=4),
+        ]),
+        Track([
+            Event(0, "meta", meta_type=0x03, payload=b"Drums"),
+            Event(0, "midi", status=0x99, data=bytes((38, 84)), order=1),
+            Event(60, "midi", status=0x89, data=bytes((38, 9)), order=2),
+        ]),
+    ])
+    source = write_smf(source_midi)
+    original = read_smf(source)
+    exported = read_smf(transpose_track(source, 1, 2))
+
+    assert _signature(exported.tracks[0]) == _signature(original.tracks[0])
+    assert _signature(exported.tracks[2]) == _signature(original.tracks[2])
+    original_mixed_drums = [event for event in original.tracks[1].events if event.status & 0x0F == 9]
+    exported_mixed_drums = [event for event in exported.tracks[1].events if event.status & 0x0F == 9]
+    assert exported_mixed_drums == original_mixed_drums
+    notes, findings = pair_notes(MidiFile(exported.format, exported.division, [exported.tracks[1]]))
+    assert not findings
+    melody_notes = [note for note in notes if note.channel == 0]
+    assert [(note.pitch, note.velocity, note.start, note.end) for note in melody_notes] == [(62, 91, 0, 120)]

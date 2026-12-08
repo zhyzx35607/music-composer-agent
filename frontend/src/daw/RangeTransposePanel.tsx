@@ -42,7 +42,8 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
       <label className="block text-xs text-slate-600">旋律轨
         <select className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs" aria-label="移调旋律轨" value={track?.is_drum ? '' : trackIndex}
           onChange={event => onTrackChange(Number(event.target.value))}>
-          {melodyTracks.length ? melodyTracks.map(({ item, index }) => <option key={index} value={index}>{item.name}</option>) : <option value="">没有可移调的旋律轨</option>}
+          <option value="" disabled>{melodyTracks.length ? '请选择旋律轨' : '没有可移调的旋律轨'}</option>
+          {melodyTracks.map(({ item, index }) => <option key={index} value={index}>{item.name}</option>)}
         </select>
       </label>
       <div>

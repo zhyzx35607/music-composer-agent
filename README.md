@@ -20,16 +20,26 @@ npm run dev
 
 ## 按自己的音域试听移调
 
-工作站的“按舒适音域移调”面板会分析选中的旋律轨，展示最低音、最高音、超出目标音域的音符数，并计算可让整段旋律进入目标音域的半音偏移。跟着示例操作：
+工作站的“按舒适音域移调”面板会分析选中的旋律轨，展示最低音、最高音、超出目标音域的音符数，并计算可让整段旋律进入目标音域的半音偏移。使用项目原创的四小节多轨 MIDI [examples/range_transpose/after-rain.mid](examples/range_transpose/after-rain.mid)：
 
-1. 打开原创四小节 MIDI [examples/piano_roll/short-melody.mid](examples/piano_roll/short-melody.mid)，选择 `Morning Sketch - Melody` 旋律轨。
-2. 将舒适音域设为 C4–G5（MIDI 音高 60–79）。这段 16 音旋律为 C4、E4、G4、E4、D4、F4、A4、F4、C4、E4、G4、C5、B4、G4、E4、C4。
-3. 面板应显示最低音 C4、最高音 C5、超出 0 个音符，并列出 0 至 +7 半音的可行偏移。若目标音域窄于旋律跨度，例如 D4–E4，面板会说明整体移调无法让所有音符都进入范围，但仍可输入任意偏移试听。
-4. 分别试听原版和移调版。确认后选择“另存为独立版本”，或在版本树恢复后使用“导出 MIDI”；也可直接选择“导出移调 MIDI”。移调只改变所选旋律轨的音高，保留节奏、力度和其他轨道；鼓轨默认不移动，原作品不会被覆盖。
+1. 在工作站打开示例，选择“雨天散步 - 旋律”轨。文件还包含和弦铺底与轻节奏鼓轨。
+2. 将舒适音域设为 D4–D5（MIDI 音高 62–74）。16 音旋律从 C4 到 C5，面板应显示最低音 C4、最高音 C5、超出 3 个音符，并列出 +2 半音候选，移调后音域为 D4–D5。
+3. 将目标音域缩窄为 E4–G4（MIDI 音高 64–67）。这段旋律跨度为 12 半音，目标音域跨度为 3 半音，无法仅靠整体移调让所有音符落入其中；仍可自行填写偏移量试听。
+4. 分别试听原版和移调版。确认后选择“另存为独立版本”，或选择“导出移调 MIDI”。移调只改变所选旋律轨的音高，保留节奏、力度和其他轨道；鼓轨默认不移动，原作品不会被覆盖。
+
+也可以用中文命令行查看音域并另存移调 MIDI。轨道编号从 0 开始，示例中的旋律轨编号为 1：
+
+```sh
+python3 -m music_composer_agent range-transpose examples/range_transpose/after-rain.mid \
+  --track 1 --target-low 62 --target-high 74
+python3 -m music_composer_agent range-transpose examples/range_transpose/after-rain.mid \
+  --track 1 --target-low 62 --target-high 74 --semitones 2 \
+  --out .tmp/range-transpose/after-rain-plus-2.mid
+```
 
 Chromium 浏览器端到端验证已用 [examples/drum_accompaniment/light_drums.mid](examples/drum_accompaniment/light_drums.mid) 实际跑通：选中旋律轨后显示 F3–C5 和 10 个超界音，列出可行偏移，并在音域缩窄时提示跨度超限；分别触发原版与 +7 半音版本试听后，另存版本，确认原作品和鼓轨未变。导出 MIDI、重新导入再导出后，测试逐音符核对节拍位置、时值、力度、声道与音高，并核对轨名、乐器程序和速度事件。自动化试听验证浏览器已调度 Web Audio 音源，不代表人工听感评估。
 
-这个示例还包含伴奏轨和速度变化，可用于检查 MIDI 导出和重新导入后的多轨与时间信息。更多说明见 [examples/piano_roll](examples/piano_roll/)。
+如需检查速度变化的 MIDI 往返，可另打开 [examples/piano_roll/short-melody.mid](examples/piano_roll/short-melody.mid)。
 
 ## 工作站功能
 

@@ -45,6 +45,11 @@ def main(argv: list[str] | None = None) -> None:
 
         drum_accompaniment_main(argv[1:])
         return
+    if argv and argv[0] == "range-transpose":
+        from .range_transpose.cli import main as range_transpose_main
+
+        range_transpose_main(argv[1:])
+        return
     parser = ChineseArgumentParser(prog="music-composer", description="离线音乐创作工具。")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser(
@@ -77,6 +82,7 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("chord-accompaniment", help="为已有 MIDI 旋律生成独立钢琴和弦轨")
     commands.add_parser("chord-sheets", help="创建或导出歌词与和弦谱")
     commands.add_parser("drum-accompaniment", help="为已有旋律添加、保存并导出鼓组伴奏")
+    commands.add_parser("range-transpose", help="分析 MIDI 旋律音域并另存移调版本")
     args = parser.parse_args(argv)
     try:
         from .lead_sheet_export import read_lead_sheet, to_musicxml, to_svg
