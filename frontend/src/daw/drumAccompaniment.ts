@@ -20,6 +20,20 @@ export function defaultDrumAccompaniment(score: Score): DrumAccompanimentConfig 
 export function createDrumTrack(score: Score, settings: DrumAccompanimentConfig): Track {
   if (score.time_signature !== '4/4') throw new Error('鼓组伴奏首版仅支持 4/4 拍作品')
   const beatsPerBar = measureBeats(score.time_signature)
+  const barCount = Math.max(1, Math.ceil(score.total_beats / beatsPerBar))
+  if (settings.pattern !== 'pop' && settings.pattern !== 'rock' && settings.pattern !== 'light') {
+    throw new Error('请选择流行、摇滚或轻节奏鼓型')
+  }
+  if (!Number.isInteger(settings.startBar) || !Number.isInteger(settings.endBar) ||
+      settings.startBar < 1 || settings.endBar < settings.startBar || settings.endBar > barCount) {
+    throw new Error(`小节范围应为 1 至 ${barCount} 之间的整数，结束小节不能早于起始小节`)
+  }
+  if (!Number.isInteger(settings.intensity) || settings.intensity < 1 || settings.intensity > 127) {
+    throw new Error('鼓组力度应为 1 至 127 之间的整数')
+  }
+  if (!Number.isFinite(settings.volume) || settings.volume < 0 || settings.volume > 1) {
+    throw new Error('鼓组音量应为 0 至 1 之间的数值')
+  }
   const firstBeat = (settings.startBar - 1) * beatsPerBar
   const lastBeat = Math.min(settings.endBar * beatsPerBar, score.total_beats)
   const notes: Track['notes'] = []
@@ -74,9 +88,8 @@ export function withDrumAccompaniment(score: Score, settings: DrumAccompanimentC
   else tracks.push(track)
   return {
     ...score,
-    tempo_bpm: settings.bpm,
-    duration_seconds: score.total_beats * 60 / settings.bpm,
+    duration_seconds: score.total_beats * 60 / score.tempo_bpm,
     tracks,
-    drum_accompaniment: { ...settings },
+    drum_accompaniment: { ...settings, bpm: score.tempo_bpm },
   }
 }

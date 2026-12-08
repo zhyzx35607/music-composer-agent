@@ -9,7 +9,12 @@ from music_backend.midi_timeline.midi_timeline import (
     read_smf,
     write_smf,
 )
-from music_composer_agent.drum_accompaniment import create_project, export_midi
+from music_composer_agent.drum_accompaniment import (
+    create_project,
+    export_midi,
+    load_project,
+    save_project,
+)
 
 
 def _source_midi(numerator: int = 4) -> bytes:
@@ -58,6 +63,12 @@ def test_three_patterns_generate_distinct_hits_in_selected_bars_and_export_on_ch
 def test_rejects_non_4_4_and_replaces_only_its_marked_track() -> None:
     with pytest.raises(ValueError, match="仅支持 4/4"):
         create_project(_source_midi(3), {"pattern": "light"})
+    changing_meter = read_smf(_source_midi())
+    changing_meter.tracks[0].events.append(
+        Event(1_920, "meta", meta_type=0x58, payload=bytes((3, 2, 24, 8)), order=5),
+    )
+    with pytest.raises(ValueError, match="全曲拍号"):
+        create_project(write_smf(changing_meter))
 
     source = read_smf(_source_midi())
     source.tracks.append(Track([
@@ -76,4 +87,36 @@ def test_rejects_non_4_4_and_replaces_only_its_marked_track() -> None:
         event.kind == "meta" and event.meta_type == 0x7F
         for event in midi.tracks[-1].events
     ) == 1
+
+    original_generated_track = midi.tracks.pop()
+    midi.tracks.insert(1, original_generated_track)
+    midi.tracks.append(original_generated_track)
+    updated = read_smf(export_midi(create_project(write_smf(midi), {"pattern": "light"})))
+    assert len(updated.tracks) == 4
+    assert updated.tracks[0].events == midi.tracks[0].events
+    assert updated.tracks[2].events == midi.tracks[2].events
+    assert updated.tracks[3].events == midi.tracks[3].events
+    assert updated.tracks[1].events != original_generated_track.events
+
+
+def test_saved_project_volume_can_be_raised_from_zero_and_muted(tmp_path) -> None:
+    project = create_project(_source_midi(), {"volume": 0})
+    path = tmp_path / "鼓伴奏.json"
+    save_project(project, path)
+    restored = load_project(path)
+
+    def velocities() -> list[int]:
+        return [
+            event.data[1] for event in read_smf(export_midi(restored)).tracks[-1].events
+            if event.kind == "midi" and event.status == 0x99
+        ]
+
+    assert velocities() == []
+    restored["drumAccompaniment"]["volume"] = 1
+    full_volume = velocities()
+    assert full_volume
+    restored["drumAccompaniment"]["volume"] = 0.5
+    assert velocities() == [round(velocity * 0.5) for velocity in full_volume]
+    restored["drumAccompaniment"]["muted"] = True
+    assert velocities() == []
 

@@ -8,25 +8,28 @@ const projectRoot = resolve(import.meta.dirname, '../..')
 const examplePath = resolve(projectRoot, 'examples/drum_accompaniment/original_melody.mid')
 const leadName = '雨后小路·八小节旋律'
 
-// Playwright normally silences Chromium. This smoke test exercises live audio output.
+// 使用 Chromium 的真实音频输出完成试听烟测。
 test.use({ launchOptions: { ignoreDefaultArgs: ['--mute-audio'] } })
 
 async function preview(page, bpm) {
-  const previous = await page.evaluate(() => window.__drumAudio.length)
+  const previousAudioCount = await page.evaluate(() => window.__drumAudio.length)
   await page.getByRole('button', { name: '试听鼓型' }).click()
-  await expect.poll(() => page.evaluate(() => window.__drumAudio.length)).toBeGreaterThan(previous)
-  await expect.poll(() => page.evaluate(() => {
-    const audio = window.__drumAudio.at(-1)
-    return audio.events.length && audio.context.currentTime - audio.events[0].when
-  }), { timeout: 10_000 }).toBeGreaterThan(8 * 60 / bpm)
-  const result = await page.evaluate(() => {
-    const audio = window.__drumAudio.at(-1)
+  await expect.poll(() => page.evaluate(() => window.__drumAudio.length)).toBeGreaterThan(previousAudioCount)
+  const audioIndex = previousAudioCount
+  await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.events.length ?? 0, audioIndex)).toBeGreaterThan(0)
+  await expect.poll(() => page.evaluate(previous => {
+    const audio = window.__drumAudio[previous.audioIndex]
+    const firstEvent = audio?.events[0]
+    return firstEvent ? audio.context.currentTime - firstEvent.when : 0
+  }, { audioIndex }), { timeout: 10_000 }).toBeGreaterThan(8 * 60 / bpm)
+  const result = await page.evaluate(audioIndex => {
+    const audio = window.__drumAudio[audioIndex]
     return { state: audio.context.state, peak: audio.peak, events: audio.events }
-  })
+  }, audioIndex)
   assert.equal(result.state, 'running', 'the real AudioContext must run')
   assert.ok(result.peak > 0.005, 'live playback must produce non-silent PCM')
   const melody = result.events.filter(event => event.frequency > 200)
-  const drums = result.events.filter(event => event.kind === 'noise' || event.frequency === 145)
+  const drums = result.events.filter(event => event.kind === 'drum')
   assert.ok(melody.length && drums.length, 'melody and drums must both play')
   assert.ok(Math.abs(melody[0].when - drums[0].when) < 0.025, 'melody and drums must start together')
   const melodyOnsets = [...new Set(melody.map(event => event.when.toFixed(3)))].map(Number).sort((a, b) => a - b)
@@ -145,15 +148,23 @@ test('试听、保存、静音、重开并导出指定小节的鼓伴奏', async
       const start = Source.prototype.start
       Source.prototype.start = function (...args) {
         const audio = window.__drumAudio.find(item => item.context === this.context)
+        const isDrum = this instanceof AudioBufferSourceNode
+        const samples = isDrum ? this.buffer?.getChannelData(0) : null
+        const sampleCount = samples ? Math.min(samples.length, Math.floor(this.context.sampleRate * 0.12)) : 0
+        let zeroCrossings = 0
+        for (let index = 1; index < sampleCount; index++) {
+          if ((samples[index - 1] <= 0 && samples[index] > 0) ||
+              (samples[index - 1] >= 0 && samples[index] < 0)) zeroCrossings++
+        }
         audio?.events.push({ when: args[0], queuedAt: this.context.currentTime,
           frequency: scheduledValues.get(this.frequency) ?? this.frequency?.value ?? 0,
-          kind: this instanceof AudioBufferSourceNode ? 'noise' : 'oscillator' })
+          kind: isDrum ? 'drum' : 'oscillator', zeroCrossings })
         return Reflect.apply(start, this, args)
       }
     }
   })
   await page.goto('/#/workstation')
-  await page.getByLabel('Upload melody MIDI').setInputFiles(examplePath)
+  await page.getByLabel('上传旋律 MIDI').setInputFiles(examplePath)
   await expect(page.getByRole('button', { name: leadName, exact: true })).toBeVisible()
   await page.getByRole('button', { name: '保存作品' }).click()
   const original = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
@@ -171,11 +182,12 @@ test('试听、保存、静音、重开并导出指定小节的鼓伴奏', async
   const panel = page.getByRole('region', { name: '鼓组伴奏' })
   await expect(panel).toBeVisible()
   await page.getByLabel('鼓组类型').selectOption('pop')
-  await page.getByLabel('鼓组速度 BPM').fill('110')
+  await page.getByLabel('作品速度 BPM').fill('110')
+  await expect(page.getByLabel('鼓组速度 BPM')).toHaveValue('110')
   await page.getByLabel('鼓组起始小节').fill('2')
   await page.getByLabel('鼓组结束小节').fill('3')
   const popPlayback = await preview(page, 110)
-  await page.getByRole('button', { name: '保存鼓轨' }).click()
+  await page.getByRole('button', { name: '加入作品', exact: true }).click()
   await page.getByRole('button', { name: '保存作品' }).click()
   let project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
   const leadNotes = project.score.tracks.find(track => track.name === leadName).notes
@@ -188,9 +200,11 @@ test('试听、保存、静音、重开并导出指定小节的鼓伴奏', async
 
   await page.getByLabel('鼓组类型').selectOption('rock')
   const rockPlayback = await preview(page, 110)
-  assert.notEqual(rockPlayback.events.filter(event => event.frequency === 145).length,
-    popPlayback.events.filter(event => event.frequency === 145).length, 'rock and pop must have audibly different kick rhythms')
-  await page.getByRole('button', { name: '保存鼓轨' }).click()
+  const kickBeats = playback => playback.events
+    .filter(event => event.kind === 'drum' && event.zeroCrossings < 50)
+    .map(event => Number(((event.when - playback.events[0].when) * 110 / 60).toFixed(2)))
+  assert.notDeepEqual(kickBeats(rockPlayback), kickBeats(popPlayback), 'rock and pop must play different kick rhythms')
+  await page.getByRole('button', { name: '重新生成鼓轨', exact: true }).click()
   await page.getByLabel('作品速度 BPM').fill('90')
   await expect(page.getByLabel('鼓组速度 BPM')).toHaveValue('90')
   const slowerPlayback = await preview(page, 90)

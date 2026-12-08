@@ -134,11 +134,11 @@ export default function VariationsPanel({ initialScore, onImported }: Props) {
   }
 
   return <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-sm" aria-labelledby="variations-title">
-    <input className="hidden" ref={file} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" aria-label="Upload melody MIDI" onChange={event => void importFile(event.target.files?.[0])} />
+    <input className="hidden" ref={file} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" aria-label="上传旋律 MIDI" onChange={event => void importFile(event.target.files?.[0])} />
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100 bg-violet-50/70 p-4">
       <div><h2 id="variations-title" className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} className="text-violet-600" />Playable variations</h2>
         <p className="mt-1 text-[10px] text-slate-500">Create three local MIDI ideas while keeping the uploaded original intact.</p></div>
-      <button className="tool" onClick={() => file.current?.click()}><Upload size={14} />Upload melody MIDI</button>
+      <button className="tool" onClick={() => file.current?.click()}><Upload size={14} />上传旋律 MIDI</button>
     </div>
     <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0 space-y-3">

@@ -14,7 +14,7 @@ describe('playable MIDI variations panel', () => {
     const bytes = encodeMidi(source)
     const midi = new File([bytes], 'uploaded-melody.mid', { type: 'audio/midi' })
     Object.defineProperty(midi, 'arrayBuffer', { value: async () => bytes.buffer })
-    await user.upload(screen.getByLabelText('Upload melody MIDI'), midi)
+    await user.upload(screen.getByLabelText('上传旋律 MIDI'), midi)
     await waitFor(() => expect(onImported).toHaveBeenCalledOnce(), { onTimeout: () => new Error(screen.queryByRole('alert')?.textContent ?? 'MIDI import did not reach the editor') })
 
     fireEvent.click(screen.getByRole('button', { name: 'Generate 3 variations' }))

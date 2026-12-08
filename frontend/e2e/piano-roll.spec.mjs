@@ -118,7 +118,7 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
   })
   await page.goto('/#/workstation')
   await expect(page.getByRole('heading', { name: 'Playable variations' })).toBeVisible()
-  await page.getByLabel('Upload melody MIDI').setInputFiles(examplePath)
+  await page.getByLabel('上传旋律 MIDI').setInputFiles(examplePath)
   await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
   const canvas = page.getByRole('img', { name: 'Selected track piano roll' })
   await canvas.scrollIntoViewIfNeeded()
@@ -201,7 +201,7 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
   expect(editedNote).toBeTruthy()
   expect(editedNote.duration).toBe(Math.round(0.75 * sourceMidi.division))
 
-  await page.getByLabel('Upload melody MIDI').setInputFiles(await download.path())
+  await page.getByLabel('上传旋律 MIDI').setInputFiles(await download.path())
   await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
   await expect(page.getByText(/Original · Morning Sketch - Melody · 16 notes/)).toBeVisible()
 })

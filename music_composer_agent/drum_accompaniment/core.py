@@ -35,22 +35,25 @@ def _number(value: Any, label: str, minimum: float, maximum: float) -> float:
 
 
 def _meter(midi: MidiFile) -> tuple[int, int]:
+    meters = []
     for track in midi.tracks:
         for event in sorted(track.events, key=lambda item: (item.tick, item.order)):
             if event.kind == "meta" and event.meta_type == 0x58 and len(event.payload) >= 2:
                 numerator, exponent = event.payload[0], event.payload[1]
-                if numerator and exponent <= 5:
-                    return numerator, 2**exponent
-    return 4, 4
+                meters.append((numerator, 2**exponent))
+    if not meters:
+        return 4, 4
+    if any(meter != meters[0] for meter in meters[1:]):
+        raise ValueError("首版鼓伴奏仅支持 4/4 拍作品，全曲拍号须保持一致")
+    return meters[0]
 
 
-def _remove_generated_tracks(midi: MidiFile) -> None:
-    """Remove only drum tracks previously created by this feature."""
-    midi.tracks[:] = [
-        track for track in midi.tracks
-        if not any(event.kind == "meta" and event.meta_type == 0x7F
-                   and event.payload == DRUM_TRACK_MARKER for event in track.events)
-    ]
+def _generated_track_index(midi: MidiFile) -> int | None:
+    for index, track in enumerate(midi.tracks):
+        if any(event.kind == "meta" and event.meta_type == 0x7F
+               and event.payload == DRUM_TRACK_MARKER for event in track.events):
+            return index
+    return None
 
 
 def _song_end_tick(midi: MidiFile) -> int:
@@ -185,9 +188,8 @@ def generate_drum_notes(midi: MidiFile, config: Mapping[str, Any]) -> list[dict[
 def create_project(source_midi: bytes, config: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Import an existing MIDI melody and attach generated, editable drum data."""
     midi = read_smf(source_midi)
-    _remove_generated_tracks(midi)
-    source_midi = write_smf(midi)
     normalized = normalize_config(midi, config)
+    note_config = {**normalized, "volume": 1}
     return {
         "format": PROJECT_FORMAT,
         "version": PROJECT_VERSION,
@@ -195,11 +197,14 @@ def create_project(source_midi: bytes, config: Mapping[str, Any] | None = None) 
         "midi_format": midi.format,
         "division": midi.division,
         "drumAccompaniment": normalized,
-        "drum_notes": generate_drum_notes(midi, normalized),
+        "drum_notes": generate_drum_notes(midi, note_config),
+        "drum_notes_volume": 1,
     }
 
 
-def _validate_project(project: Mapping[str, Any]) -> tuple[MidiFile, dict[str, Any], list[dict[str, int]]]:
+def _validate_project(
+    project: Mapping[str, Any],
+) -> tuple[MidiFile, dict[str, Any], list[dict[str, int]], float | None]:
     if project.get("format") != PROJECT_FORMAT or project.get("version") != PROJECT_VERSION:
         raise ValueError("不支持的鼓组作品格式或版本")
     try:
@@ -209,7 +214,6 @@ def _validate_project(project: Mapping[str, Any]) -> tuple[MidiFile, dict[str, A
     midi = read_smf(source)
     if midi.format != project.get("midi_format") or midi.division != project.get("division"):
         raise ValueError("作品 MIDI 信息与原始文件不一致")
-    _remove_generated_tracks(midi)
     config = normalize_config(midi, project.get("drumAccompaniment", project.get("drum_accompaniment")))
     raw_notes = project.get("drum_notes")
     if not isinstance(raw_notes, list):
@@ -224,7 +228,10 @@ def _validate_project(project: Mapping[str, Any]) -> tuple[MidiFile, dict[str, A
             "velocity": _integer(raw.get("velocity"), "鼓点力度", 1, 127),
             "duration": _integer(raw.get("duration"), "鼓点时值", 1, 0x7FFFFFFF),
         })
-    return midi, config, notes
+    note_volume = project.get("drum_notes_volume")
+    if note_volume is not None:
+        note_volume = _number(note_volume, "鼓点生成音量", 0, 127)
+    return midi, config, notes, note_volume
 
 
 def save_project(project: Mapping[str, Any], path: str | Path) -> None:
@@ -265,7 +272,7 @@ def _with_tempo(midi: MidiFile, bpm: int) -> None:
 
 def export_midi(project: Mapping[str, Any]) -> bytes:
     """Export original tracks unchanged plus a separately named channel-10 drum track."""
-    source, config, notes = _validate_project(project)
+    source, config, notes, note_volume = _validate_project(project)
     midi = read_smf(write_smf(source))
     _with_tempo(midi, config["bpm"])
     events = [
@@ -273,18 +280,29 @@ def export_midi(project: Mapping[str, Any]) -> bytes:
         Event(0, "meta", meta_type=0x7F, payload=DRUM_TRACK_MARKER, order=1),
     ]
     event_order = 1
+    volume_scale = 1
+    if note_volume is not None and _volume_gain(note_volume):
+        volume_scale = _volume_gain(config["volume"]) / _volume_gain(note_volume)
     for note in notes if config["enabled"] and not config["muted"] else []:
+        velocity = round(note["velocity"] * volume_scale)
+        if not velocity:
+            continue
         on = note["tick"]
         off = on + note["duration"]
         events.extend((
-            Event(on, "midi", status=0x99, data=bytes((note["pitch"], note["velocity"])), order=event_order),
+            Event(on, "midi", status=0x99, data=bytes((note["pitch"], min(127, velocity))), order=event_order),
             Event(off, "midi", status=0x89, data=bytes((note["pitch"], 0)), order=event_order + 1),
         ))
         event_order += 2
     events.append(Event(0, "meta", meta_type=0x2F, order=event_order))
     events.sort(key=lambda event: (event.tick, event.order))
     midi.format = 1
-    midi.tracks.append(Track(events))
+    drum_track = Track(events)
+    target_index = _generated_track_index(midi)
+    if target_index is None:
+        midi.tracks.append(drum_track)
+    else:
+        midi.tracks[target_index] = drum_track
     return write_smf(midi)
 
 

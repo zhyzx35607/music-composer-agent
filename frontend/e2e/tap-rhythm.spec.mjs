@@ -191,7 +191,7 @@ test('records, previews, saves, reopens, exports, and auditions a tapped drum lo
   })).sort((a, b) => a.tick - b.tick || a.pitch - b.pitch)
   assert.deepEqual(exportedTaps, expectedExportedTaps)
 
-  await page.getByLabel('Upload melody MIDI').setInputFiles(await download.path())
+  await page.getByLabel('上传旋律 MIDI').setInputFiles(await download.path())
   const importedTrack = page.getByLabel('Melody track', { exact: true })
   const drumOption = (await importedTrack.locator('option').allTextContents()).find(option => /^Kit \(\d+ notes\) · drums$/.test(option))
   assert.ok(drumOption, 'exported MIDI should reopen with its percussion track mapped to channel 10')

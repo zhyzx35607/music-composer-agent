@@ -51,7 +51,7 @@ def main() -> None:
         Event(0, "midi", status=0x90, data=bytes((60, 75)), order=1),
         Event(120, "midi", status=0x80, data=bytes((60, 0)), order=2),
     ]))
-    # The example is a compact format-0 melody; adding a user track requires format 1.
+    # 示例旋律采用格式 0，添加用户轨道时使用格式 1。
     source.format = 1
     source_bytes = write_smf(source)
     melody_before = note_signature(source, 0)
@@ -92,13 +92,20 @@ def main() -> None:
     else:
         raise AssertionError("应拒绝非 4/4 拍作品")
 
-    # Reimporting an export replaces only the feature's marked drum track.
+    # 重新导入导出文件时，仅替换本功能标记的鼓轨。
     replaced = add_drum_accompaniment(export_midi(pop), {**settings, "pattern": "rock", "bpm": 96})
     replaced_source = read_smf(base64.b64decode(replaced["source_midi"], validate=True))
-    assert len(replaced_source.tracks) == len(source.tracks)
+    assert len(replaced_source.tracks) == len(source.tracks) + 1
+    assert note_signature(replaced_source, 0) == melody_before
+    assert note_signature(replaced_source, 1) == other_before
+    assert any(event.kind == "meta" and event.meta_type == 0x7F
+               and event.payload == b"music-composer-agent/drum-accompaniment:v1"
+               for event in replaced_source.tracks[-1].events)
     assert replaced["drumAccompaniment"]["pattern"] == "rock"
 
-    with tempfile.TemporaryDirectory(prefix="鼓组伴奏-") as temporary:
+    temporary_root = ROOT / ".factory-cache"
+    temporary_root.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="鼓组伴奏-", dir=temporary_root) as temporary:
         folder = Path(temporary)
         project_path = folder / "雨后小路.drum.json"
         midi_path = folder / "雨后小路-鼓组.mid"

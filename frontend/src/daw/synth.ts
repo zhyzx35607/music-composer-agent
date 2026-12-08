@@ -3,6 +3,66 @@ import { voiceFor, type Note, type Score, type Voice } from './score'
 export const midiFrequency = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
 export const secondsPerBeat = (tempo: number) => 60 / tempo
 
+function drumTail(pitch: number) {
+  if (pitch === 35 || pitch === 36) return 0.23
+  if (pitch === 37) return 0.08
+  if (pitch === 46) return 0.28
+  if (pitch === 49) return 0.32
+  if ([42, 44, 51].includes(pitch)) return 0.055
+  return 0.16
+}
+
+/** A small, deterministic one-shot used by both live playback and WAV export. */
+export function synthesizeDrumSample(pitch: number, sampleRate: number): Float32Array {
+  const tail = drumTail(pitch)
+  const length = Math.ceil(tail * sampleRate)
+  const sample = new Float32Array(length)
+  const fall = tail * 0.4
+  const kick = pitch === 35 || pitch === 36
+  const hat = [42, 44, 46, 49, 51].includes(pitch)
+  const highPass = 1 - Math.exp(-2 * Math.PI * 6000 / sampleRate)
+  const lowerCutoff = 1 - Math.exp(-2 * Math.PI * 600 / sampleRate)
+  const upperCutoff = 1 - Math.exp(-2 * Math.PI * 4000 / sampleRate)
+  let state = 0x12345678
+  let low = 0
+  let lowerBand = 0
+  let upperBand = 0
+
+  for (let offset = 0; offset < length; offset++) {
+    const time = offset / sampleRate
+    let envelope: number
+    if (time < 0.002) envelope = 0.0001 + (1 - 0.0001) * time / 0.002
+    else if (time < fall) envelope = Math.exp(Math.log(0.42) * (time - 0.002) / (fall - 0.002))
+    else envelope = 0.42 * Math.exp(Math.log(0.0001 / 0.42) * (time - fall) / (tail - fall))
+
+    if (kick) {
+      const phase = 2 * Math.PI * (42 * time + 103 * (1 - Math.exp(-24 * time)) / 24)
+      sample[offset] = Math.sin(phase) * envelope
+      continue
+    }
+
+    if (pitch === 37) {
+      sample[offset] = (Math.sin(2 * Math.PI * 1700 * time) * 0.7
+        + Math.sin(2 * Math.PI * 900 * time) * 0.3) * envelope * Math.exp(-time * 40)
+      continue
+    }
+
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    const noise = state / 2147483648 - 1
+    let waveform: number
+    if (hat) {
+      low += highPass * (noise - low)
+      waveform = noise - low
+    } else {
+      lowerBand += upperCutoff * (noise - lowerBand)
+      upperBand += lowerCutoff * (noise - upperBand)
+      waveform = (lowerBand - upperBand) * 0.8 + Math.sin(2 * Math.PI * 180 * time) * Math.exp(-time * 30) * 0.2
+    }
+    sample[offset] = waveform * envelope
+  }
+  return sample
+}
+
 export interface PhraseNote { note: Note; voice: Voice; track: number }
 export const arrange = (score: Score, from: number, muted: ReadonlySet<number>): PhraseNote[] =>
   score.tracks.flatMap((track, i) => muted.has(i) ? [] : track.notes
@@ -15,7 +75,6 @@ export class Synth {
   private bus: DynamicsCompressorNode | null = null
   private sources = new Set<AudioScheduledSourceNode>()
   private trackBuses = new Map<number, GainNode>()
-  private noise: AudioBuffer | null = null
   private timer: number | undefined
   private startedAt = 0
   private params: { from: number; scale: number; end: number } | null = null
@@ -23,7 +82,7 @@ export class Synth {
 
   private async unlock() {
     if (!this.context) {
-      if (typeof AudioContext === 'undefined') throw new Error('This browser does not provide Web Audio')
+      if (typeof AudioContext === 'undefined') throw new Error('此浏览器不支持 Web Audio 音频播放')
       this.context = new AudioContext()
       this.bus = this.context.createDynamicsCompressor()
       this.bus.connect(this.context.destination)
@@ -42,23 +101,23 @@ export class Synth {
     source.stop(stops)
   }
 
-  private noiseBuffer(ctx: AudioContext) {
-    if (!this.noise) {
-      this.noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate / 2), ctx.sampleRate)
-      const data = this.noise.getChannelData(0)
-      // Fixed PRNG seed: export and replay don't depend on remote samples or assets.
-      let state = 0x12345678
-      for (let i = 0; i < data.length; i++) {
-        state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-        data[i] = state / 0x80000000 - 1
-      }
-    }
-    return this.noise
-  }
-
   private voice(voice: Voice, note: Note, when: number, length: number, destination: AudioNode = this.bus!) {
     const ctx = this.context!
     const volume = (note.velocity / 127) ** 1.45 * 0.18
+
+    if (voice === 'drums') {
+      const sample = synthesizeDrumSample(note.pitch, ctx.sampleRate)
+      const buffer = ctx.createBuffer(1, sample.length, ctx.sampleRate)
+      buffer.getChannelData(0).set(sample)
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      const gain = ctx.createGain()
+      gain.gain.value = volume
+      source.connect(gain).connect(destination)
+      this.source(source, when, when + sample.length / ctx.sampleRate)
+      return
+    }
+
     const gain = ctx.createGain()
     gain.connect(destination)
     const envelope = (attack: number, fall: number, hold: number, release: number) => {
@@ -67,27 +126,6 @@ export class Synth {
       gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, volume * hold), when + fall)
       gain.gain.exponentialRampToValueAtTime(0.0001, when + release)
       return when + release
-    }
-
-    if (voice === 'drums') {
-      if ([35, 36].includes(note.pitch)) {
-        const kick = ctx.createOscillator()
-        kick.frequency.setValueAtTime(145, when)
-        kick.frequency.exponentialRampToValueAtTime(42, when + 0.14)
-        kick.connect(gain)
-        this.source(kick, when, envelope(0.002, 0.065, 0.34, 0.23))
-      } else {
-        const hat = [42, 44, 46, 49, 51].includes(note.pitch)
-        const noise = ctx.createBufferSource()
-        noise.buffer = this.noiseBuffer(ctx)
-        const filter = ctx.createBiquadFilter()
-        filter.type = hat ? 'highpass' : 'bandpass'
-        filter.frequency.value = hat ? 6000 : 1500
-        noise.connect(filter).connect(gain)
-        const tail = note.pitch === 46 ? 0.28 : hat ? 0.055 : 0.16
-        this.source(noise, when, envelope(0.002, tail * 0.4, 0.42, tail))
-      }
-      return
     }
 
     const frequency = midiFrequency(note.pitch)
@@ -201,6 +239,6 @@ export class Synth {
     for (const bus of this.trackBuses.values()) bus.disconnect()
     this.trackBuses.clear()
     if (this.context) void this.context.close().catch(() => {})
-    this.context = this.bus = this.noise = null
+    this.context = this.bus = null
   }
 }

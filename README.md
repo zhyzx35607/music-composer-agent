@@ -26,23 +26,38 @@ npm run dev
 
 ### 为现有旋律添加鼓组
 
-载入已有旋律后，打开“鼓组伴奏”面板，选择流行、摇滚或轻节奏，设置包含首尾两端的小节范围、鼓点力度和音量，点击“试听鼓型”即可播放。首版只处理 4/4 拍；鼓点跟随作品速度，改速后重新试听即可同步播放。满意后点击“保存鼓轨”，鼓轨会加入作品并可在轨道混音中单独静音或调节音量。再次生成只更新“鼓组伴奏”轨，不覆盖旋律或其他轨道；MIDI 导出会保留原曲并使用标准 MIDI 第 10 通道鼓轨，WAV 导出沿用工作站现有混音器。
+1. 载入已有 MIDI 旋律，或打开示例目录的 `original_melody.mid`，这是一段八小节、104 BPM 的原创旋律。首版支持全曲 4/4 拍作品。
+2. 在“鼓组伴奏”面板选择流行、摇滚或轻节奏，设置起止小节、力度与音量。小节从 1 开始，范围包含起止两端。流行使用稳定的底鼓与八分镲，摇滚增加切分底鼓与 Crash 镲，轻节奏使用边击与四分镲。
+3. 点击“试听鼓型”，从所选起始小节一起播放旋律与鼓伴奏。鼓点跟随作品顶部的速度设置，调整作品 BPM 后可再次试听。
+4. 满意后点击“加入作品”。后续点击“重新生成鼓轨”会更新带本功能标记的目标鼓轨。加入的鼓轨可在“逐轨混音”中单独静音、独奏或调节音量，并随“保存作品”一起恢复。
+5. 点击“导出 MIDI”可获得包含原曲与标准 MIDI 第 10 通道鼓轨的文件。“导出 WAV”沿用当前混音，生成可直接播放的音频。
 
-浏览器直接使用 Web Audio 合成本项目原创鼓声；内置合成音色、合成实现与原创节奏均按项目 [MIT 许可](LICENSE)提供。首版试听、混音和 WAV 导出都不需要下载 SoundFont、安装其他音源或连接在线服务。MIDI 保存的是音符数据；若用不自带 GM 音色的外部播放器播放，需在那个播放器中另配兼容的鼓组音色库。仓库不附带 SoundFont；可选的服务端 FluidSynth 渲染需要用户提供 GM 兼容 `.sf2` 文件。FluidSynth 软件采用 LGPL 许可，SoundFont 素材适用其自身许可，不能据此视为项目 MIT 素材。八小节旋律与三种鼓型 MIDI 示例见 [examples/drum_accompaniment](examples/drum_accompaniment/)。
+浏览器使用现有 Web Audio 合成器实时合成本项目原创鼓声，试听、混音和 WAV 导出均可离线完成。内置音色、合成实现、八小节旋律与三种节奏采用项目 MIT 许可。完整示例与操作说明见示例目录。[MIT 许可](LICENSE) · [鼓组示例](examples/drum_accompaniment/)
 
-运行端到端烟测可生成并保存原创示例旋律的鼓组伴奏、重新打开作品并检查 MIDI：
+外部 MIDI 播放器需要 GM 兼容鼓组音色。浏览器内置音色已可直接使用，可选的服务端 FluidSynth 渲染则需要自行提供 GM 兼容 `.sf2` 文件。FluidSynth 软件采用 LGPL 许可，各 SoundFont 素材按其自身公开许可使用，详情见许可声明。[音源与第三方许可](THIRD_PARTY_NOTICES.md)
+
+在仓库根目录运行以下烟测，检查三鼓型生成、指定范围、目标轨替换、工程重开与 MIDI 数据。
 
 ```sh
 python3 scripts/smoke_drum_accompaniment.py
 ```
 
-也可以在命令行中直接为 MIDI 生成鼓轨。下面为第 2–7 小节添加摇滚鼓点，并保存可继续处理的工程和多轨 MIDI；`--pattern` 还支持 `pop`（流行）与 `light`（轻节奏）：
+浏览器验收会启动真实工作站，检查流行与摇滚试听、改速同步、轨道保留、混音及 MIDI/WAV 导出。首次运行先在 `frontend` 中执行 `npm run e2e:install` 安装 Chromium，再运行以下命令。
 
 ```sh
+cd frontend
+npm run test:e2e -- e2e/drum-accompaniment.spec.mjs
+```
+
+也可以在仓库根目录用命令行为第 2–7 小节添加摇滚鼓点，并保存工程和多轨 MIDI。`--pattern` 还支持 `pop`（流行）与 `light`（轻节奏）。
+
+```sh
+mkdir -p .tmp/drum-accompaniment-examples
 python3 -m music_composer_agent drum-accompaniment examples/drum_accompaniment/original_melody.mid \
   --pattern rock --bpm 108 --intensity 100 --volume 0.8 \
   --start-bar 2 --end-bar 7 \
-  --project-out /tmp/after-rain-rock.drum.json --midi-out /tmp/after-rain-rock.mid
+  --project-out .tmp/drum-accompaniment-examples/after-rain-rock.drum.json \
+  --midi-out .tmp/drum-accompaniment-examples/after-rain-rock.mid
 ```
 
 ### 按小节添加钢琴和弦

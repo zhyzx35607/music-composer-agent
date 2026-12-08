@@ -1,5 +1,6 @@
 import { voiceFor, type Note, type Score, type Voice } from './score'
 import { normalizeTrackMixSettings, type TrackMixSettings } from './trackMix'
+import { synthesizeDrumSample } from './synth'
 
 const SAMPLE_RATE = 22_050
 const TAIL_SECONDS = 0.35
@@ -55,30 +56,29 @@ function renderNote(output: Float32Array, note: Note, voice: Voice, tempo: numbe
   const secondsPerBeat = 60 / tempo
   const start = Math.round(note.start * secondsPerBeat * SAMPLE_RATE)
   if (start >= output.length) return
+
+  if (voice === 'drums') {
+    const sample = synthesizeDrumSample(note.pitch, SAMPLE_RATE)
+    const length = Math.min(output.length - start, sample.length)
+    const amplitude = (note.velocity / 127) ** 1.45 * 0.18 * trackVolume
+    for (let offset = 0; offset < length; offset++) output[start + offset] += amplitude * sample[offset]
+    return
+  }
+
   const held = Math.max(0.02, note.duration * secondsPerBeat)
-  const release = voice === 'strings' ? 0.23 : voice === 'drums' ? drumTail(note.pitch) : 0.11
-  const end = voice === 'drums' ? release : held + release
-  const fall = voice === 'drums' ? release * 0.4 : held
+  const release = voice === 'strings' ? 0.23 : 0.11
+  const end = held + release
+  const fall = held
   const length = Math.min(output.length - start, Math.ceil(end * SAMPLE_RATE))
   const amplitude = (note.velocity / 127) ** 1.45 * 0.18 * trackVolume
   const frequency = 440 * 2 ** ((note.pitch - 69) / 12)
-  const attack = voice === 'strings' ? Math.min(0.095, held * 0.5) : voice === 'drums' ? 0.002 : 0.006
-  const hold = voice === 'drums' ? 0.42 : voice === 'strings' ? 0.76 : voice === 'bass' ? 0.67 : 0.28
-  let noiseSeed = 0x12345678
-  let previousNoise = 0
+  const attack = voice === 'strings' ? Math.min(0.095, held * 0.5) : 0.006
+  const hold = voice === 'strings' ? 0.76 : voice === 'bass' ? 0.67 : 0.28
 
   for (let offset = 0; offset < length; offset++) {
     const time = offset / SAMPLE_RATE
     const envelope = gainAt(time, fall, end, attack, hold)
-    const wave = voice === 'drums'
-      ? drumSample(note.pitch, time, held, offset, () => {
-        noiseSeed = (Math.imul(noiseSeed, 1664525) + 1013904223) >>> 0
-        const noise = noiseSeed / 2147483648 - 1
-        const highPassed = noise - previousNoise * 0.92
-        previousNoise = noise
-        return highPassed
-      })
-      : pitchedSample(voice, frequency, time)
+    const wave = pitchedSample(voice, frequency, time)
     output[start + offset] += amplitude * envelope * wave
   }
 }
@@ -92,7 +92,7 @@ function gainAt(time: number, fall: number, end: number, attack: number, hold: n
   }
   const releaseProgress = Math.max(0, Math.min(1, (time - fall) / Math.max(0.0001, end - fall)))
   const startLevel = Math.max(0.0001, hold)
-  return Math.exp(Math.log(0.0001 / startLevel) * releaseProgress)
+  return startLevel * Math.exp(Math.log(0.0001 / startLevel) * releaseProgress)
 }
 
 function pitchedSample(voice: Exclude<Voice, 'drums'>, frequency: number, time: number) {
@@ -107,22 +107,4 @@ function pitchedSample(voice: Exclude<Voice, 'drums'>, frequency: number, time: 
   }
   const bassFilter = 0.65 + 0.35 * Math.exp(-time * 5)
   return (saw(frequency) * 0.58 + sine(frequency * 0.5) * 0.42) * bassFilter
-}
-
-function drumTail(pitch: number) {
-  if (pitch === 46) return 0.28
-  if ([42, 44, 49, 51].includes(pitch)) return 0.055
-  return 0.16
-}
-
-function drumSample(pitch: number, time: number, _held: number, offset: number, noise: () => number) {
-  if (pitch === 35 || pitch === 36) {
-    const sweep = Math.min(time, 0.14)
-    const phase = 2 * Math.PI * (145 * sweep + (42 - 145) * sweep * sweep / (2 * 0.14))
-    return Math.sin(phase) * Math.exp(-time * 24)
-  }
-  const hat = [42, 44, 46, 49, 51].includes(pitch)
-  const sample = noise()
-  const tone = Math.sin(2 * Math.PI * (hat ? 6000 : 1500) * offset / SAMPLE_RATE)
-  return (hat ? sample * 0.8 + tone * 0.2 : sample * 0.7 + tone * 0.3)
 }
