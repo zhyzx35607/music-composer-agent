@@ -187,7 +187,7 @@ test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ pa
     return rightmost / ratio
   })
   expect(playheadX).toBeGreaterThan(noteX + 5)
-  await page.getByRole('button', { name: '停止播放' }).click()
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
 
   await page.getByRole('button', { name: '保存作品' }).click()
   await expect(page.getByRole('status')).toContainText('作品已保存')
