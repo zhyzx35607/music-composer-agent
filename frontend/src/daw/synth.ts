@@ -66,7 +66,7 @@ export function synthesizeDrumSample(pitch: number, sampleRate: number): Float32
 export interface PhraseNote { note: Note; voice: Voice; track: number }
 export const arrange = (score: Score, from: number, muted: ReadonlySet<number>): PhraseNote[] =>
   score.tracks.flatMap((track, i) => muted.has(i) ? [] : track.notes
-    .filter(note => note.start + note.duration > from)
+    .filter(note => note.start < score.total_beats && note.start + note.duration > from)
     .map(note => ({ note, voice: voiceFor(track), track: i })))
     .sort((a, b) => a.note.start - b.note.start)
 

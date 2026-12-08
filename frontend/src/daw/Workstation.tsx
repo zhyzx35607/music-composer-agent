@@ -261,8 +261,10 @@ export default function Workstation() {
       const controls = normalizeTrackMixSettings(target, trackMix)
       if ((!settings.enabled || settings.muted) && drumIndex >= 0) controls[drumIndex] = { ...controls[drumIndex], muted: true }
       const startBeat = (settings.startBar - 1) * measureBeats(target.time_signature)
+      const endBeat = Math.min(target.total_beats, settings.endBar * measureBeats(target.time_signature))
+      const preview = { ...target, total_beats: endBeat, duration_seconds: endBeat * 60 / target.tempo_bpm }
       setPosition(startBeat * 60 / target.tempo_bpm)
-      void playScore(target, startBeat, controls)
+      void playScore(preview, startBeat, controls)
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法试听鼓组伴奏') }
   }

@@ -13,25 +13,37 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--mute-audio'] } })
 
 async function preview(page, bpm) {
   const previousAudioCount = await page.evaluate(() => window.__drumAudio.length)
+  const playbackSeconds = await page.evaluate(() => {
+    const startBar = Number(document.querySelector('[aria-label="鼓组起始小节"]').value)
+    const endBar = Number(document.querySelector('[aria-label="鼓组结束小节"]').value)
+    return (endBar - startBar + 1) * 4 * 60 / Number(document.querySelector('[aria-label="鼓组速度 BPM"]').value)
+  })
   await page.getByRole('button', { name: '试听鼓型' }).click()
   await expect.poll(() => page.evaluate(() => window.__drumAudio.length)).toBeGreaterThan(previousAudioCount)
   const audioIndex = previousAudioCount
   await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.events.length ?? 0, audioIndex)).toBeGreaterThan(0)
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
+  await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.peak ?? 0, audioIndex)).toBeGreaterThan(0.005)
+  await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.states.includes('running') ?? false, audioIndex)).toBe(true)
   await expect.poll(() => page.evaluate(previous => {
     const audio = window.__drumAudio[previous.audioIndex]
     const firstEvent = audio?.events[0]
     return firstEvent ? audio.context.currentTime - firstEvent.when : 0
-  }, { audioIndex }), { timeout: 10_000 }).toBeGreaterThan(8 * 60 / bpm)
+  }, { audioIndex }), { timeout: 10_000 }).toBeGreaterThan(playbackSeconds)
+  await expect(page.getByRole('button', { name: '暂停播放' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '播放作品' })).toBeVisible()
   const result = await page.evaluate(audioIndex => {
     const audio = window.__drumAudio[audioIndex]
-    return { state: audio.context.state, peak: audio.peak, events: audio.events }
+    return { peak: audio.peak, events: audio.events, states: audio.states }
   }, audioIndex)
-  assert.equal(result.state, 'running', 'the real AudioContext must run')
+  assert.ok(result.states.includes('running'), 'the real AudioContext must run during playback')
   assert.ok(result.peak > 0.005, 'live playback must produce non-silent PCM')
   const melody = result.events.filter(event => event.frequency > 200)
   const drums = result.events.filter(event => event.kind === 'drum')
   assert.ok(melody.length && drums.length, 'melody and drums must both play')
   assert.ok(Math.abs(melody[0].when - drums[0].when) < 0.025, 'melody and drums must start together')
+  assert.ok(result.events.every(event => event.when < result.events[0].when + playbackSeconds),
+    'preview must stop scheduling sounds at the selected ending bar')
   const melodyOnsets = [...new Set(melody.map(event => event.when.toFixed(3)))].map(Number).sort((a, b) => a - b)
   const nextBeat = melodyOnsets.find(when => when > melodyOnsets[0] + 0.1)
   assert.ok(Math.abs(nextBeat - melodyOnsets[0] - 60 / bpm) < 0.035,
@@ -128,7 +140,8 @@ test('试听、保存、静音、重开并导出指定小节的鼓伴奏', async
       const sink = this.createGain()
       sink.gain.value = 0
       bus.connect(analyser).connect(sink).connect(this.destination)
-      const audio = { context: this, peak: 0, events: [] }
+      const audio = { context: this, peak: 0, events: [], states: [this.state] }
+      this.addEventListener('statechange', () => audio.states.push(this.state))
       window.__drumAudio.push(audio)
       const samples = new Float32Array(analyser.fftSize)
       const timer = setInterval(() => {
