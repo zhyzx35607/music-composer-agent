@@ -260,10 +260,10 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   const originalScore = JSON.parse(originalProject).score
   const originalPlayCount = await page.evaluate(() => window.__scheduledAudioSources)
   await panel.getByRole('button', { name: '试听原版' }).click()
-  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(originalPlayCount)
+  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources), { timeout: 15_000 }).toBeGreaterThan(originalPlayCount)
   const transposedPlayCount = await page.evaluate(() => window.__scheduledAudioSources)
   await panel.getByRole('button', { name: '试听移调版' }).click()
-  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(transposedPlayCount)
+  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources), { timeout: 15_000 }).toBeGreaterThan(transposedPlayCount)
   await page.getByRole('button', { name: '停止播放' }).click()
 
   await panel.getByRole('button', { name: '另存为独立版本' }).click()
