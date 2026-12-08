@@ -117,7 +117,7 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   assert.deepEqual(block.notes.filter(note => note.start === 0).map(note => note.pitch), [60, 64, 67])
   assert.deepEqual(new Set(block.notes.map(note => note.start)), new Set(Array.from({ length: 8 }, (_, bar) => bar * 4)))
   const roll = page.getByLabel('Selected track piano roll')
-  await roll.scrollIntoViewIfNeeded()
+  await roll.evaluate(canvas => window.scrollTo(0, canvas.getBoundingClientRect().top + window.scrollY - 120))
   await roll.click({ position: { x: 63, y: 471 } })
   await expect(page.getByLabel('Note duration')).toBeVisible()
   await roll.press('ArrowRight')
