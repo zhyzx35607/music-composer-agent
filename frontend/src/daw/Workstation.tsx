@@ -10,6 +10,8 @@ import ChordSheetPanel from './ChordSheetPanel'
 import SectionArrangerPanel from './SectionArrangerPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
+import RangeTransposePanel from './RangeTransposePanel'
+import { transposeTrack } from './rangeTranspose'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
@@ -341,6 +343,33 @@ export default function Workstation() {
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const transpositionTitle = (semitones: number) => `${score.title}（移调版 ${semitones > 0 ? '+' : ''}${semitones} 半音）`
+  const previewOriginal = () => { setPosition(0); void playScore(playbackScore, 0) }
+  const previewTransposed = (_target: Score, semitones: number) => {
+    try {
+      const target = transposeTrack(playbackScore, trackIndex, semitones)
+      setPosition(0)
+      void playScore(target, 0)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法试听移调版') }
+  }
+  const saveTransposedAsNew = async (target: Score, semitones: number) => {
+    try {
+      const title = transpositionTitle(semitones)
+      const prepared = arrangement.instances.length ? transposeTrack(playbackScore, trackIndex, semitones) : target
+      const value = await captureRevision({ ...prepared, title }, null, title)
+      const next = [...revisions, value]
+      setRevisions(next); storeRevisions(next); setSelectedRevision(value.id)
+      notify(`已另存为“${title}”，原作品未更改`)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法另存移调作品') }
+  }
+  const exportTransposedMidi = (target: Score, semitones: number) => {
+    try {
+      const prepared = arrangement.instances.length ? transposeTrack(playbackScore, trackIndex, semitones) : target
+      const titled = { ...prepared, title: transpositionTitle(semitones) }
+      saveBlob(new Blob([encodeMidi(titled)], { type: 'audio/midi' }), `${filename(titled.title)}.mid`)
+      notify('移调 MIDI 已导出')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法导出移调 MIDI') }
+  }
   const exportWav = () => saveBlob(renderTrackMixWav(playbackScore, trackMix), `${filename(score.title)}.wav`)
   const exportTree = () => saveBlob(new Blob([JSON.stringify({ nodes: revisions.map(({ score: _score, ...node }) => node), head: revisions.at(-1)?.id ?? null }, null, 2)], { type: 'application/json' }), 'revision-lineage.json')
 
@@ -400,6 +429,9 @@ export default function Workstation() {
       </div>
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
       <TrackMixPanel score={score} settings={trackMix} onChange={updateTrackMix} />
+      <RangeTransposePanel score={playbackScore} trackIndex={trackIndex} onTrackChange={index => { setTrackIndex(index); setSelection(null) }}
+        onPreviewOriginal={previewOriginal} onPreviewTransposed={previewTransposed}
+        onSaveAsNew={saveTransposedAsNew} onExportMidi={exportTransposedMidi} />
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-3">

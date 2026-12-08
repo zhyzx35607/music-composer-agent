@@ -16,6 +16,12 @@ npm run dev
 
 打开 <http://localhost:3000/#/workstation>。在工作站中载入 MIDI 旋律，在钢琴卷帘中选择声部并添加、移动、调整音长或删除音符；可以设置网格吸附、编辑力度、撤销和重做。使用“保存作品”和“重新打开”在当前浏览器中保存或恢复项目。MIDI 可用于其他音序器，`music_json` 可继续编辑或分析。示例目录 [examples/piano_roll](examples/piano_roll/) 包含原创旋律和 MIDI 往返检查。
 
+### 按自己的音域试听移调
+
+在工作站打开自写的四小节 MIDI 示例 [examples/piano_roll/short-melody.mid](examples/piano_roll/short-melody.mid)，在音域移调面板选择旋律轨并填写自己的舒适音域，例如 C4–G5。面板会显示该轨的最低音、最高音和落在目标音域之外的音符数，并列出能让整段旋律落入目标范围的半音偏移。若旋律跨度本身比目标音域宽，面板会说明整体移调无法完全解决，同时仍允许手动试听任意偏移。
+
+使用工作站播放器分别试听原版和移调版。移调只改变所选旋律轨的音高，节奏、力度及轨道信息保持不变，鼓轨默认不移动。满意后可另存为新作品或导出 MIDI；原作品不会被覆盖。这个原创示例还包含伴奏轨和速度变化，适合在导出后重新导入，检查多轨与时间信息是否保留。更多示例信息见 [examples/piano_roll/README.md](examples/piano_roll/README.md)。
+
 在工具栏打开“和弦谱”，可创建主歌、副歌等段落、编辑歌词，并将和弦标记放在歌词位置。A4 预览支持长谱分页，也可以下载 PDF 或 ChordPro 文件。和弦谱与作品一同保存在当前浏览器中。“导入作品和弦”会创建不带歌词的草稿，不会覆盖编曲。示例乐谱位于 [examples/chord_sheets/after_the_rain.cho](examples/chord_sheets/after_the_rain.cho)。
 
 ### 为现有旋律添加鼓组
