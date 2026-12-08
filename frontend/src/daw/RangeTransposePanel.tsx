@@ -86,10 +86,11 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
           <div className="flex flex-wrap gap-2">
             <button type="button" className="tool" onClick={onPreviewOriginal}><Headphones size={14} />试听原版</button>
             <button type="button" className="tool" disabled={!transposed} onClick={() => transposed && onPreviewTransposed(transposed, semitones)}><Headphones size={14} />试听移调版</button>
-            <button type="button" className="tool" disabled={!transposed} onClick={() => transposed && onSaveAsNew(transposed, semitones)}><Save size={14} />另存新作品</button>
+            <button type="button" className="tool" disabled={!transposed} onClick={() => transposed && onSaveAsNew(transposed, semitones)}><Save size={14} />另存为独立版本</button>
             <button type="button" className="tool" disabled={!transposed} onClick={() => transposed && onExportMidi(transposed, semitones)}><Download size={14} />导出移调 MIDI</button>
           </div>
         </div>
+        <p className="mt-2 text-[10px] text-slate-400">另存的版本会出现在下方版本树中；原作品保持不变，可在版本树恢复后导出 MIDI。</p>
         {!transposed && <p role="alert" className="mt-2 text-xs text-red-600">此偏移会使音符超出 MIDI 0–127 范围，请调整偏移量。</p>}
         {selectedCandidate && semitones !== 0 && <p className="mt-1 text-[10px] text-emerald-700">该候选可将整条旋律移入目标音域。</p>}
       </>}

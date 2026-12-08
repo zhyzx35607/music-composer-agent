@@ -1,4 +1,4 @@
-"""Generate a bass, chord accompaniment and drum MIDI backing track."""
+"""生成包含贝斯、和弦伴奏和鼓组的 MIDI 伴奏。"""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ from .core import export_backing_track
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--chords", required=True, help="One chord symbol or rest per 4/4 bar")
+    parser.add_argument("--chords", required=True, help="每个 4/4 小节填写一个和弦名称或休止符")
     parser.add_argument("--style", choices=("straight", "swing"), default="straight")
     parser.add_argument("--bpm", type=int, default=100)
-    parser.add_argument("--out", type=Path, required=True, help="Output Standard MIDI file")
+    parser.add_argument("--out", type=Path, required=True, help="输出标准 MIDI 文件路径")
     args = parser.parse_args()
     try:
         arrangement = export_backing_track(args.chords, args.out, args.style, args.bpm)

@@ -13,17 +13,17 @@ OUTPUTS = ROOT / "outputs"
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate and validate GPT music JSON.")
-    parser.add_argument("--request", required=True, help="User music request text.")
-    parser.add_argument("--duration", type=float, default=30, help="Target duration in seconds.")
-    parser.add_argument("--style", default="", help="Optional music style.")
-    parser.add_argument("--mood", default="", help="Optional music mood.")
-    parser.add_argument("--model", default=None, help="API model name.")
-    parser.add_argument("--timeout", type=int, default=90, help="API timeout in seconds.")
+    parser = argparse.ArgumentParser(description="生成并校验 GPT 音乐 JSON。")
+    parser.add_argument("--request", required=True, help="音乐创作需求文本")
+    parser.add_argument("--duration", type=float, default=30, help="目标时长（秒）")
+    parser.add_argument("--style", default="", help="可选的音乐风格")
+    parser.add_argument("--mood", default="", help="可选的情绪氛围")
+    parser.add_argument("--model", default=None, help="API 模型名称")
+    parser.add_argument("--timeout", type=int, default=90, help="API 超时时间（秒）")
     parser.add_argument(
         "--output",
         default=str(OUTPUTS / "generated_music.json"),
-        help="Output JSON path.",
+        help="JSON 输出路径",
     )
     args = parser.parse_args()
 

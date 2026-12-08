@@ -117,7 +117,7 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
     }
   })
   await page.goto('/#/workstation')
-  await expect(page.getByRole('heading', { name: 'Playable variations' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '可播放变奏' })).toBeVisible()
   await page.getByLabel('上传旋律 MIDI').setInputFiles(examplePath)
   await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
   const canvas = page.getByRole('img', { name: 'Selected track piano roll' })
@@ -203,7 +203,7 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
 
   await page.getByLabel('上传旋律 MIDI').setInputFiles(await download.path())
   await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
-  await expect(page.getByText(/Original · Morning Sketch - Melody · 16 notes/)).toBeVisible()
+  await expect(page.getByText(/原版 · Morning Sketch - Melody · 16 个音符/)).toBeVisible()
 })
 
 test('分析目标音域、试听并另存移调版，往返导出时保留节奏力度与鼓轨', async ({ page }) => {
@@ -225,7 +225,7 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
     }
   })
   await page.goto('/#/workstation')
-  await page.getByLabel('Upload melody MIDI').setInputFiles(drumExamplePath)
+  await page.getByLabel('上传旋律 MIDI').setInputFiles(drumExamplePath)
   await expect(page.getByLabel('移调旋律轨')).toBeVisible()
   await page.getByLabel('移调旋律轨').selectOption({ label: '雨后小路·八小节旋律' })
 
@@ -256,7 +256,7 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(transposedPlayCount)
   await page.getByRole('button', { name: '停止播放' }).click()
 
-  await panel.getByRole('button', { name: '另存新作品' }).click()
+  await panel.getByRole('button', { name: '另存为独立版本' }).click()
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]').length)).toBe(1)
   expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
   const revisions = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]'))
@@ -267,9 +267,15 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
     .toEqual(originalScore.tracks[0].notes.map(({ pitch, start, duration, velocity }) => ({ pitch: pitch + 7, start, duration, velocity })))
   expect(savedAsNewScore.tracks[1].notes).toEqual(originalScore.tracks[1].notes)
 
+  const versionTree = page.locator('section').filter({ has: page.getByRole('heading', { name: '版本树' }) })
+  await versionTree.getByRole('button', { name: /移调版 \+7 半音/ }).click()
+  await versionTree.getByRole('button', { name: '恢复到编辑器' }).click()
+  await expect(page.getByRole('button', { name: /移调版 \+7 半音/ }).first()).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
+
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    panel.getByRole('button', { name: '导出移调 MIDI' }).click(),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
   ])
   const exportedMidi = inspectMidi(await readFile(await download.path()))
   expect(exportedMidi.format).toBe(sourceMidi.format)
@@ -280,9 +286,10 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   expect(noteEvents(exportedMelody)).toEqual(noteEvents(sourceMelody).map((note) => ({ ...note, pitch: note.pitch + 7 })))
   expect(noteEvents(exportedDrums)).toEqual(noteEvents(sourceDrums))
 
-  await page.getByLabel('Upload melody MIDI').setInputFiles(await download.path())
+  await page.getByLabel('上传旋律 MIDI').setInputFiles(await download.path())
   await expect(rangeFields.nth(0).locator('b')).toHaveText('C4')
   await expect(rangeFields.nth(1).locator('b')).toHaveText('G5')
   await expect(rangeFields.nth(2).locator('b')).toHaveText('0 个音符')
+  await expect(page.getByText(/原版 · 雨后小路·八小节旋律 · \d+ 个音符/)).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
 })

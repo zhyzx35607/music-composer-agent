@@ -115,9 +115,9 @@ def _parse_time_signature(value: str) -> tuple[int, int]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Convert music_json to a standard MIDI file.")
-    parser.add_argument("input_json")
-    parser.add_argument("output_midi")
+    parser = argparse.ArgumentParser(description="将 music_json 转换为标准 MIDI 文件。")
+    parser.add_argument("input_json", help="输入的 music_json 文件路径")
+    parser.add_argument("output_midi", help="输出的 MIDI 文件路径")
     args = parser.parse_args()
 
     data = json.loads(Path(args.input_json).read_text(encoding="utf-8"))

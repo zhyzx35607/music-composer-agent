@@ -342,12 +342,12 @@ def _score_format(path: Path) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Parse MusicXML/MXL/MIDI into GPT-readable score JSON.")
-    parser.add_argument("input_score")
-    parser.add_argument("--output-json")
-    parser.add_argument("--output-midi")
-    parser.add_argument("--max-events", type=int, default=4000)
-    parser.add_argument("--full", action="store_true", help="Do not limit note/rest events in JSON output.")
+    parser = argparse.ArgumentParser(description="将 MusicXML、MXL 或 MIDI 乐谱解析为 GPT 可读的乐谱 JSON。")
+    parser.add_argument("input_score", help="输入的 MusicXML、MXL 或 MIDI 乐谱路径")
+    parser.add_argument("--output-json", help="可选的 JSON 输出路径")
+    parser.add_argument("--output-midi", help="可选的 MIDI 输出路径")
+    parser.add_argument("--max-events", type=int, default=4000, help="JSON 中最多保留的音符和休止符事件数，默认 4000")
+    parser.add_argument("--full", action="store_true", help="JSON 输出中保留全部音符和休止符事件，不限制数量")
     args = parser.parse_args()
 
     max_events = None if args.full else args.max_events

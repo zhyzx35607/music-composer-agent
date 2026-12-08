@@ -23,7 +23,7 @@ def _fraction(value: str) -> Fraction:
     try:
         return Fraction(value)
     except (ValueError, ZeroDivisionError) as exc:
-        raise argparse.ArgumentTypeError(f"invalid rational value: {value}") from exc
+        raise argparse.ArgumentTypeError(f"无效的有理数：{value}") from exc
 
 
 def _summary(midi: MidiFile) -> dict[str, object]:
@@ -279,25 +279,25 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m midi_timeline", description="Inspect and transform Standard MIDI Files")
+    parser = argparse.ArgumentParser(prog="python -m midi_timeline", description="检查和转换标准 MIDI 文件")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    inspect_parser = commands.add_parser("inspect", help="summarize tracks, events, notes, and tempo changes")
-    inspect_parser.add_argument("file", help="input .mid/.midi file")
+    inspect_parser = commands.add_parser("inspect", help="汇总轨道、事件、音符和速度变化")
+    inspect_parser.add_argument("file", help="输入的 .mid 或 .midi 文件")
     inspect_parser.set_defaults(handler=_cmd_inspect)
 
-    transform_parser = commands.add_parser("transform", help="quantize notes and preserve other MIDI events")
-    transform_parser.add_argument("input", help="input .mid/.midi file")
-    transform_parser.add_argument("output", help="output .mid/.midi file")
-    transform_parser.add_argument("--grid", type=_fraction, default=Fraction(120), help="grid spacing in ticks (integer or rational; default: 120)")
-    transform_parser.add_argument("--strength", type=_fraction, default=Fraction(1), help="quantization amount from 0 to 1")
-    transform_parser.add_argument("--swing", type=_fraction, default=Fraction(0), help="odd-grid displacement as a fraction of grid spacing")
-    transform_parser.add_argument("--min-duration", type=int, default=1, help="minimum note length in ticks")
-    transform_parser.add_argument("--same-pitch-overlap", choices=("allow", "truncate", "error"), default="error", help="allow, shorten, or reject same-pitch overlaps after quantization")
-    transform_parser.add_argument("--pairing-policy", choices=("fifo", "lifo", "error"), default="fifo", help="pairing policy for ambiguous overlapping same-pitch note-ons")
+    transform_parser = commands.add_parser("transform", help="量化音符并保留其他 MIDI 事件")
+    transform_parser.add_argument("input", help="输入的 .mid 或 .midi 文件")
+    transform_parser.add_argument("output", help="输出的 .mid 或 .midi 文件")
+    transform_parser.add_argument("--grid", type=_fraction, default=Fraction(120), help="网格间隔（tick，整数或有理数；默认：120）")
+    transform_parser.add_argument("--strength", type=_fraction, default=Fraction(1), help="量化强度，范围 0 到 1")
+    transform_parser.add_argument("--swing", type=_fraction, default=Fraction(0), help="奇数网格的偏移量，以网格间隔的比例表示")
+    transform_parser.add_argument("--min-duration", type=int, default=1, help="音符最短时值（tick）")
+    transform_parser.add_argument("--same-pitch-overlap", choices=("allow", "truncate", "error"), default="error", help="量化后同音重叠的处理方式：允许、截短或报错")
+    transform_parser.add_argument("--pairing-policy", choices=("fifo", "lifo", "error"), default="fifo", help="重叠同音起音无法明确配对时的策略：先进先出、后进先出或报错")
     transform_parser.set_defaults(handler=_cmd_transform)
 
-    verify_parser = commands.add_parser("verify", help="exercise generated fixtures without external music data")
+    verify_parser = commands.add_parser("verify", help="使用自动生成的样例验证功能，无需外部音乐数据")
     verify_parser.add_argument("--seed", type=int, default=56)
     verify_parser.add_argument("--files", type=int, default=500)
     verify_parser.set_defaults(handler=_cmd_verify)

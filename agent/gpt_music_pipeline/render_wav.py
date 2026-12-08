@@ -63,12 +63,12 @@ def _trim_wav(wav_path: Path, seconds: float) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Render MIDI to WAV with FluidSynth.")
-    parser.add_argument("input_midi")
-    parser.add_argument("output_wav")
-    parser.add_argument("--fluidsynth", default=str(DEFAULT_FLUIDSYNTH))
-    parser.add_argument("--soundfont", default=str(DEFAULT_SOUNDFONT))
-    parser.add_argument("--trim-seconds", type=float, default=None)
+    parser = argparse.ArgumentParser(description="使用 FluidSynth 将 MIDI 渲染为 WAV 音频。")
+    parser.add_argument("input_midi", help="输入的 MIDI 文件路径")
+    parser.add_argument("output_wav", help="输出的 WAV 文件路径")
+    parser.add_argument("--fluidsynth", default=str(DEFAULT_FLUIDSYNTH), help="FluidSynth 可执行文件路径")
+    parser.add_argument("--soundfont", default=str(DEFAULT_SOUNDFONT), help="SoundFont 音色库路径")
+    parser.add_argument("--trim-seconds", type=float, default=None, help="可选的音频截取时长（秒）")
     args = parser.parse_args()
 
     output = render_midi_to_wav(

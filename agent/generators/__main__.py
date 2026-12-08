@@ -1,4 +1,4 @@
-"""Export deterministic original arrangements and their theory reports."""
+"""导出可复现的原创编曲及其乐理分析报告。"""
 import argparse
 import json
 from pathlib import Path
@@ -14,7 +14,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--key")
     parser.add_argument("--bars", type=int, default=8)
-    parser.add_argument("--output", type=Path, required=True, help="Output path without a file extension")
+    parser.add_argument("--output", type=Path, required=True, help="输出文件基础路径（不含扩展名）")
     args = parser.parse_args()
     try:
         score = generate(args.style, seed=args.seed, key=args.key, bars=args.bars)

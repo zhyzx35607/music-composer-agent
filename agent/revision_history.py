@@ -1,4 +1,4 @@
-"""Content-addressed arrangement history with branch comparison."""
+"""记录可校验的编曲历史并比较不同版本。"""
 from __future__ import annotations
 
 import argparse
@@ -129,7 +129,7 @@ def main() -> None:
     args = parser.parse_args()
     history = RevisionHistory(json.loads(args.history.read_text(encoding="utf-8")))
     if bool(args.before) != bool(args.after):
-        parser.error("supply both version IDs to compare")
+        parser.error("比较版本时必须同时提供两个版本编号")
     result = history.compare(args.before, args.after) if args.before else {"valid": True, "head": history.head}
     print(json.dumps(result, ensure_ascii=False, indent=2))
 

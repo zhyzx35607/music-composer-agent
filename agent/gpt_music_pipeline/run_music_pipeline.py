@@ -517,32 +517,32 @@ def _sha256_file(path: Path) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run the full GPT music pipeline.")
-    parser.add_argument("--request", default="", help="User music request text.")
-    parser.add_argument("--request-file", default=None, help="Read user music request text from a UTF-8 file.")
-    parser.add_argument("--duration", type=float, default=30, help="Target duration in seconds.")
-    parser.add_argument("--style", default="", help="Optional music style.")
-    parser.add_argument("--mood", default="", help="Optional music mood.")
-    parser.add_argument("--tempo-bpm", type=int, default=None, help="Optional target tempo BPM.")
-    parser.add_argument("--instruments", default="", help="Optional comma-separated instrument names.")
-    parser.add_argument("--model", default=None, help="API model name.")
-    parser.add_argument("--timeout", type=int, default=240, help="API timeout in seconds.")
-    parser.add_argument("--output-name", default=None, help="Base output filename without extension.")
-    parser.add_argument("--input-json", default=None, help="Skip GPT and convert an existing music_json file.")
+    parser = argparse.ArgumentParser(description="运行完整的 GPT 音乐创作流程。")
+    parser.add_argument("--request", default="", help="音乐创作需求文本")
+    parser.add_argument("--request-file", default=None, help="从 UTF-8 文件读取音乐创作需求")
+    parser.add_argument("--duration", type=float, default=30, help="目标时长（秒）")
+    parser.add_argument("--style", default="", help="可选的音乐风格")
+    parser.add_argument("--mood", default="", help="可选的情绪氛围")
+    parser.add_argument("--tempo-bpm", type=int, default=None, help="可选的目标速度（BPM）")
+    parser.add_argument("--instruments", default="", help="可选的乐器名称，以逗号分隔")
+    parser.add_argument("--model", default=None, help="API 模型名称")
+    parser.add_argument("--timeout", type=int, default=240, help="API 超时时间（秒）")
+    parser.add_argument("--output-name", default=None, help="输出文件基础名称（不含扩展名）")
+    parser.add_argument("--input-json", default=None, help="跳过 GPT 生成，直接转换已有的 music_json 文件")
     parser.add_argument("--input-score", default=None,
-                        help="Skip GPT and directly convert a MusicXML/MXL/MIDI score file to MIDI/WAV.")
+                        help="跳过 GPT 生成，直接将 MusicXML、MXL 或 MIDI 乐谱转换为 MIDI/WAV。")
     parser.add_argument("--preserve-source-tempo", action="store_true",
-                        help="When --input-score is used, do not force --tempo-bpm onto the source score.")
+                        help="使用 --input-score 时保留源乐谱速度，不强制应用 --tempo-bpm。")
     parser.add_argument("--lock-programs-from-json", default=None,
-                        help="After GPT output, force track program values to match this source music_json.")
+                        help="生成结果后，将各轨乐器音色编号设为与此 music_json 源文件一致。")
     parser.add_argument("--lock-programs-from-score", default=None,
-                        help="After GPT output, force track program values to match this source score file.")
+                        help="生成结果后，将各轨乐器音色编号设为与此源乐谱文件一致。")
     parser.add_argument("--revision-source-json", default=None,
-                        help="Existing music_json to modify when --mode revise is used.")
-    parser.add_argument("--fluidsynth", default=None, help="Optional FluidSynth executable path.")
-    parser.add_argument("--soundfont", default=None, help="Optional SoundFont .sf2 path.")
+                        help="--mode revise 模式下要修改的现有 music_json 文件。")
+    parser.add_argument("--fluidsynth", default=None, help="可选的 FluidSynth 可执行文件路径")
+    parser.add_argument("--soundfont", default=None, help="可选的 SoundFont（.sf2）音色库路径")
     parser.add_argument("--mode", default="generate", choices=["generate", "revise"],
-                        help="Pipeline mode: generate (first creation) or revise (feedback revision).")
+                        help="流程模式：generate（首次创作）或 revise（根据反馈修改）。")
     args = parser.parse_args()
 
     request = args.request

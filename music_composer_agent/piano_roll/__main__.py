@@ -1,4 +1,4 @@
-"""Import or export a saveable piano-roll project."""
+"""导入或导出可保存的钢琴卷帘工程。"""
 
 from __future__ import annotations
 
@@ -9,17 +9,17 @@ from .core import export_midi, import_midi, load_project, save_project
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Import and export piano-roll MIDI projects")
+    parser = argparse.ArgumentParser(description="导入和导出钢琴卷帘 MIDI 工程")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    import_command = commands.add_parser("import", help="save a selected MIDI track as a project")
+    import_command = commands.add_parser("import", help="将选定的 MIDI 轨保存为工程")
     import_command.add_argument("midi", type=Path)
-    import_command.add_argument("--track", type=int, required=True, help="zero-based melodic track")
-    import_command.add_argument("--out", type=Path, required=True, help="project JSON path")
+    import_command.add_argument("--track", type=int, required=True, help="旋律轨编号（从 0 开始）")
+    import_command.add_argument("--out", type=Path, required=True, help="工程 JSON 文件路径")
 
-    export_command = commands.add_parser("export", help="export project notes to a MIDI file")
+    export_command = commands.add_parser("export", help="将工程中的音符导出为 MIDI 文件")
     export_command.add_argument("project", type=Path)
-    export_command.add_argument("--out", type=Path, required=True, help="output MIDI path")
+    export_command.add_argument("--out", type=Path, required=True, help="输出 MIDI 文件路径")
 
     args = parser.parse_args()
     if args.command == "import":

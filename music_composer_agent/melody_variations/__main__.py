@@ -1,4 +1,4 @@
-"""Create three local MIDI variations from a melody."""
+"""根据旋律在本地生成三个 MIDI 变奏版本。"""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from .core import generate_variations, read_midi, write_midi
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path, help="Input Standard MIDI file")
-    parser.add_argument("--output", type=Path, required=True, help="Folder for original and variations")
-    parser.add_argument("--track", type=int, default=None, help="Zero-based MIDI track containing the melody (defaults to first track with notes)")
+    parser.add_argument("input", type=Path, help="输入的标准 MIDI 文件")
+    parser.add_argument("--output", type=Path, required=True, help="原曲和变奏文件的输出目录")
+    parser.add_argument("--track", type=int, default=None, help="旋律 MIDI 轨编号（从 0 开始）；默认选择首条含音符的轨道")
     args = parser.parse_args()
 
     try:

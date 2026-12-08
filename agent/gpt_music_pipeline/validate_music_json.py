@@ -180,8 +180,8 @@ def _integer(value: Any, label: str, errors: list[str]) -> int | None:
 def main() -> None:
     import argparse
 
-    parser = argparse.ArgumentParser(description="Validate GPT music JSON.")
-    parser.add_argument("json_path")
+    parser = argparse.ArgumentParser(description="校验 GPT 音乐 JSON 文件。")
+    parser.add_argument("json_path", help="待校验的 JSON 文件路径")
     args = parser.parse_args()
 
     data = load_music_json(args.json_path)

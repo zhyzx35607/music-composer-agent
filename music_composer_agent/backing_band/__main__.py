@@ -1,4 +1,4 @@
-"""Add a pop, rock, or swing backing band to a melody MIDI file."""
+"""为旋律 MIDI 文件添加流行、摇滚或摇摆风格的伴奏乐队。"""
 
 from __future__ import annotations
 
@@ -11,15 +11,15 @@ from .core import export_arrangement
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
-    arrange = subparsers.add_parser("arrange", help="Arrange a monophonic melody in four-beat bars")
-    arrange.add_argument("melody", type=Path, help="Input Standard MIDI melody")
-    arrange.add_argument("--chords", required=True, help="One chord (or N.C.) per 4/4 bar")
+    arrange = subparsers.add_parser("arrange", help="按四拍小节为单声部旋律编配伴奏")
+    arrange.add_argument("melody", type=Path, help="输入的标准 MIDI 旋律文件")
+    arrange.add_argument("--chords", required=True, help="每个 4/4 小节填写一个和弦或 N.C.")
     arrange.add_argument("--style", choices=("pop", "rock", "swing"), default="pop")
-    arrange.add_argument("--bpm", type=int, help="Tempo in BPM; defaults to the MIDI tempo or 100")
+    arrange.add_argument("--bpm", type=int, help="速度（BPM）；默认沿用 MIDI 速度或使用 100")
     arrange.add_argument("--volume", type=float, default=0.8,
-                         help="Backing volume from 0 (silent) to 1 (full), default 0.8")
-    arrange.add_argument("--track", type=int, help="Zero-based melody MIDI track; defaults to first track with notes")
-    arrange.add_argument("--out", type=Path, required=True, help="Output base path for .mid and .wav")
+                         help="伴奏音量，范围 0（静音）到 1（最大），默认 0.8")
+    arrange.add_argument("--track", type=int, help="旋律 MIDI 轨编号（从 0 开始）；默认选择首条含音符的轨道")
+    arrange.add_argument("--out", type=Path, required=True, help="输出文件基础路径，将生成 .mid 和 .wav 文件")
     args = parser.parse_args()
     try:
         arrangement, midi_path, wav_path = export_arrangement(
