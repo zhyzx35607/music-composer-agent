@@ -20,12 +20,23 @@ npm run dev
 
 ### 为现有旋律添加鼓组
 
-载入已有旋律后，打开“鼓组”面板，可选择基础流行或摇滚鼓型，调整速度、力度、音量和起止小节，立即试听带鼓效果。满意后保存作品；再次打开时，鼓型设置和鼓轨会恢复。鼓轨可以单独静音，并与原旋律一起导出为多轨 MIDI。浏览器以轻量合成打击声试听，不要求下载大型音源。
+载入已有旋律后，打开“鼓组伴奏”面板，选择流行、摇滚或轻节奏，设置包含首尾两端的小节范围、鼓点力度和音量，点击“试听鼓型”即可播放。首版只处理 4/4 拍；鼓点跟随作品速度，改速后重新试听即可同步播放。满意后点击“保存鼓轨”，鼓轨会加入作品并可在轨道混音中单独静音或调节音量。再次生成只更新“鼓组伴奏”轨，不覆盖旋律或其他轨道；MIDI 导出会保留原曲并使用标准 MIDI 第 10 通道鼓轨，WAV 导出沿用工作站现有混音器。
+
+浏览器直接使用 Web Audio 合成本项目原创鼓声；内置合成音色、合成实现与原创节奏均按项目 [MIT 许可](LICENSE)提供。首版试听、混音和 WAV 导出都不需要下载 SoundFont、安装其他音源或连接在线服务。MIDI 保存的是音符数据；若用不自带 GM 音色的外部播放器播放，需在那个播放器中另配兼容的鼓组音色库。仓库不附带 SoundFont；可选的服务端 FluidSynth 渲染需要用户提供 GM 兼容 `.sf2` 文件。FluidSynth 软件采用 LGPL 许可，SoundFont 素材适用其自身许可，不能据此视为项目 MIT 素材。八小节旋律与三种鼓型 MIDI 示例见 [examples/drum_accompaniment](examples/drum_accompaniment/)。
 
 运行端到端烟测可生成并保存原创示例旋律的鼓组伴奏、重新打开作品并检查 MIDI：
 
 ```sh
 python scripts/smoke_drum_accompaniment.py
+```
+
+也可以在命令行中直接为 MIDI 生成鼓轨。下面为第 2–7 小节添加摇滚鼓点，并保存可继续处理的工程和多轨 MIDI；`--pattern` 还支持 `pop`（流行）与 `light`（轻节奏）：
+
+```sh
+python -m music_composer_agent drum-accompaniment examples/drum_accompaniment/original_melody.mid \
+  --pattern rock --bpm 108 --intensity 100 --volume 0.8 \
+  --start-bar 2 --end-bar 7 \
+  --project-out /tmp/after-rain-rock.drum.json --midi-out /tmp/after-rain-rock.mid
 ```
 
 ### 按小节添加钢琴和弦
@@ -59,7 +70,7 @@ python -m music_composer_agent.chord_accompaniment examples/melody.mid --chords 
 
 - 离线、可复现的原创编曲和乐理分析。
 - 浏览器多轨钢琴卷帘、原生音频合成、版本对比和 MIDI 导出。
-- 可调整并试听的流行、摇滚鼓组；鼓轨可保存、静音和单独导出。
+- 可调整并试听的流行、摇滚和轻节奏鼓组；首版支持 4/4 拍与小节范围选择，鼓轨可保存、混音和导出。
 - 为已有旋律逐小节填写和弦，生成可编辑、可静音的柱式或分解钢琴伴奏轨。
 - 自动伴奏、旋律变奏、节奏录入、和弦谱与总谱导出。
 - 可选 Spring Boot API，支持 SQLite 历史记录、文件上传和 AI 编曲调度。

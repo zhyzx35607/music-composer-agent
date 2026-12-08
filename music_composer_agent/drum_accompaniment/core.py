@@ -19,6 +19,7 @@ from music_backend.midi_timeline.midi_timeline import (
 
 PROJECT_FORMAT = "music-composer-agent/drum-accompaniment"
 PROJECT_VERSION = 1
+DRUM_TRACK_MARKER = b"music-composer-agent/drum-accompaniment:v1"
 
 
 def _integer(value: Any, label: str, minimum: int, maximum: int) -> int:
@@ -41,6 +42,15 @@ def _meter(midi: MidiFile) -> tuple[int, int]:
                 if numerator and exponent <= 5:
                     return numerator, 2**exponent
     return 4, 4
+
+
+def _remove_generated_tracks(midi: MidiFile) -> None:
+    """Remove only drum tracks previously created by this feature."""
+    midi.tracks[:] = [
+        track for track in midi.tracks
+        if not any(event.kind == "meta" and event.meta_type == 0x7F
+                   and event.payload == DRUM_TRACK_MARKER for event in track.events)
+    ]
 
 
 def _song_end_tick(midi: MidiFile) -> int:
@@ -87,8 +97,10 @@ def normalize_config(midi: MidiFile, raw: Mapping[str, Any] | None = None) -> di
     """Normalize the browser-facing camelCase settings and Python snake_case aliases."""
     raw = raw or {}
     pattern = raw.get("pattern", "pop")
-    if pattern not in {"pop", "rock"}:
-        raise ValueError("鼓型必须是 pop 或 rock")
+    if pattern not in {"pop", "rock", "light"}:
+        raise ValueError("鼓型必须是 pop、rock 或 light")
+    if _meter(midi) != (4, 4):
+        raise ValueError("首版鼓伴奏仅支持 4/4 拍作品")
     total_bars = _song_bars(midi)
     config = {
         "enabled": bool(raw.get("enabled", True)),
@@ -127,26 +139,39 @@ def generate_drum_notes(midi: MidiFile, config: Mapping[str, Any]) -> list[dict[
 
     for bar in range(config["startBar"] - 1, config["endBar"]):
         bar_start = round(bar * ticks_per_bar)
-        if pattern == "pop":
-            kicks = (0, 2)
-            snares = (1, 3)
-            hat_pitch = 42
-            hat_velocity = 57
-        else:
+        if pattern == "rock":
             kicks = (0, 1.5, 2.5)
             snares = (1, 3)
+            snare_pitch = 38
             hat_pitch = 42
             hat_velocity = 67
+            hat_step = 0.5
+        elif pattern == "light":
+            kicks = (0, 2)
+            snares = (1, 3)
+            snare_pitch = 37
+            hat_pitch = 42
+            hat_velocity = 43
+            hat_step = 1
+        else:
+            kicks = (0, 2)
+            snares = (1, 3)
+            snare_pitch = 38
+            hat_pitch = 42
+            hat_velocity = 57
+            hat_step = 0.5
 
         for beat in kicks:
             if beat < quarter_beats_per_bar:
                 add(bar_start + round(beat * ticks_per_quarter), 36, 104 if beat == 0 else 91)
         for beat in snares:
             if beat < quarter_beats_per_bar:
-                add(bar_start + round(beat * ticks_per_quarter), 38, 94)
-        hat_count = math.ceil(quarter_beats_per_bar * 2)
+                add(bar_start + round(beat * ticks_per_quarter), snare_pitch, 94)
+        hat_count = math.ceil(quarter_beats_per_bar / hat_step)
         for eighth in range(hat_count):
-            beat = eighth / 2
+            beat = eighth * hat_step
+            if pattern == "pop" and bar % 2 == 1 and beat == quarter_beats_per_bar - 0.5:
+                continue
             add(bar_start + round(beat * ticks_per_quarter), hat_pitch, hat_velocity + (8 if eighth % 2 == 0 else 0))
 
         if pattern == "rock" and bar % 4 == 0:
@@ -160,6 +185,8 @@ def generate_drum_notes(midi: MidiFile, config: Mapping[str, Any]) -> list[dict[
 def create_project(source_midi: bytes, config: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Import an existing MIDI melody and attach generated, editable drum data."""
     midi = read_smf(source_midi)
+    _remove_generated_tracks(midi)
+    source_midi = write_smf(midi)
     normalized = normalize_config(midi, config)
     return {
         "format": PROJECT_FORMAT,
@@ -182,6 +209,7 @@ def _validate_project(project: Mapping[str, Any]) -> tuple[MidiFile, dict[str, A
     midi = read_smf(source)
     if midi.format != project.get("midi_format") or midi.division != project.get("division"):
         raise ValueError("作品 MIDI 信息与原始文件不一致")
+    _remove_generated_tracks(midi)
     config = normalize_config(midi, project.get("drumAccompaniment", project.get("drum_accompaniment")))
     raw_notes = project.get("drum_notes")
     if not isinstance(raw_notes, list):
@@ -240,9 +268,12 @@ def export_midi(project: Mapping[str, Any]) -> bytes:
     source, config, notes = _validate_project(project)
     midi = read_smf(write_smf(source))
     _with_tempo(midi, config["bpm"])
-    events = [Event(0, "meta", meta_type=0x03, payload="鼓组伴奏".encode(), order=0)]
+    events = [
+        Event(0, "meta", meta_type=0x03, payload="鼓组伴奏".encode(), order=0),
+        Event(0, "meta", meta_type=0x7F, payload=DRUM_TRACK_MARKER, order=1),
+    ]
     event_order = 1
-    for note in notes:
+    for note in notes if config["enabled"] and not config["muted"] else []:
         on = note["tick"]
         off = on + note["duration"]
         events.extend((

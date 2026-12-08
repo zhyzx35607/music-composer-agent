@@ -11,10 +11,10 @@ from .core import create_project, export_midi, save_project
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="music-composer drum-accompaniment",
-        description="为已有 MIDI 旋律生成、保存并导出独立鼓组轨。",
+        description="为 4/4 拍 MIDI 旋律生成流行、摇滚或轻节奏鼓轨，并保存工程和导出 MIDI。",
     )
     parser.add_argument("input", type=Path, help="输入的 MIDI 旋律文件")
-    parser.add_argument("--pattern", choices=("pop", "rock"), default="pop", help="鼓型：pop（流行）或 rock（摇滚）")
+    parser.add_argument("--pattern", choices=("pop", "rock", "light"), default="pop", help="鼓型：pop（流行）、rock（摇滚）或 light（轻节奏）")
     parser.add_argument("--bpm", type=int, help="作品速度，范围 40–220 BPM；默认沿用 MIDI 速度")
     parser.add_argument("--intensity", type=float, default=100, help="鼓点力度，范围 1–127，默认 100")
     parser.add_argument("--volume", type=float, default=1, help="鼓组音量，范围 0–1（也接受 0–100），默认 1")

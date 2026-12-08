@@ -12,6 +12,7 @@ export interface Track {
   channel: number
   program: number
   is_drum: boolean
+  generated_by?: string
   notes: Note[]
 }
 
@@ -25,7 +26,7 @@ export interface MidiSource {
 
 export interface DrumAccompanimentConfig {
   enabled: boolean
-  pattern: 'pop' | 'rock'
+  pattern: 'pop' | 'rock' | 'light'
   bpm: number
   intensity: number
   volume: number
@@ -175,7 +176,7 @@ export function parseScore(value: unknown): Score {
   if (data.drum_accompaniment !== undefined) {
     const settings = record(data.drum_accompaniment, 'drum accompaniment settings')
     const pattern = settings.pattern
-    if (pattern !== 'pop' && pattern !== 'rock') throw new Error('Invalid drum accompaniment pattern')
+    if (pattern !== 'pop' && pattern !== 'rock' && pattern !== 'light') throw new Error('Invalid drum accompaniment pattern')
     const startBar = settings.startBar ?? settings.start_bar
     const endBar = settings.endBar ?? settings.end_bar
     if (typeof settings.enabled !== 'boolean' || typeof settings.muted !== 'boolean') {
@@ -210,6 +211,7 @@ export function parseScore(value: unknown): Score {
       channel,
       program: number(track.program, 0, 127, 'MIDI program', true),
       is_drum: channel === 9,
+      ...(typeof track.generated_by === 'string' ? { generated_by: track.generated_by } : {}),
       notes: track.notes.map((entry): Note => {
         const note = record(entry, 'note')
         const start = number(note.start, 0, MAX_BEATS, 'note start')

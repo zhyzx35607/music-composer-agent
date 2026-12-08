@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { analyzeLocally, keyClasses, readReport } from '../../daw/analysis'
 import { encodeMidi, variableLength } from '../../daw/midi'
 import { parseMidi } from '../../daw/midiImport'
+import { defaultDrumAccompaniment, DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from '../../daw/drumAccompaniment'
 import { captureRevision, compareScores, flattenTree, parseLineage } from '../../daw/revisions'
 import { arrange, midiFrequency, secondsPerBeat } from '../../daw/synth'
 import { createVariations } from '../../daw/variations'
@@ -56,6 +57,21 @@ describe('MIDI and offline synthesis helpers', () => {
   it('rejects negative MIDI delta times', () => { expect(() => variableLength(-1)).toThrow() })
   it('writes a format-1 standard MIDI header and all parts', () => { const midi = encodeMidi(initial); expect(String.fromCharCode(...midi.slice(0, 4))).toBe('MThd'); expect(midi[11]).toBe(5); expect(String.fromCharCode(...midi.slice(14, 18))).toBe('MTrk') })
   it('encodes MIDI meter events', () => { const score = { ...initial, time_signature: '6/8' }; const midi = encodeMidi(score); expect(midi).toContain(88) })
+  it('restores the generated drum marker without mistaking a same-name user track', () => {
+    const userTrack = { ...clone(initial.tracks[3]), name: DRUM_ACCOMPANIMENT_TRACK }
+    const score = withDrumAccompaniment({ ...clone(initial), tracks: [clone(initial.tracks[0]), userTrack] }, defaultDrumAccompaniment(initial))
+    expect(withDrumAccompaniment(score, { ...defaultDrumAccompaniment(score), volume: 0 }).tracks[2].notes).toHaveLength(0)
+    const imported = parseMidi(encodeMidi(score).buffer as ArrayBuffer)
+    expect(imported.tracks.filter(track => track.name === DRUM_ACCOMPANIMENT_TRACK)).toHaveLength(2)
+    expect(imported.tracks.filter(track => track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR)).toHaveLength(1)
+    const regenerated = withDrumAccompaniment(imported, { ...defaultDrumAccompaniment(imported), pattern: 'rock' })
+    const reopened = parseMidi(encodeMidi(regenerated).buffer as ArrayBuffer)
+    expect(reopened.tracks).toHaveLength(imported.tracks.length)
+    expect(reopened.tracks[0].notes).toEqual(imported.tracks[0].notes)
+    expect(reopened.tracks[1]).toEqual(imported.tracks[1])
+    expect(reopened.tracks.filter(track => track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR)).toHaveLength(1)
+    expect(reopened.tracks[2].notes.some(note => note.pitch === 49)).toBe(true)
+  })
   it('round-trips local melody variations while leaving the source unchanged', () => {
     const source: Score = { ...clone(initial), tracks: [clone(initial.tracks[0])] }
     const originalPitch = source.tracks[0].notes[0].pitch

@@ -1,10 +1,42 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 
 const projectRoot = resolve(import.meta.dirname, '../..')
-const examplePath = resolve(projectRoot, 'examples/piano_roll/short-melody.mid')
+const examplePath = resolve(projectRoot, 'examples/drum_accompaniment/original_melody.mid')
+const leadName = '雨后小路·八小节旋律'
+
+// Playwright normally silences Chromium. This smoke test exercises live audio output.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--mute-audio'] } })
+
+async function preview(page, bpm) {
+  const previous = await page.evaluate(() => window.__drumAudio.length)
+  await page.getByRole('button', { name: '试听鼓型' }).click()
+  await expect.poll(() => page.evaluate(() => window.__drumAudio.length)).toBeGreaterThan(previous)
+  await expect.poll(() => page.evaluate(() => {
+    const audio = window.__drumAudio.at(-1)
+    return audio.events.length && audio.context.currentTime - audio.events[0].when
+  }), { timeout: 10_000 }).toBeGreaterThan(8 * 60 / bpm)
+  const result = await page.evaluate(() => {
+    const audio = window.__drumAudio.at(-1)
+    return { state: audio.context.state, peak: audio.peak, events: audio.events }
+  })
+  assert.equal(result.state, 'running', 'the real AudioContext must run')
+  assert.ok(result.peak > 0.005, 'live playback must produce non-silent PCM')
+  const melody = result.events.filter(event => event.frequency > 200)
+  const drums = result.events.filter(event => event.kind === 'noise' || event.frequency === 145)
+  assert.ok(melody.length && drums.length, 'melody and drums must both play')
+  assert.ok(Math.abs(melody[0].when - drums[0].when) < 0.025, 'melody and drums must start together')
+  const melodyOnsets = [...new Set(melody.map(event => event.when.toFixed(3)))].map(Number).sort((a, b) => a - b)
+  const nextBeat = melodyOnsets.find(when => when > melodyOnsets[0] + 0.1)
+  assert.ok(Math.abs(nextBeat - melodyOnsets[0] - 60 / bpm) < 0.035,
+    `melody must follow ${bpm} BPM (onsets: ${melodyOnsets.slice(0, 4).join(', ')}; queued at: ${melody.slice(0, 12).map(event => event.queuedAt.toFixed(3)).join(', ')})`)
+  assert.ok(drums.some(event => Math.abs(event.when - melody[0].when - 60 / bpm) < 0.035), 'drums must stay on the melody beat')
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
+  return result
+}
 
 function variableLength(bytes, cursor) {
   let value = 0
@@ -65,23 +97,72 @@ function inspectMidi(bytes) {
   return { bpm, division, tracks }
 }
 
-test('previews, saves, mutes, reopens, and exports a bar-ranged drum accompaniment', async ({ page }) => {
-  test.setTimeout(60_000)
+function inspectWav(bytes) {
+  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF')
+  assert.equal(bytes.toString('ascii', 8, 12), 'WAVE')
+  const sampleRate = bytes.readUInt32LE(24)
+  const channels = bytes.readUInt16LE(22)
+  const dataSize = bytes.readUInt32LE(40)
+  let peak = 0
+  for (let offset = 44; offset < 44 + dataSize; offset += 2) {
+    peak = Math.max(peak, Math.abs(bytes.readInt16LE(offset)))
+  }
+  return { duration: dataSize / (sampleRate * channels * 2), peak }
+}
+
+test('试听、保存、静音、重开并导出指定小节的鼓伴奏', async ({ page }, testInfo) => {
+  test.setTimeout(180_000)
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('drum-accompaniment-smoke-initialized')) {
       localStorage.clear()
       sessionStorage.setItem('drum-accompaniment-smoke-initialized', 'true')
     }
-    window.__drumSources = 0
-    const start = AudioScheduledSourceNode.prototype.start
-    AudioScheduledSourceNode.prototype.start = function (...args) {
-      window.__drumSources++
-      return Reflect.apply(start, this, args)
+    window.__drumAudio = []
+    const compressor = AudioContext.prototype.createDynamicsCompressor
+    AudioContext.prototype.createDynamicsCompressor = function (...args) {
+      const bus = Reflect.apply(compressor, this, args)
+      const analyser = this.createAnalyser()
+      const sink = this.createGain()
+      sink.gain.value = 0
+      bus.connect(analyser).connect(sink).connect(this.destination)
+      const audio = { context: this, peak: 0, events: [] }
+      window.__drumAudio.push(audio)
+      const samples = new Float32Array(analyser.fftSize)
+      const timer = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples)
+        for (const sample of samples) audio.peak = Math.max(audio.peak, Math.abs(sample))
+        if (this.state === 'closed') clearInterval(timer)
+      }, 20)
+      return bus
+    }
+    const scheduledValues = new WeakMap()
+    const setValue = AudioParam.prototype.setValueAtTime
+    AudioParam.prototype.setValueAtTime = function (value, ...args) {
+      scheduledValues.set(this, value)
+      return Reflect.apply(setValue, this, [value, ...args])
+    }
+    for (const Source of [OscillatorNode, AudioBufferSourceNode]) {
+      const start = Source.prototype.start
+      Source.prototype.start = function (...args) {
+        const audio = window.__drumAudio.find(item => item.context === this.context)
+        audio?.events.push({ when: args[0], queuedAt: this.context.currentTime,
+          frequency: scheduledValues.get(this.frequency) ?? this.frequency?.value ?? 0,
+          kind: this instanceof AudioBufferSourceNode ? 'noise' : 'oscillator' })
+        return Reflect.apply(start, this, args)
+      }
     }
   })
   await page.goto('/#/workstation')
   await page.getByLabel('Upload melody MIDI').setInputFiles(examplePath)
-  await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: leadName, exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '保存作品' }).click()
+  const original = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
+  assert.equal(original.total_beats, 32, 'use the original eight-bar melody')
+  const manualDrums = { name: '用户手工鼓轨', role: 'drums', instrument: 'standard_drum_kit',
+    channel: 9, program: 0, is_drum: true, notes: [{ pitch: 54, start: 0, duration: 0.1, velocity: 70 }] }
+  await page.getByLabel('打开乐谱或版本记录').setInputFiles({ name: '八小节作品.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...original, tracks: [...original.tracks, manualDrums] })) })
+  await expect(page.getByRole('button', { name: manualDrums.name, exact: true })).toBeVisible()
   const [baselineDownload] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
@@ -93,38 +174,51 @@ test('previews, saves, mutes, reopens, and exports a bar-ranged drum accompanime
   await page.getByLabel('鼓组速度 BPM').fill('110')
   await page.getByLabel('鼓组起始小节').fill('2')
   await page.getByLabel('鼓组结束小节').fill('3')
-  let scheduled = await page.evaluate(() => window.__drumSources)
-  await page.getByRole('button', { name: '试听鼓型' }).click()
-  await expect.poll(() => page.evaluate(() => window.__drumSources)).toBeGreaterThan(scheduled)
+  const popPlayback = await preview(page, 110)
   await page.getByRole('button', { name: '保存鼓轨' }).click()
   await page.getByRole('button', { name: '保存作品' }).click()
   let project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
-  const leadNotes = project.score.tracks.find(track => track.name === 'Morning Sketch - Melody').notes
+  const leadNotes = project.score.tracks.find(track => track.name === leadName).notes
   const pop = project.score.tracks.find(track => track.name === '鼓组伴奏')
   assert.ok(pop?.is_drum)
-  assert.deepEqual(new Set(pop.notes.map(note => note.pitch)), new Set([36, 38, 42]))
+  assert.deepEqual(new Set(pop.notes.map(note => note.pitch)), new Set([36, 38, 42, 46]))
   assert.ok(pop.notes.every(note => note.start >= 4 && note.start < 12), 'pop hits should stay in bars 2–3')
   assert.ok(pop.notes.some(note => note.start >= 4 && note.start < 8), 'pop should sound in bar 2')
   assert.ok(pop.notes.some(note => note.start >= 8 && note.start < 12), 'pop should sound in bar 3')
 
   await page.getByLabel('鼓组类型').selectOption('rock')
-  scheduled = await page.evaluate(() => window.__drumSources)
-  await page.getByRole('button', { name: '试听鼓型' }).click()
-  await expect.poll(() => page.evaluate(() => window.__drumSources)).toBeGreaterThan(scheduled)
+  const rockPlayback = await preview(page, 110)
+  assert.notEqual(rockPlayback.events.filter(event => event.frequency === 145).length,
+    popPlayback.events.filter(event => event.frequency === 145).length, 'rock and pop must have audibly different kick rhythms')
   await page.getByRole('button', { name: '保存鼓轨' }).click()
+  await page.getByLabel('作品速度 BPM').fill('90')
+  await expect(page.getByLabel('鼓组速度 BPM')).toHaveValue('90')
+  const slowerPlayback = await preview(page, 90)
   await page.getByRole('button', { name: '保存作品' }).click()
+  const [drumsEnabledDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 WAV', exact: true }).click(),
+  ])
+  const drumsEnabledWav = await readFile(await drumsEnabledDownload.path())
+  const drumsEnabledAudio = inspectWav(drumsEnabledWav)
+  assert.ok(drumsEnabledAudio.duration > 10, 'WAV should contain the complete melody and drum track')
+  assert.ok(drumsEnabledAudio.peak > 100, 'WAV should contain audible synthesized samples')
+
   await page.getByRole('button', { name: '单独静音鼓轨' }).click()
   await page.getByRole('button', { name: '保存作品' }).click()
   project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
   assert.equal(project.score.drum_accompaniment.pattern, 'rock')
-  assert.equal(project.score.drum_accompaniment.bpm, 110)
+  assert.equal(project.score.drum_accompaniment.bpm, 90)
   assert.equal(project.score.drum_accompaniment.startBar, 2)
   assert.equal(project.score.drum_accompaniment.endBar, 3)
   assert.equal(project.score.drum_accompaniment.muted, true)
-  const savedLeadNotes = project.score.tracks.find(track => track.name === 'Morning Sketch - Melody').notes
+  const savedLeadNotes = project.score.tracks.find(track => track.name === leadName).notes
   assert.deepEqual(savedLeadNotes, leadNotes, 'adding drums must leave the melody notes unchanged')
+  assert.deepEqual(project.score.tracks.find(track => track.name === manualDrums.name), manualDrums,
+    'regeneration must preserve the user drum track')
+  assert.equal(project.score.tracks.length, original.tracks.length + 2, 'regeneration must replace only the generated drum track')
   const rock = project.score.tracks.find(track => track.name === '鼓组伴奏')
-  assert.ok(rock.notes.some(note => note.pitch === 49), 'rock should add a crash on its first bar')
+  assert.equal(rock.notes.filter(note => note.pitch === 36).length, 6, 'rock should play three kicks in each selected bar')
   assert.ok(rock.notes.every(note => note.start >= 4 && note.start < 12), 'rock hits should stay in bars 2–3')
   assert.ok(rock.notes.some(note => note.start >= 4 && note.start < 8), 'rock should sound in bar 2')
   assert.ok(rock.notes.some(note => note.start >= 8 && note.start < 12), 'rock should sound in bar 3')
@@ -132,19 +226,36 @@ test('previews, saves, mutes, reopens, and exports a bar-ranged drum accompanime
   await page.reload()
   await page.getByRole('button', { name: '重新打开作品' }).click()
   await expect(page.getByLabel('鼓组类型')).toHaveValue('rock')
-  await expect(page.getByLabel('鼓组速度 BPM')).toHaveValue('110')
+  await expect(page.getByLabel('鼓组速度 BPM')).toHaveValue('90')
   await expect(page.getByRole('button', { name: '取消鼓轨静音' })).toBeVisible()
   const [midiDownload] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
   ])
   const exported = inspectMidi(await readFile(await midiDownload.path()))
-  const exportedLead = exported.tracks.find(track => track.name === 'Morning Sketch - Melody')
+  const exportedLead = exported.tracks.find(track => track.name === leadName)
   const exportedDrums = exported.tracks.find(track => track.name === '鼓组伴奏')
   assert.ok(exportedDrums?.notes.length)
   assert.ok(exportedDrums.notes.every(note => note.channel === 9 && note.tick >= 4 * exported.division && note.tick < 12 * exported.division))
-  assert.equal(exported.bpm, 110)
-  assert.deepEqual(exportedLead.notes, baseline.tracks.find(track => track.name === 'Morning Sketch - Melody').notes,
+  assert.equal(exported.bpm, 90)
+  assert.deepEqual(exportedLead.notes, baseline.tracks.find(track => track.name === leadName).notes,
     'MIDI export must preserve all original melody note events')
+
+  const [mutedWavDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 WAV', exact: true }).click(),
+  ])
+  const mutedWav = await readFile(await mutedWavDownload.path())
+  assert.ok(inspectWav(mutedWav).peak > 100, 'muting drums should leave the melody audible')
+  assert.notEqual(createHash('sha256').update(mutedWav).digest('hex'),
+    createHash('sha256').update(drumsEnabledWav).digest('hex'), 'WAV export must honor the drum track mute control')
+  await Promise.all([
+    midiDownload.saveAs(testInfo.outputPath('摇滚鼓伴奏.mid')),
+    drumsEnabledDownload.saveAs(testInfo.outputPath('摇滚鼓伴奏.wav')),
+    mutedWavDownload.saveAs(testInfo.outputPath('鼓轨静音.wav')),
+  ])
+  await panel.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('鼓伴奏编辑器.png') })
+  console.log(`真实试听通过：流行/摇滚/变速摇滚 PCM 峰值 ${[popPlayback, rockPlayback, slowerPlayback].map(result => result.peak.toFixed(4)).join('/')}；110→90 BPM 同步；WAV ${drumsEnabledAudio.duration.toFixed(2)} 秒，峰值 ${drumsEnabledAudio.peak}；MIDI 第 10 通道，${exportedDrums.notes.length} 个鼓点。`)
   if (process.env.DRUM_ACCOMPANIMENT_MIDI_OUTPUT) await midiDownload.saveAs(process.env.DRUM_ACCOMPANIMENT_MIDI_OUTPUT)
 })

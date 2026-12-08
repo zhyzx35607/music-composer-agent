@@ -1,6 +1,8 @@
 import { measureBeats, type DrumAccompanimentConfig, type Score, type Track } from './score'
 
 export const DRUM_ACCOMPANIMENT_TRACK = '鼓组伴奏'
+export const DRUM_ACCOMPANIMENT_GENERATOR = 'music-composer-agent/drum-accompaniment:v1'
+export const DRUM_ACCOMPANIMENT_MIDI_MARKER = DRUM_ACCOMPANIMENT_GENERATOR
 
 export function defaultDrumAccompaniment(score: Score): DrumAccompanimentConfig {
   return {
@@ -16,6 +18,7 @@ export function defaultDrumAccompaniment(score: Score): DrumAccompanimentConfig 
 }
 
 export function createDrumTrack(score: Score, settings: DrumAccompanimentConfig): Track {
+  if (score.time_signature !== '4/4') throw new Error('鼓组伴奏首版仅支持 4/4 拍作品')
   const beatsPerBar = measureBeats(score.time_signature)
   const firstBeat = (settings.startBar - 1) * beatsPerBar
   const lastBeat = Math.min(settings.endBar * beatsPerBar, score.total_beats)
@@ -27,19 +30,25 @@ export function createDrumTrack(score: Score, settings: DrumAccompanimentConfig)
     notes.push({ pitch, start: absoluteBeat, duration: 0.1, velocity })
   }
 
-  if (settings.enabled) {
-    const quarterCount = Math.ceil(beatsPerBar)
-    const kickBeats = settings.pattern === 'pop' ? [0, 2] : [0, 1.5, 2, 3]
+  if (settings.enabled && settings.volume > 0) {
     for (let bar = settings.startBar; bar <= settings.endBar; bar++) {
       const offset = (bar - settings.startBar) * beatsPerBar
-      for (const beat of kickBeats) hit(36, offset, beat, beat === 0 ? 1 : 0.9)
-      const snareBeats = quarterCount >= 4 ? [1, 3] : [1]
-      for (const beat of snareBeats) hit(38, offset, beat, beat === 3 ? 0.98 : 0.88)
-      for (let beat = 0; beat < beatsPerBar; beat += 0.5) {
-        const rockAccent = settings.pattern === 'rock' && beat % 1 === 0 ? 0.92 : 0.7
-        hit(42, offset, beat, beat % 1 === 0 ? rockAccent : 0.58)
+      if (settings.pattern === 'light') {
+        for (const beat of [0, 2]) hit(36, offset, beat, beat === 0 ? 1 : 0.88)
+        for (const beat of [1, 3]) hit(37, offset, beat, 0.82)
+        for (let beat = 0; beat < beatsPerBar; beat++) hit(42, offset, beat, beat === 0 || beat === 2 ? 0.58 : 0.48)
+      } else {
+        const kickBeats = settings.pattern === 'pop' ? [0, 2] : [0, 1.5, 2.5]
+        for (const beat of kickBeats) hit(36, offset, beat, beat === 0 ? 1 : 0.88)
+        for (const beat of [1, 3]) hit(38, offset, beat, beat === 1 ? 0.84 : 0.9)
+        for (let beat = 0; beat < beatsPerBar; beat += 0.5) {
+          const accented = beat % 1 === 0
+          const openHat = settings.pattern === 'pop' && bar % 2 === 0 && beat === 3.5
+          if (!openHat) hit(42, offset, beat, accented ? (settings.pattern === 'rock' ? 0.76 : 0.64) : 0.48)
+        }
+        if (settings.pattern === 'pop' && bar % 2 === 0) hit(46, offset, 3.5, 0.62)
+        if (settings.pattern === 'rock' && bar % 4 === 1) hit(49, offset, 0, 0.86)
       }
-      if (settings.pattern === 'rock' && bar === settings.startBar) hit(49, offset, 0, 0.78)
     }
   }
 
@@ -51,19 +60,23 @@ export function createDrumTrack(score: Score, settings: DrumAccompanimentConfig)
     channel: 9,
     program: 0,
     is_drum: true,
+    generated_by: DRUM_ACCOMPANIMENT_GENERATOR,
     notes,
   }
 }
 
 export function withDrumAccompaniment(score: Score, settings: DrumAccompanimentConfig): Score {
-  const tracks = score.tracks.filter(track => track.name !== DRUM_ACCOMPANIMENT_TRACK)
-  if (tracks.length >= 32) throw new Error('作品已有 32 条轨道，无法再添加鼓轨')
+  const tracks = [...score.tracks]
+  const targetIndex = tracks.findIndex(track => track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR)
+  if (targetIndex < 0 && tracks.length >= 32) throw new Error('作品已有 32 条轨道，无法再添加鼓轨')
   const track = createDrumTrack(score, settings)
+  if (targetIndex >= 0) tracks[targetIndex] = track
+  else tracks.push(track)
   return {
     ...score,
     tempo_bpm: settings.bpm,
     duration_seconds: score.total_beats * 60 / settings.bpm,
-    tracks: [...tracks, track],
+    tracks,
     drum_accompaniment: { ...settings },
   }
 }

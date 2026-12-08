@@ -1,8 +1,9 @@
 import { withTiming, type Note, type Score, type Track } from './score'
+import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_MIDI_MARKER } from './drumAccompaniment'
 
 const instruments = ['piano', 'electric', 'strings', 'bass', 'drums'] as const
 
-type MidiEvent = { tick: number; kind: 'on' | 'off' | 'program' | 'name' | 'tempo' | 'meter'; channel?: number; pitch?: number; velocity?: number; program?: number; text?: string; tempo?: number; meter?: string }
+type MidiEvent = { tick: number; kind: 'on' | 'off' | 'program' | 'name' | 'generator' | 'tempo' | 'meter'; channel?: number; pitch?: number; velocity?: number; program?: number; text?: string; tempo?: number; meter?: string }
 
 function readVlq(view: DataView, cursor: { value: number }, end: number) {
   let result = 0
@@ -41,6 +42,9 @@ function readTrack(view: DataView, start: number, length: number): MidiEvent[] {
       if (cursor.value + size > end) throw new Error('MIDI meta event exceeds its track')
       const payload = new Uint8Array(view.buffer, view.byteOffset + cursor.value, size)
       if (type === 0x03) events.push({ tick, kind: 'name', text: decodeText(payload) })
+      else if (type === 0x7f && decodeText(payload) === DRUM_ACCOMPANIMENT_MIDI_MARKER) {
+        events.push({ tick, kind: 'generator', text: DRUM_ACCOMPANIMENT_GENERATOR })
+      }
       else if (type === 0x51 && size === 3) events.push({ tick, kind: 'tempo', tempo: (payload[0] << 16) | (payload[1] << 8) | payload[2] })
       else if (type === 0x58 && size >= 2) events.push({ tick, kind: 'meter', meter: `${payload[0]}/${2 ** payload[1]}` })
       cursor.value += size
@@ -115,6 +119,7 @@ export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score
   sourceTracks.forEach((events, sourceIndex) => {
     const sorted = events.slice().sort((a, b) => a.tick - b.tick)
     const names = sorted.filter(event => event.kind === 'name').map(event => event.text).filter(Boolean)
+    const generatedBy = sorted.find(event => event.kind === 'generator')?.text
     const baseName = names[0] || (trackCount === 1 ? title.replace(/\.midi?$/i, '') : `Track ${sourceIndex + 1}`)
     const programs = new Map<number, number>()
     const active = new Map<string, Array<{ tick: number; velocity: number; program: number }>>()
@@ -154,7 +159,8 @@ export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score
       const program = [...sorted].filter(event => event.kind === 'program' && event.channel === channel && event.tick <= Math.max(...channelNotes.map(note => note.start * division))).at(-1)?.program ?? 0
       const details = voiceDetails(program, channel)
       tracks.push({ name: channels.size > 1 ? `${baseName} · ch ${channel + 1}` : baseName, role: details.role,
-        instrument: details.instrument, channel, program, is_drum: details.is_drum, notes: channelNotes })
+        instrument: details.instrument, channel, program, is_drum: details.is_drum,
+        ...(generatedBy && details.is_drum ? { generated_by: generatedBy } : {}), notes: channelNotes })
       scoreTrackSources.push(sourceIndex)
       scoreTrackChannels.push(channel)
     }

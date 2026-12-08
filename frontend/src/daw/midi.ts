@@ -1,5 +1,6 @@
 import { parseMeter, type Score, type Track } from './score'
 import { flattenArrangement, type SongArrangement } from './sectionArranger'
+import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_MIDI_MARKER } from './drumAccompaniment'
 
 const encoder = new TextEncoder()
 const bytes = (text: string) => Array.from(encoder.encode(text))
@@ -144,6 +145,7 @@ function encodeRawEvents(events: SourceEvent[]) {
 function encodeTrack(track: Track, division: number, scoreEnd: number) {
   const tick = (beat: number) => Math.round(beat * division)
   const events: Event[] = [[0, 0, textMeta(3, track.name)]]
+  if (track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR) events.push([0, 1, textMeta(0x7f, DRUM_ACCOMPANIMENT_MIDI_MARKER)])
   if (!track.is_drum) events.push([0, 1, [192 | track.channel, track.program]])
   let trackEnd = scoreEnd
   for (const note of track.notes) {
@@ -188,6 +190,11 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
     for (const trackIndex of trackIndexes) {
       const track = score.tracks[trackIndex]
       const oldChannel = source.score_track_channels[trackIndex]
+      if (track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR &&
+          !events.some(event => event.data[0] === 0xff && event.data[1] === 0x7f &&
+            event.data.slice(3).join(',') === bytes(DRUM_ACCOMPANIMENT_MIDI_MARKER).join(','))) {
+        inserted.push({ tick: 0, order: -2, data: textMeta(0x7f, DRUM_ACCOMPANIMENT_MIDI_MARKER) })
+      }
       if (track.channel !== oldChannel) {
         for (let index = kept.length - 1; index >= 0; index--) {
           if (kept[index].channel === oldChannel && kept[index].command === 0xc) kept.splice(index, 1)

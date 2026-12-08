@@ -10,7 +10,7 @@ import ChordSheetPanel from './ChordSheetPanel'
 import SectionArrangerPanel from './SectionArrangerPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
-import { DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
+import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeMidi } from './midi'
@@ -33,7 +33,7 @@ const mutedFor = (score: Score, settings: TrackMixSettings) => {
   return new Set(controls.flatMap((control, index) => control.muted || control.volume === 0 || (soloActive && !control.solo) ? [index] : []))
 }
 const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSettings(score,
-  score.tracks.map(track => ({ volume: 1, muted: track.name === DRUM_ACCOMPANIMENT_TRACK && score.drum_accompaniment?.muted === true, solo: false })))
+  score.tracks.map(track => ({ volume: 1, muted: track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR && score.drum_accompaniment?.muted === true, solo: false })))
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || 'score'
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -106,7 +106,7 @@ export default function Workstation() {
     const bars = Math.max(1, Math.ceil(score.total_beats / measureBeats(score.time_signature)))
     setChordConfig(current => resizeChordConfig(current, bars))
   }, [score.total_beats, score.time_signature])
-  const drumTrackIndex = score.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
+  const drumTrackIndex = score.tracks.findIndex(track => track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR)
   const drumPanelScore = useMemo(() => {
     const control = trackMix[drumTrackIndex]
     if (!score.drum_accompaniment || !control || control.muted === score.drum_accompaniment.muted) return score
@@ -245,7 +245,7 @@ export default function Workstation() {
   const previewDrumAccompaniment = (settings: DrumAccompanimentConfig) => {
     try {
       const target = withDrumAccompaniment(playbackScore, settings)
-      const drumIndex = target.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
+      const drumIndex = target.tracks.findIndex(track => track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR)
       const controls = normalizeTrackMixSettings(target, trackMix)
       if ((!settings.enabled || settings.muted) && drumIndex >= 0) controls[drumIndex] = { ...controls[drumIndex], muted: true }
       const startBeat = (settings.startBar - 1) * measureBeats(target.time_signature)
@@ -260,17 +260,17 @@ export default function Workstation() {
       stop()
       commit(next)
       const controls = normalizeTrackMixSettings(next, trackMix)
-      const drumIndex = next.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
+      const drumIndex = next.tracks.findIndex(track => track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR)
       if (drumIndex >= 0) controls[drumIndex] = { ...controls[drumIndex], muted: settings.muted }
       setTrackMix(controls)
-      setTrackIndex(next.tracks.length - 1)
+      setTrackIndex(drumIndex >= 0 ? drumIndex : Math.max(0, next.tracks.length - 1))
       setPosition(0)
       setError('')
       notify('鼓轨已加入作品；点击“保存作品”后可在之后重新打开')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法保存鼓组伴奏') }
   }
   const setDrumMuted = (value: boolean) => {
-    const drumIndex = score.tracks.findIndex(track => track.name === DRUM_ACCOMPANIMENT_TRACK)
+    const drumIndex = score.tracks.findIndex(track => track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR)
     if (drumIndex < 0) return
     updateTrackMix(trackMix.map((control, index) => index === drumIndex ? { ...control, muted: value } : control))
     if (score.drum_accompaniment) setScore({ ...score, drum_accompaniment: { ...score.drum_accompaniment, muted: value } })
