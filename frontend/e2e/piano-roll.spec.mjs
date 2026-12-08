@@ -36,6 +36,7 @@ function inspectMidi(bytes) {
     let name = ''
     const notes = []
     const tempos = []
+    const programChanges = []
     const active = new Map()
 
     while (cursor.offset < end) {
@@ -66,6 +67,10 @@ function inspectMidi(bytes) {
       const channel = status & 0x0f
       const pitch = bytes[cursor.offset++]
       const velocity = kind === 0xc0 || kind === 0xd0 ? 0 : bytes[cursor.offset++]
+      if (kind === 0xc0) {
+        programChanges.push({ tick, channel, program: pitch })
+        continue
+      }
       if (kind !== 0x80 && kind !== 0x90) continue
       const key = `${channel}:${pitch}`
       const queue = active.get(key) ?? []
@@ -78,7 +83,7 @@ function inspectMidi(bytes) {
     }
 
     notes.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch)
-    tracks.push({ name, notes, tempos })
+    tracks.push({ name, notes, tempos, programChanges })
     offset = end
   }
 
@@ -91,6 +96,10 @@ function noteEvents(track) {
 
 function tempoEvents(midi) {
   return midi.tracks.flatMap((track, index) => track.tempos.map((tempo) => ({ track: index, ...tempo })))
+}
+
+function trackMetadata(midi) {
+  return midi.tracks.map(({ name, programChanges }) => ({ name, programChanges }))
 }
 
 test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', async ({ page }) => {
@@ -186,6 +195,7 @@ test('imports, edits, auditions, saves, reopens, and exports a MIDI melody', asy
   const exportedMidi = inspectMidi(await readFile(await download.path()))
   expect(exportedMidi.format).toBe(sourceMidi.format)
   expect(exportedMidi.division).toBe(sourceMidi.division)
+  expect(trackMetadata(exportedMidi)).toEqual(trackMetadata(sourceMidi))
   expect(tempoEvents(exportedMidi)).toEqual(tempoEvents(sourceMidi))
 
   const exportedMelody = exportedMidi.tracks.find((track) => track.name === 'Morning Sketch - Melody')
@@ -291,5 +301,16 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   await expect(rangeFields.nth(1).locator('b')).toHaveText('G5')
   await expect(rangeFields.nth(2).locator('b')).toHaveText('0 个音符')
   await expect(page.getByText(/原版 · 雨后小路·八小节旋律 · \d+ 个音符/)).toBeVisible()
+  await expect(page.getByRole('button', { name: sourceDrums.name, exact: true })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
+
+  const [roundTripDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
+  ])
+  const roundTripMidi = inspectMidi(await readFile(await roundTripDownload.path()))
+  expect(trackMetadata(roundTripMidi)).toEqual(trackMetadata(exportedMidi))
+  expect(tempoEvents(roundTripMidi)).toEqual(tempoEvents(exportedMidi))
+  expect(roundTripMidi.tracks.map(noteEvents)).toEqual(exportedMidi.tracks.map(noteEvents))
   expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
 })
