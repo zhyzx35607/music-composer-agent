@@ -28,6 +28,25 @@ npm run dev
 python scripts/smoke_drum_accompaniment.py
 ```
 
+### 按小节添加钢琴和弦
+
+在工作站载入旋律后，使用“和弦伴奏”面板选择调性和 C2 至 C5 音区，并为每个小节填写 C、Am、F、G 等大三、小三或属七和弦。选择“柱式和弦”或“分解和弦”后点击“生成并试听”，伴奏会与原旋律和鼓轨按同一拍号、小节位置播放。伴奏会加入独立钢琴轨，可在钢琴卷帘中编辑音符、在“逐轨混音”中单独静音，修改和弦后重新生成也会更新该轨而不会留下副本。保存作品后，和弦设置、音符和静音状态均可在重新打开时恢复；“导出 MIDI”包含原轨和独立伴奏轨。
+
+运行浏览器端到端烟测可亲自填写八小节 C、Am、F、G，试听两种节奏型，保存重开并用 MIDI 读取器检查轨道、音符时间及原旋律：
+
+```sh
+cd frontend
+npm run test:e2e -- --grep "按小节生成柱式与分解和弦"
+```
+
+本地命令行也可为已有 MIDI 生成和弦轨：
+
+```sh
+python -m music_composer_agent.chord_accompaniment examples/melody.mid --chords "C Am F G" --style broken --out ./melody-with-chords.mid
+```
+
+附带的原创八小节示例为 [Afterglow 多轨 MIDI](examples/chord_accompaniment/afterglow.mid)，对应和弦进行是 C、Am、F、G 循环两次；生成方式与参数见[和弦伴奏模块说明](music_composer_agent/chord_accompaniment/README.md)。
+
 工作站也支持“添加伴奏乐队”：为每个 4/4 小节输入一个和弦，选择流行、摇滚或摇摆风格，设置速度和音量，然后试听。该功能会生成独立的贝斯、和弦和鼓轨，并可下载多轨 MIDI 和程序合成 WAV。
 
 ### 逐轨混音与 WAV 试听
@@ -41,6 +60,7 @@ python scripts/smoke_drum_accompaniment.py
 - 离线、可复现的原创编曲和乐理分析。
 - 浏览器多轨钢琴卷帘、原生音频合成、版本对比和 MIDI 导出。
 - 可调整并试听的流行、摇滚鼓组；鼓轨可保存、静音和单独导出。
+- 为已有旋律逐小节填写和弦，生成可编辑、可静音的柱式或分解钢琴伴奏轨。
 - 自动伴奏、旋律变奏、节奏录入、和弦谱与总谱导出。
 - 可选 Spring Boot API，支持 SQLite 历史记录、文件上传和 AI 编曲调度。
 
