@@ -112,3 +112,43 @@ def test_octave_dots_follow_tonic_octaves_across_key_boundaries() -> None:
         (60, 7, "b", 3),
         (62, 1, "", 4),
     ]
+
+
+def test_print_page_sizes_and_unaligned_declared_length_keep_notes_unchanged() -> None:
+    source = {
+        "title": "短句",
+        "total_beats": 4.1,
+        "tracks": [{"notes": [{"pitch": 60, "start": 0, "duration": 1}]}],
+    }
+    original = deepcopy(source)
+
+    for page_size in ("A3", "A4", "A5", "Letter", "Legal"):
+        numbered = build_numbered_score(source, page_size=page_size)
+        assert numbered["page_size"] == page_size
+        assert numbered["total_beats"] == 8
+        assert [
+            sum((Fraction(str(event["duration"])) for event in measure["events"]), Fraction())
+            for measure in numbered["measures"]
+        ] == [4, 4]
+        notes = [event for measure in numbered["measures"] for event in measure["events"] if event["pitch"] is not None]
+        assert [(event["pitch"], event["start"], event["duration"]) for event in notes] == [(60, 0, 1)]
+        rests = [event for measure in numbered["measures"] for event in measure["events"] if event["pitch"] is None]
+        assert sum(Fraction(str(event["duration"])) for event in rests) == 7
+        assert f"@page{{size:{page_size}" in render_html(numbered)
+
+    assert source == original
+
+
+def test_all_supported_note_values_keep_exact_duration_and_complete_bars() -> None:
+    values = [
+        (4, "whole", False), (3, "half", True), (2, "half", False),
+        (1.5, "quarter", True), (1, "quarter", False),
+        (0.75, "eighth", True), (0.5, "eighth", False),
+        (0.375, "16th", True), (0.25, "16th", False),
+    ]
+    for duration, note_type, dotted in values:
+        source = {"tracks": [{"notes": [{"pitch": 60, "start": 0, "duration": duration}]}]}
+        measure = build_numbered_score(source)["measures"][0]
+        first = measure["events"][0]
+        assert (first["pitch"], first["duration"], first["type"], first["dotted"]) == (60, duration, note_type, dotted)
+        assert sum(Fraction(str(event["duration"])) for event in measure["events"]) == 4

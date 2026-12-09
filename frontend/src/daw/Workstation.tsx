@@ -57,6 +57,13 @@ function saveBlob(blob: Blob, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const firstMelodyTrack = (score: Score) => Math.max(0, score.tracks.findIndex(track => !track.is_drum && track.notes.length > 0))
+const tonicFor = (score: Score) => {
+  const tonic = score.key.match(/^\s*([A-G](?:[#b♯♭])?)/i)?.[1].replace('♯', '#').replace('♭', 'b')
+  const normalized = tonic ? tonic[0].toUpperCase() + tonic.slice(1) : 'C'
+  return NUMBERED_SCORE_TONICS.some(([key]) => key === normalized) ? normalized : 'C'
+}
+
 function Radar({ values }: { values: Metrics }) {
   const center = 90, radius = 66
   const point = (index: number, scale: number) => {
@@ -77,20 +84,20 @@ function Radar({ values }: { values: Metrics }) {
   </div>
 }
 
-export default function Workstation() {
-  const [score, setScore] = useState<Score>(demoScore)
-  const [chordConfig, setChordConfig] = useState<ChordAccompanimentConfig>(() => defaultChordAccompaniment(demoScore()))
+export default function Workstation({ initialScore, showNumberedScore = false }: { initialScore?: Score; showNumberedScore?: boolean }) {
+  const [score, setScore] = useState<Score>(() => initialScore ?? demoScore())
+  const [chordConfig, setChordConfig] = useState<ChordAccompanimentConfig>(() => defaultChordAccompaniment(score))
   const [arrangement, setArrangement] = useState<SongArrangement>(emptyArrangement)
   const [past, setPast] = useState<Score[]>([])
   const [future, setFuture] = useState<Score[]>([])
-  const [trackIndex, setTrackIndex] = useState(0)
-  const [numberedScoreOpen, setNumberedScoreOpen] = useState(false)
-  const [numberedTrackIndex, setNumberedTrackIndex] = useState(0)
-  const [numberedTonic, setNumberedTonic] = useState('C')
+  const [trackIndex, setTrackIndex] = useState(() => firstMelodyTrack(score))
+  const [numberedScoreOpen, setNumberedScoreOpen] = useState(showNumberedScore)
+  const [numberedTrackIndex, setNumberedTrackIndex] = useState(() => firstMelodyTrack(score))
+  const [numberedTonic, setNumberedTonic] = useState(() => tonicFor(score))
   const [numberedPageSize, setNumberedPageSize] = useState<keyof typeof PRINT_PAGE_SIZES>('A4')
   const [numberedTitle, setNumberedTitle] = useState('')
-  const [numberedPreviewReady, setNumberedPreviewReady] = useState(false)
-  const [trackMix, setTrackMix] = useState<TrackMixSettings>(() => normalizeTrackMixSettings(demoScore(), emptyTrackMixSettings()))
+  const [numberedPreviewReady, setNumberedPreviewReady] = useState(showNumberedScore)
+  const [trackMix, setTrackMix] = useState<TrackMixSettings>(() => normalizeTrackMixSettings(score, emptyTrackMixSettings()))
   const [selection, setSelection] = useState<Selection | null>(null)
   const [snap, setSnap] = useState(.25)
   const [zoom, setZoom] = useState(30)
@@ -488,11 +495,11 @@ export default function Workstation() {
   }
   return <main className="daw min-h-screen bg-[#f6f7f9] px-3 py-4 text-slate-900 sm:px-5">
     <input className="hidden" ref={scoreFile} type="file" accept=".json,application/json" aria-label="打开乐谱或版本记录" onChange={event => void importJson(event.target.files?.[0])} />
-    <input className="hidden" ref={reportFile} type="file" accept=".json,application/json" aria-label="Open theory report" onChange={event => void importReport(event.target.files?.[0])} />
+    <input className="hidden" ref={reportFile} type="file" accept=".json,application/json" aria-label="打开理论分析报告" onChange={event => void importReport(event.target.files?.[0])} />
     <div className="mx-auto max-w-[1480px] space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center gap-3"><span className="rounded-xl bg-violet-600 p-2.5 text-white"><FileMusic size={21} /></span><div>
-          {titleEdit ? <form onSubmit={event => { event.preventDefault(); commit({ ...score, title: titleInput.trim() || 'Untitled' }); setTitleEdit(false) }}>
+          {titleEdit ? <form onSubmit={event => { event.preventDefault(); commit({ ...score, title: titleInput.trim() || '未命名作品' }); setTitleEdit(false) }}>
             <input autoFocus aria-label="作品标题" className="w-56 border-b border-violet-400 text-base font-bold outline-none" value={titleInput} onChange={event => setTitleInput(event.target.value)} />
           </form> : <button type="button" onClick={() => { setTitleInput(score.title); setTitleEdit(true) }} className="max-w-[60vw] truncate text-left font-bold hover:text-violet-700">{score.title} <span className="text-xs text-slate-400">✎</span></button>}
           <p className="text-xs text-slate-500">浏览器音乐工作站 · {score.key} · {score.style}</p>
@@ -509,8 +516,8 @@ export default function Workstation() {
           <button data-testid="numbered-score-toggle" className="tool" aria-expanded={numberedScoreOpen} onClick={() => {
             if (!numberedScoreOpen) {
               const selectedTrack = score.tracks[trackIndex]
-              const pitchedTrack = score.tracks.findIndex(track => !track.is_drum)
-              setNumberedTrackIndex(selectedTrack && !selectedTrack.is_drum ? trackIndex : Math.max(0, pitchedTrack))
+              setNumberedTrackIndex(selectedTrack && !selectedTrack.is_drum && selectedTrack.notes.length ? trackIndex : firstMelodyTrack(score))
+              setNumberedTonic(tonicFor(score))
               setNumberedPreviewReady(false)
             }
             setNumberedScoreOpen(open => !open)

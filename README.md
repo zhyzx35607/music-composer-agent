@@ -43,8 +43,6 @@ python3 -m music_composer_agent range-transpose examples/range_transpose/after-r
 python3 scripts/smoke_range_transpose.py
 ```
 
-Chromium 浏览器烟测记录（2026-12-09）：在 `frontend/` 执行 `npm run test:e2e -- e2e/piano-roll.spec.mjs --grep '分析目标音域' --trace off`，结果为 `1 passed (27.9s)`。测试使用上方的 `after-rain.mid` 在工作站中选中旋律轨，核对 C4–C5、3 个超界音、+2 半音候选及窄音域提示；分别触发原版与移调版试听，另存新版本并确认原作品和鼓轨未变。导出 MIDI、重新导入再导出后，逐音符核对节拍位置、时值、力度、声道与音高，并核对轨名、乐器程序和速度事件。自动化试听验证浏览器已调度 Web Audio 音源，不代表人工听感评估。
-
 如需检查速度变化的 MIDI 往返，可另打开 [examples/piano_roll/short-melody.mid](examples/piano_roll/short-melody.mid)。
 
 ## 工作站功能
@@ -62,9 +60,11 @@ npm run test:e2e -- e2e/metronome.spec.mjs
 
 ### 简谱预览与打印
 
-在工作站打开 [原创示例《窗沿的晴光》](examples/numbered_score/窗沿的晴光.music.json)，点击顶部“导出简谱”，选择“窗沿的晴光”旋律轨、主音、A4 或 Letter 页面尺寸，并可修改简谱标题。生成预览后，可下载自包含 HTML、导出 SVG，或用浏览器打印并另存为 PDF；导出的标题和格式不会修改原作品。
+在工作站点击“打开作品”，载入 [原创示例《窗沿的晴光》](examples/numbered_score/窗沿的晴光.music.json)，再点击顶部“导出简谱”。选择“窗沿的晴光”旋律轨、主音和页面尺寸，并可修改简谱标题；页面支持 A3、A4、A5、Letter 和 Legal。生成预览后，可下载自包含 HTML、导出 SVG，或用浏览器打印并另存为 PDF。对于已生成或历史列表中有真实 MIDI 的作品，也可在作品详情中点击“简谱预览”，直接载入该作品。
 
-首版支持单声部旋律、4/4 拍、全音符、二分音符、四分音符、八分音符、十六分音符及附点，可显示休止符、升降记号、八度点和跨小节延音。预览会标出重叠音符或无法准确表示的节奏所在位置，不会静默省略这些音符。原创示例首轨共两小节，第 1 小节从高音升 1、低八度 1 开始，随后休止 1 拍，再以 3 延音 2 拍跨入第 2 小节；第 2 小节先延音 2 拍，再奏附点升 4（1.5 拍）与降 3（0.5 拍）。两小节各为 4 拍，导出不会改动原作品。
+首版支持单声部旋律、4/4 拍、全音符、二分音符、四分音符、八分音符、十六分音符及附点，可显示休止符、升降记号、八度点和跨小节延音。重叠音符、三连音等无法准确表示的节奏会提示小节与拍点并阻止导出；鼓轨和非 4/4 拍作品暂不支持。主音按大调音阶决定数字与升降记号，只改变记谱，不会移调或修改原作品音符。
+
+原创示例首轨共两小节，第 1 小节从高音升 1、低八度 1 开始，随后休止 1 拍，再以 3 延音 2 拍跨入第 2 小节；第 2 小节先延音 2 拍，再奏附点升 4（1.5 拍）与降 3（0.5 拍）。两小节各为 4 拍，合计 8 拍。
 
 也可从命令行导出示例，轨道编号从 0 开始：
 
@@ -84,7 +84,7 @@ npm run e2e:install
 npm run test:e2e -- e2e/numbered-score.spec.mjs
 ```
 
-Playwright 会自动启动 Vite 并导入仓库内的原创示例，无需启动后端或配置 API。测试会在编辑器中选择轨道、核对原创首轨两个小节的音符、休止与时值，下载并解析自包含 HTML/SVG，再离线打开确认无需网络资源。它也会实际调用 Chromium 打印、核对打印样式并生成 PDF；下载文件和 PDF 保存在 `frontend/test-results/`。系统打印对话框和实体打印机不属于无界面测试范围。另三项错误输入分别验证重叠音符、不支持时值和非节拍线起点的中文位置提示会阻止预览导出，切换到有效轨道后可恢复。
+Playwright 会自动启动 Vite 并导入仓库内的原创示例，无需启动后端或配置 API。测试会在编辑器中选择轨道、核对原创首轨两个小节的音符、休止与时值，下载并解析自包含 HTML/SVG，再离线打开确认无需网络资源。它也会实际调用 Chromium 打印、核对打印样式并生成 PDF；下载文件和 PDF 保存在 `frontend/test-results/`。系统打印对话框和实体打印机不属于无界面测试范围。错误输入会验证重叠音符、不支持时值和非节拍线起点的中文位置提示阻止导出，切换到有效轨道后可恢复。
 
 也可运行精简的命令行冒烟检查，逐小节核对总拍数与记谱要素，并实际导出自包含 HTML、SVG，检查页面声明与 SVG 结构：
 
@@ -92,7 +92,7 @@ Playwright 会自动启动 Vite 并导入仓库内的原创示例，无需启动
 python3 scripts/smoke_numbered_score.py
 ```
 
-简谱验证记录（2026-12-09）：`npm run test:e2e -- e2e/numbered-score.spec.mjs e2e/metronome.spec.mjs` 通过 5 项真实浏览器测试；`npm test` 通过 126 项前端测试；Python 导出测试通过 6 项，简谱命令行冒烟与 Ruff 检查通过，`npm run build` 成功。两条新增的诊断位置回归测试也分别单独运行并通过。评审反馈中“先前失败的两项测试”未附用例名或原始输出，现存历史和测试日志不能确定其身份，故不能把这两条新回归测试冒称为原失败用例；本轮全量前端测试无失败。
+逐小节的音符与时值核对表、命令行 HTML/SVG 示例见[简谱原创示例说明](examples/numbered_score/README.md)。
 
 ### 和弦谱
 
@@ -153,7 +153,7 @@ python3 -m music_composer_agent.chord_accompaniment examples/melody.mid \
 
 ### 逐轨混音与 WAV
 
-“逐轨混音”面板可分别调节音量、静音或独奏，播放时立即应用设置。混音状态与乐谱分开保存在当前浏览器，重新打开作品后仍可恢复。WAV 导出使用当前混音，规格为 22.05 kHz、16-bit 单声道 PCM。浏览器在本地合成钢琴、电钢琴、合成弦乐、合成贝斯和电子打击声，不依赖 SoundFont 或采样数据集。原创三轨示例及试听文件见 [examples/track_mix](examples/track_mix/)。
+“逐轨混音”面板可分别调节音量、静音或独奏，播放时立即应用设置。混音状态与乐谱分开保存在当前浏览器，重新打开作品后仍可恢复。WAV 导出使用当前混音，规格为 22.05 kHz、16 位单声道 PCM。浏览器在本地合成钢琴、电钢琴、合成弦乐、合成贝斯和电子打击声，不依赖 SoundFont 或采样数据集。原创三轨示例及试听文件见 [examples/track_mix](examples/track_mix/)。
 
 ## 更多功能
 
@@ -203,7 +203,7 @@ python3 -m music_composer_agent.melody_variations examples/original-melody.mid -
 
 ```sh
 python3 -m pip install -e .
-music-composer export-leadsheet examples/melody.mid --format musicxml --out melody.musicxml --key "C major" --section 1=Intro --section 3=Bridge
+music-composer export-leadsheet examples/melody.mid --format musicxml --out melody.musicxml --key "C major" --section 1=主歌 --section 3=桥段
 music-composer export-leadsheet examples/melody.mid --format svg --out melody.svg --composer "作曲者"
 ```
 

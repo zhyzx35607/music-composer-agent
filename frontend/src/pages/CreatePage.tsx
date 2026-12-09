@@ -287,7 +287,7 @@ export default function CreatePage() {
           <CaptionDisplay caption={currentVersion.caption} />
           <AudioPlayer audioUrl={currentVersion.audio_url} mock={currentVersion.mock} />
           <div className="flex justify-center">
-            <DownloadButtons midiUrl={currentVersion.midi_url} audioUrl={currentVersion.audio_url} mock={currentVersion.mock} />
+            <DownloadButtons midiUrl={currentVersion.midi_url} audioUrl={currentVersion.audio_url} title={currentVersion.plan.theme} scoreKey={currentVersion.plan.key} mock={currentVersion.mock} />
           </div>
           <FeedbackSection
             onRevise={handleRevise}

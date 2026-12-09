@@ -54,7 +54,7 @@ def _beat(value: Any, location: str | None, label: str) -> Fraction:
     grid_ticks = round(exact * GRID)
     snapped = Fraction(grid_ticks, GRID)
     if abs(float(exact - snapped)) > 1e-6:
-        raise ValueError(f"{location}：{label}不在十六分音符节拍网格上")
+        raise ValueError(f"{location}：{label}不在支持的节拍网格上（1/8 拍）")
     return snapped
 
 
@@ -172,8 +172,8 @@ def build_numbered_score(
         raise ValueError("所选轨道数据无效")  # noqa: TRY004
     if selected.get("is_drum") is True:
         raise ValueError("简谱导出不支持打击乐轨道，请选择旋律轨道")
-    if page_size not in {"A4", "Letter"}:
-        raise ValueError("页面尺寸须为 A4 或 Letter")
+    if page_size not in {"A3", "A4", "A5", "Letter", "Legal"}:
+        raise ValueError("页面尺寸须为 A3、A4、A5、Letter 或 Legal")
 
     raw_notes = selected.get("notes")
     if not isinstance(raw_notes, list):
@@ -205,7 +205,8 @@ def build_numbered_score(
     end_position = max(note["end"] for note in notes)
     declared_end = score.get("total_beats", 0)
     if isinstance(declared_end, (int, float)) and not isinstance(declared_end, bool) and math.isfinite(declared_end):
-        end_position = max(end_position, _beat(declared_end, "作品结尾", "总时长"))
+        # 总长度只确定尾部要补多少完整小节，不改变音符节拍。
+        end_position = max(end_position, Fraction(str(declared_end)))
     measure_count = max(1, math.ceil(end_position / BEATS_PER_BAR))
     measure_notes: list[list[dict[str, Any]]] = [[] for _ in range(measure_count)]
 

@@ -89,7 +89,10 @@ def main(argv: list[str] | None = None) -> None:
     )
     numbered.add_argument("--title", help="乐谱标题；默认沿用作品标题")
     numbered.add_argument(
-        "--page-size", choices=("A4", "Letter"), default="A4", help="打印页面尺寸"
+        "--page-size",
+        choices=("A3", "A4", "A5", "Letter", "Legal"),
+        default="A4",
+        help="打印页面尺寸",
     )
     numbered.add_argument(
         "--format", choices=("html", "svg"), default="html", help="输出 HTML 或 SVG 文件"

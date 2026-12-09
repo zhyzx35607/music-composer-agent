@@ -8,12 +8,12 @@ type MidiEvent = { tick: number; kind: 'on' | 'off' | 'program' | 'name' | 'gene
 function readVlq(view: DataView, cursor: { value: number }, end: number) {
   let result = 0
   for (let i = 0; i < 4; i++) {
-    if (cursor.value >= end) throw new Error('Unexpected end of MIDI event')
+    if (cursor.value >= end) throw new Error('MIDI 音乐事件数据不完整')
     const byte = view.getUint8(cursor.value++)
     result = (result << 7) | (byte & 0x7f)
     if (!(byte & 0x80)) return result
   }
-  throw new Error('Invalid MIDI variable-length value')
+  throw new Error('MIDI 变长数值格式无效')
 }
 
 function decodeText(bytes: Uint8Array) {
@@ -32,14 +32,14 @@ function readTrack(view: DataView, start: number, length: number): MidiEvent[] {
     let status = view.getUint8(cursor.value)
     if (status & 0x80) { cursor.value++; running = status < 0xf0 ? status : 0 }
     else {
-      if (!running) throw new Error('MIDI event is missing a status byte')
+      if (!running) throw new Error('MIDI 音乐事件缺少状态字节')
       status = running
     }
     if (status === 0xff) {
-      if (cursor.value >= end) throw new Error('Unexpected end of MIDI meta event')
+      if (cursor.value >= end) throw new Error('MIDI 元事件数据不完整')
       const type = view.getUint8(cursor.value++)
       const size = readVlq(view, cursor, end)
-      if (cursor.value + size > end) throw new Error('MIDI meta event exceeds its track')
+      if (cursor.value + size > end) throw new Error('MIDI 元事件超出轨道范围')
       const payload = new Uint8Array(view.buffer, view.byteOffset + cursor.value, size)
       if (type === 0x03) events.push({ tick, kind: 'name', text: decodeText(payload) })
       else if (type === 0x7f && decodeText(payload) === DRUM_ACCOMPANIMENT_MIDI_MARKER) {
@@ -53,14 +53,14 @@ function readTrack(view: DataView, start: number, length: number): MidiEvent[] {
     }
     if (status === 0xf0 || status === 0xf7) {
       cursor.value += readVlq(view, cursor, end)
-      if (cursor.value > end) throw new Error('MIDI system event exceeds its track')
+      if (cursor.value > end) throw new Error('MIDI 系统事件超出轨道范围')
       running = 0
       continue
     }
     const command = status >> 4
     const channel = status & 0x0f
     const oneByte = command === 0xc || command === 0xd
-    if (cursor.value + (oneByte ? 1 : 2) > end) throw new Error('MIDI channel event exceeds its track')
+    if (cursor.value + (oneByte ? 1 : 2) > end) throw new Error('MIDI 通道事件超出轨道范围')
     const first = view.getUint8(cursor.value++)
     const second = oneByte ? 0 : view.getUint8(cursor.value++)
     if (command === 0x9 && second > 0) events.push({ tick, kind: 'on', channel, pitch: first, velocity: second })
@@ -79,28 +79,28 @@ const voiceDetails = (program: number, channel: number) => {
 }
 
 /** Read note events from a Standard MIDI File without a server or third-party package. */
-export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score {
-  if (buffer.byteLength < 14) throw new Error('This file is too small to be a MIDI file')
+export function parseMidi(buffer: ArrayBuffer, title = '导入的旋律'): Score {
+  if (buffer.byteLength < 14) throw new Error('文件内容不足，无法读取为 MIDI 文件')
   const view = new DataView(buffer)
   const ascii = (offset: number) => String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3))
-  if (ascii(0) !== 'MThd') throw new Error('Choose a Standard MIDI (.mid or .midi) file')
+  if (ascii(0) !== 'MThd') throw new Error('请选择标准 MIDI 文件（.mid 或 .midi）')
   const headerLength = view.getUint32(4)
-  if (headerLength < 6 || 8 + headerLength > buffer.byteLength) throw new Error('Invalid MIDI header')
+  if (headerLength < 6 || 8 + headerLength > buffer.byteLength) throw new Error('MIDI 文件头无效')
   const format = view.getUint16(8)
   const trackCount = view.getUint16(10)
   const division = view.getUint16(12)
-  if (format > 1) throw new Error('MIDI format 2 patterns are not supported')
-  if (!division || division & 0x8000) throw new Error('SMPTE-timed MIDI files are not supported')
-  if (!trackCount || trackCount > 128) throw new Error('MIDI file contains an unsupported number of tracks')
+  if (format > 1) throw new Error('暂不支持 MIDI 格式 2 的独立片段')
+  if (!division || division & 0x8000) throw new Error('暂不支持使用 SMPTE 时间码的 MIDI 文件')
+  if (!trackCount || trackCount > 128) throw new Error('MIDI 文件的轨道数量不受支持')
 
   const sourceTracks: MidiEvent[][] = []
   const sourceChunks: string[] = []
   const globalEvents: MidiEvent[] = []
   let offset = 8 + headerLength
   for (let index = 0; index < trackCount; index++) {
-    if (offset + 8 > buffer.byteLength || ascii(offset) !== 'MTrk') throw new Error('Invalid MIDI track header')
+    if (offset + 8 > buffer.byteLength || ascii(offset) !== 'MTrk') throw new Error('MIDI 轨道头无效')
     const size = view.getUint32(offset + 4)
-    if (offset + 8 + size > buffer.byteLength) throw new Error('MIDI track is truncated')
+    if (offset + 8 + size > buffer.byteLength) throw new Error('MIDI 轨道数据不完整')
     const events = readTrack(view, offset + 8, size)
     sourceTracks.push(events)
     sourceChunks.push(toBase64(new Uint8Array(buffer, offset, size + 8)))
@@ -120,7 +120,7 @@ export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score
     const sorted = events.slice().sort((a, b) => a.tick - b.tick)
     const names = sorted.filter(event => event.kind === 'name').map(event => event.text).filter(Boolean)
     const generatedBy = sorted.find(event => event.kind === 'generator')?.text
-    const baseName = names[0] || (trackCount === 1 ? title.replace(/\.midi?$/i, '') : `Track ${sourceIndex + 1}`)
+    const baseName = names[0] || (trackCount === 1 ? title.replace(/\.midi?$/i, '') : `轨道 ${sourceIndex + 1}`)
     const programs = new Map<number, number>()
     const active = new Map<string, Array<{ tick: number; velocity: number; program: number }>>()
     const notes = new Map<number, Note[]>()
@@ -158,18 +158,18 @@ export function parseMidi(buffer: ArrayBuffer, title = 'Imported melody'): Score
       if (!channelNotes.length) continue
       const program = [...sorted].filter(event => event.kind === 'program' && event.channel === channel && event.tick <= Math.max(...channelNotes.map(note => note.start * division))).at(-1)?.program ?? 0
       const details = voiceDetails(program, channel)
-      tracks.push({ name: channels.size > 1 ? `${baseName} · ch ${channel + 1}` : baseName, role: details.role,
+      tracks.push({ name: channels.size > 1 ? `${baseName} · 通道 ${channel + 1}` : baseName, role: details.role,
         instrument: details.instrument, channel, program, is_drum: details.is_drum,
         ...(generatedBy && details.is_drum ? { generated_by: generatedBy } : {}), notes: channelNotes })
       scoreTrackSources.push(sourceIndex)
       scoreTrackChannels.push(channel)
     }
   })
-  if (!tracks.length) throw new Error('No playable notes were found in this MIDI file')
+  if (!tracks.length) throw new Error('这份 MIDI 文件中没有可播放的音符')
   const endBeat = tracks.flatMap(track => track.notes).reduce((end, note) => Math.max(end, note.start + note.duration), 0)
-  const score: Score = { version: '1.0', title: title.replace(/\.midi?$/i, '') || 'Imported melody',
-    description: 'Imported from a local MIDI file', tempo_bpm: tempoBpm, duration_seconds: 0, key: 'C major',
-    time_signature: meter, ticks_per_beat: 480, total_beats: Math.max(1, endBeat), style: 'Imported MIDI', mood: ['original'],
+  const score: Score = { version: '1.0', title: title.replace(/\.midi?$/i, '') || '导入的旋律',
+    description: '从 MIDI 文件导入的作品', tempo_bpm: tempoBpm, duration_seconds: 0, key: 'C major',
+    time_signature: meter, ticks_per_beat: 480, total_beats: Math.max(1, endBeat), style: '导入的 MIDI', mood: ['original'],
     chord_progression: ['N.C.'], tracks,
     midi_source: { format: format as 0 | 1, division, track_chunks: sourceChunks,
       score_track_sources: scoreTrackSources, score_track_channels: scoreTrackChannels },

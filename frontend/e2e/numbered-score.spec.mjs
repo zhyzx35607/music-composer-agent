@@ -12,6 +12,7 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/#/workstation')
   await page.getByLabel('打开乐谱或版本记录').setInputFiles(examplePath)
+  await expect(page.getByRole('button', { name: '晨光回应', exact: true })).toBeVisible()
   const [originalDownloadBefore] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: '导出 JSON', exact: true }).click(),
@@ -144,13 +145,22 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
       await expect(offlinePage.locator('svg')).toContainText(title)
       await expect(offlinePage.locator('text[data-pitch]')).toHaveCount(6)
       expect(externalRequests).toEqual([])
-      if (format === 'html') await offlinePage.screenshot({ path: testInfo.outputPath('离线简谱.png'), fullPage: true })
+      if (format === 'html') {
+        await offlinePage.emulateMedia({ media: 'print' })
+        await expect(offlinePage.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+        await offlinePage.screenshot({ path: testInfo.outputPath('离线打印预览.png'), fullPage: true })
+        const pdf = await offlinePage.pdf({ path: testInfo.outputPath('原创简谱.pdf'), preferCSSPageSize: true })
+        expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
+        const pdfSource = pdf.toString('latin1')
+        expect(pdfSource).toMatch(/\/MediaBox \[0 0 612 792\]/)
+        expect(pdfSource.match(/\/Type \/Page\b/g)).toHaveLength(1)
+      }
     } finally {
       await offlineContext.close()
     }
   }
 
-  // Observe Chromium's native print event while still calling the real print().
+  // 观察 Chromium 的原生打印事件，同时执行真实的 print()。
   await page.evaluate(() => {
     const originalOpen = window.open.bind(window)
     window.open = (...args) => {
@@ -174,9 +184,6 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   await expect(popup.locator('svg')).toHaveAttribute('width', '816')
   await expect(popup.locator('svg text[data-pitch]')).toHaveText(['7', '♭7', '2', '2', '3', '♯1'])
   expect(await popup.locator('style').textContent()).toContain('@page{size:Letter portrait')
-  const printablePdf = await popup.pdf({ path: testInfo.outputPath('原创简谱.pdf'), preferCSSPageSize: true })
-  expect(printablePdf.subarray(0, 5).toString()).toBe('%PDF-')
-  expect(printablePdf.byteLength).toBeGreaterThan(500)
   await popup.close()
 
   const [originalDownload] = await Promise.all([
@@ -187,6 +194,23 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   await originalDownload.saveAs(originalOutput)
   const originalAfter = JSON.parse(await readFile(originalOutput, 'utf8'))
   assert.deepEqual(originalAfter, originalBefore)
+
+  // 用编辑器实际导出的 MIDI 验证作品详情入口的载入路径。
+  const [midiDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
+  ])
+  const midiOutput = testInfo.outputPath('原作品.mid')
+  await midiDownload.saveAs(midiOutput)
+  const params = new URLSearchParams({
+    midi: `data:audio/midi;base64,${(await readFile(midiOutput)).toString('base64')}`,
+    numbered: '1', title: '窗沿的晴光（作品详情）', key: 'D major',
+  })
+  await page.goto(`/workstation?${params}`)
+  await expect(page.getByTestId('numbered-score-toggle')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('numbered-score-tonic')).toHaveValue('D')
+  await expect(preview).toContainText('窗沿的晴光（作品详情）')
+  await expect(preview.locator('text[data-pitch]')).toHaveText(['7', '♭7', '2', '2', '3', '♯1'])
   expect(errors).toEqual([])
 })
 
@@ -208,12 +232,14 @@ for (const { name, change, message } of [
   },
 ]) {
   test(`在真实编辑器中定位${name}并阻止导出`, async ({ page }) => {
+    test.setTimeout(60_000)
     const score = JSON.parse(await readFile(examplePath, 'utf8'))
     change(score.tracks[0].notes.at(-1))
     await page.goto('/#/workstation')
     await page.getByLabel('打开乐谱或版本记录').setInputFiles({
       name: `${name}.music.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(score)),
     })
+    await expect(page.getByRole('button', { name: '晨光回应', exact: true })).toBeVisible()
     await page.getByTestId('numbered-score-toggle').click()
     await page.getByTestId('numbered-score-track').selectOption('0')
     const preview = page.getByTestId('numbered-score-preview')

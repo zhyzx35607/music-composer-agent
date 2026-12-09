@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from html import escape
 from typing import Any
+from unicodedata import east_asian_width
 
 _PAGE_SIZES = {
     "A3": (1123, 1587, 297, 420),
@@ -19,6 +20,8 @@ _NOTE_SIZE = 22
 
 
 def _event_width(event: dict[str, Any]) -> float:
+    if event.get("pitch") is None and event.get("duration", 0) >= 2:
+        return float(40 + 24 * (int(event["duration"]) - 1))
     width = 40
     if event.get("accidental"):
         width += 11
@@ -39,12 +42,14 @@ def _systems(score: dict[str, Any], page_width: int, page_height: int) -> list[l
     occupied = 0.0
     for measure in score["measures"]:
         width = min(_measure_width(measure), available)
-        if current and occupied + width > available:
+        gap = 12 if current else 0
+        if current and occupied + gap + width > available:
             systems.append(current)
             current = []
             occupied = 0.0
+            gap = 0
         current.append(measure)
-        occupied += width
+        occupied += gap + width
     if current:
         systems.append(current)
 
@@ -73,6 +78,15 @@ def _line(x1: float, y1: float, x2: float, y2: float, width: float = 1) -> str:
     )
 
 
+def _header_text(x: float, y: float, value: str, size: float, available: float, **attrs: str) -> str:
+    # SVG does not wrap text. Fit long Chinese titles and track names inside
+    # the printable margins without truncating the user's text.
+    units = sum(1 if east_asian_width(char) in {"W", "F"} else 0.6 for char in value)
+    if units * size > available:
+        attrs.update(textLength=f"{available:g}", lengthAdjust="spacingAndGlyphs")
+    return _text(x, y, value, size, text_anchor="middle", **attrs)
+
+
 def _note(
     event: dict[str, Any],
     center: float,
@@ -87,9 +101,10 @@ def _note(
     prefix = {"#": "♯", "b": "♭", "♮": "♮"}.get(accidental, accidental)
     prefix_width = len(prefix) * 14 * scale
     note_type = event.get("type", "quarter")
-    duration_lines = {"half": 1, "whole": 3}.get(note_type, 0)
+    rest_beats = int(event.get("duration", 0)) if is_rest and event.get("duration", 0) >= 2 else 1
+    duration_lines = 0 if is_rest else {"half": 1, "whole": 3}.get(note_type, 0)
     extension_width = duration_lines * 12 * scale
-    digit_center = center + (prefix_width - extension_width) / 2
+    digit_center = center + (prefix_width - extension_width) / 2 - (rest_beats - 1) * 12 * scale
     digit_x = digit_center
     output = []
 
@@ -125,6 +140,13 @@ def _note(
             data_tie_stop=str(bool(event.get("tie_stop"))).lower(),
         )
     )
+    # In numbered notation each beat of a long rest has its own zero;
+    # the horizontal extension marks are reserved for sounding notes.
+    for beat in range(1, rest_beats):
+        output.append(
+            _text(digit_x + 24 * beat * scale, baseline, "0", _NOTE_SIZE * scale,
+                  text_anchor="middle", font_weight="600")
+        )
 
     octave = event.get("octave", 4)
     if not is_rest and isinstance(octave, (int, float)):
@@ -135,16 +157,16 @@ def _note(
                 f'<circle cx="{digit_x:g}" cy="{cy:g}" r="2.1" fill="#171717"/>'
             )
 
-    if event.get("dotted"):
+    if event.get("dotted") and rest_beats == 1:
         output.append(
-            f'<circle cx="{digit_x + 12 * scale:g}" cy="{baseline - 8 * scale:g}" '
+            f'<circle cx="{digit_x + (12 + 12 * duration_lines) * scale:g}" cy="{baseline - 8 * scale:g}" '
             f'r="2.5" fill="#171717"/>'
         )
 
-    duration_bars = {"half": 1, "whole": 3}.get(note_type, 0)
-    for bar in range(duration_bars):
+    for bar in range(duration_lines):
         line_start = digit_x + (13 + 12 * bar) * scale
-        output.append(_line(line_start, baseline, line_start + 7 * scale, baseline, 1.6 * scale))
+        line_y = baseline - 8 * scale
+        output.append(_line(line_start, line_y, line_start + 7 * scale, line_y, 1.6 * scale))
 
     flags = {"eighth": 1, "16th": 2}.get(note_type, 0)
     for flag in range(flags):
@@ -153,15 +175,16 @@ def _note(
     return "".join(output)
 
 
-def _tie(start_x: float, end_x: float, baseline: float, scale: float) -> str:
+def _tie(start_x: float, end_x: float, baseline: float, scale: float, octave: int = 4) -> str:
     if end_x <= start_x + 3 * scale:
         return ""
     middle = (start_x + end_x) / 2
     arch = min(15 * scale, (end_x - start_x) / 5)
+    offset = (26 + 8 * max(0, octave - 4)) * scale
     return (
-        f'<path d="M {start_x:g} {baseline - 13 * scale:g} '
-        f'Q {middle:g} {baseline - (13 + arch) * scale:g} '
-        f'{end_x:g} {baseline - 13 * scale:g}" fill="none" '
+        f'<path d="M {start_x:g} {baseline - offset:g} '
+        f'Q {middle:g} {baseline - offset - arch:g} '
+        f'{end_x:g} {baseline - offset:g}" fill="none" '
         'stroke="#171717" stroke-width="1.4"/>'
     )
 
@@ -180,13 +203,14 @@ def _render_page(
     if score.get("track_name"):
         subtitle += f"　轨道：{score['track_name']}"
 
-    body.append(_text(width / 2, 51, title, 27, text_anchor="middle", font_weight="700"))
-    body.append(_text(width / 2, 80, subtitle, 14, text_anchor="middle"))
+    available = width - _LEFT - _RIGHT
+    body.append(_header_text(width / 2, 51, str(title), 27, available, font_weight="700"))
+    body.append(_header_text(width / 2, 80, subtitle, 14, available))
 
     event_positions: list[dict[str, Any]] = []
     row_positions: dict[int, tuple[float, float, float, float]] = {}
     measure_indices: dict[int, dict[str, Any]] = {}
-    top = 151
+    top = 170
 
     for row_index, row in enumerate(systems):
         baseline = top + row_index * _ROW_HEIGHT
@@ -262,13 +286,14 @@ def _render_page(
             y = start["baseline"]
             if start["row"] == following["row"]:
                 scale = start["scale"]
-                body.append(_tie(start["x"] + 10 * scale, following["x"] - 10 * scale, y, scale))
+                octave = max(first.get("octave", 4), second.get("octave", 4))
+                body.append(_tie(start["x"] + 10 * scale, following["x"] - 10 * scale, y, scale, octave))
             else:
                 _, _, row_right, start_scale = row_positions[start["row"]]
                 _, row_left, _, target_scale = row_positions[following["row"]]
-                body.append(_tie(start["x"] + 10 * start_scale, row_right - 2 * start_scale, y, start_scale))
+                body.append(_tie(start["x"] + 10 * start_scale, row_right - 2 * start_scale, y, start_scale, first.get("octave", 4)))
                 target_y = following["baseline"]
-                body.append(_tie(row_left + 2 * target_scale, following["x"] - 10 * target_scale, target_y, target_scale))
+                body.append(_tie(row_left + 2 * target_scale, following["x"] - 10 * target_scale, target_y, target_scale, second.get("octave", 4)))
 
     # A page may begin or end between tied bar segments. Draw the visible
     # half of the tie at the page edge so the continuation remains legible
@@ -276,11 +301,11 @@ def _render_page(
     if event_positions and page_number > 1 and event_positions[0]["event"].get("tie_stop"):
         first = event_positions[0]
         _, row_left, _, scale = row_positions[first["row"]]
-        body.append(_tie(row_left + 2 * scale, first["x"] - 10 * scale, first["baseline"], scale))
+        body.append(_tie(row_left + 2 * scale, first["x"] - 10 * scale, first["baseline"], scale, first["event"].get("octave", 4)))
     if event_positions and page_number < page_count and event_positions[-1]["event"].get("tie_start"):
         last = event_positions[-1]
         _, _, row_right, scale = row_positions[last["row"]]
-        body.append(_tie(last["x"] + 10 * scale, row_right - 2 * scale, last["baseline"], scale))
+        body.append(_tie(last["x"] + 10 * scale, row_right - 2 * scale, last["baseline"], scale, last["event"].get("octave", 4)))
 
     body.append(_text(width / 2, height - 28, f"{page_number} / {page_count}", 10, text_anchor="middle"))
     return "".join(body)

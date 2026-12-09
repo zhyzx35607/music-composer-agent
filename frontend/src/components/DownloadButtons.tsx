@@ -3,10 +3,12 @@ import { FileAudio, FileMusic } from 'lucide-react'
 interface DownloadButtonsProps {
   midiUrl: string
   audioUrl: string
+  title?: string
+  scoreKey?: string
   mock?: boolean
 }
 
-export default function DownloadButtons({ midiUrl, audioUrl, mock }: DownloadButtonsProps) {
+export default function DownloadButtons({ midiUrl, audioUrl, title, scoreKey, mock }: DownloadButtonsProps) {
   if (mock) {
     return (
       <div className="flex flex-wrap gap-3">
@@ -21,6 +23,10 @@ export default function DownloadButtons({ midiUrl, audioUrl, mock }: DownloadBut
       </div>
     )
   }
+
+  const numberedScoreParams = new URLSearchParams({ midi: midiUrl, numbered: '1' })
+  if (title) numberedScoreParams.set('title', title)
+  if (scoreKey) numberedScoreParams.set('key', scoreKey)
 
   return (
     <div className="flex flex-wrap gap-3">
@@ -40,6 +46,15 @@ export default function DownloadButtons({ midiUrl, audioUrl, mock }: DownloadBut
       >
         <FileAudio className="h-5 w-5" />
         <span>下载 WAV</span>
+      </a>
+
+      <a
+        data-testid="composition-numbered-score"
+        href={`/workstation?${numberedScoreParams}`}
+        className="flex items-center gap-2 px-5 py-3 bg-muted hover:bg-muted/80 rounded-xl font-medium transition-all duration-200 text-foreground border border-border"
+      >
+        <FileMusic className="h-5 w-5 text-muted-foreground" />
+        <span>简谱预览</span>
       </a>
     </div>
   )
