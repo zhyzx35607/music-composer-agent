@@ -36,7 +36,7 @@ async function preview(page, bpm) {
   }, previousEvents)
   const eventStart = previousEvents[audioIndex] ?? 0
   await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.peak ?? 0, audioIndex)).toBeGreaterThan(0.005)
-  await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.context.state === 'running', audioIndex)).toBe(true)
+  await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.states.includes('running'), audioIndex)).toBe(true)
   await expect.poll(() => page.evaluate(previous => {
     const audio = window.__drumAudio[previous.audioIndex]
     const firstEvent = audio?.events[previous.eventStart]
@@ -288,10 +288,32 @@ test('试听、保存、静音、重开并导出指定小节的鼓伴奏', async
   assert.ok(inspectWav(mutedWav).peak > 100, 'muting drums should leave the melody audible')
   assert.notEqual(createHash('sha256').update(mutedWav).digest('hex'),
     createHash('sha256').update(drumsEnabledWav).digest('hex'), 'WAV export must honor the drum track mute control')
+
+  await page.getByRole('button', { name: '取消鼓轨静音' }).click()
+  const drumVolume = page.getByLabel('鼓组伴奏 音量')
+  await drumVolume.scrollIntoViewIfNeeded()
+  await drumVolume.press('Home')
+  for (let step = 0; step < 35; step++) await drumVolume.press('ArrowRight')
+  await expect(drumVolume).toHaveValue('0.35')
+  await page.getByRole('button', { name: '保存作品' }).click()
+  await page.reload()
+  await page.getByRole('button', { name: '重新打开作品' }).click()
+  await expect(page.getByLabel('鼓组伴奏 音量')).toHaveValue('0.35')
+  await expect(page.getByRole('button', { name: '单独静音鼓轨' })).toBeVisible()
+  const [quietDrumsDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 WAV', exact: true }).click(),
+  ])
+  const quietDrumsWav = await readFile(await quietDrumsDownload.path())
+  assert.notEqual(createHash('sha256').update(quietDrumsWav).digest('hex'),
+    createHash('sha256').update(drumsEnabledWav).digest('hex'), 'WAV export must honor the drum track volume fader')
+  assert.notEqual(createHash('sha256').update(quietDrumsWav).digest('hex'),
+    createHash('sha256').update(mutedWav).digest('hex'), 'a lowered drum fader must differ from a muted drum track')
   await Promise.all([
     midiDownload.saveAs(testInfo.outputPath('摇滚鼓伴奏.mid')),
     drumsEnabledDownload.saveAs(testInfo.outputPath('摇滚鼓伴奏.wav')),
     mutedWavDownload.saveAs(testInfo.outputPath('鼓轨静音.wav')),
+    quietDrumsDownload.saveAs(testInfo.outputPath('鼓轨音量35.wav')),
   ])
   await panel.scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('鼓伴奏编辑器.png') })
