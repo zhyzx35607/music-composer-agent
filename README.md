@@ -51,6 +51,28 @@ Chromium 浏览器烟测记录（2026-12-09）：在 `frontend/` 执行 `npm run
 
 ## 工作站功能
 
+### 简谱预览与打印
+
+在工作站打开 [原创示例《窗沿的晴光》](examples/numbered_score/窗沿的晴光.music.json)，点击顶部“导出简谱”，选择“窗沿的晴光”旋律轨、主音、A4 或 Letter 页面尺寸，并可修改简谱标题。生成预览后，可下载自包含 HTML、导出 SVG，或用浏览器打印并另存为 PDF；导出的标题和格式不会修改原作品。
+
+首版支持单声部旋律、4/4 拍、全音符、二分音符、四分音符、八分音符、十六分音符及附点，可显示休止符、升降记号、八度点和跨小节延音。预览会标出重叠音符或无法准确表示的节奏所在位置，不会静默省略这些音符。示例首轨共两小节，每小节 4 拍，含休止、附点节奏、升降音和跨小节延音。
+
+也可从命令行导出示例，轨道编号从 0 开始：
+
+```sh
+mkdir -p .tmp/numbered-score
+python3 -m music_composer_agent export-numbered-score examples/numbered_score/窗沿的晴光.music.json \
+  --track 0 --tonic C --title "窗沿的晴光" --page-size A4 \
+  --format html --out .tmp/numbered-score/窗沿的晴光.html
+```
+
+运行真实工作站的浏览器烟测，检查轨道选择、预览和 HTML/SVG/打印入口：
+
+```sh
+cd frontend
+npm run test:e2e -- e2e/numbered-score.spec.mjs
+```
+
 ### 和弦谱
 
 在工具栏打开“和弦谱”，创建主歌、副歌等段落，编辑歌词并将和弦标记放到对应位置。A4 预览支持长谱分页，可下载 PDF 或 ChordPro。和弦谱会随作品保存在当前浏览器中；“导入作品和弦”会创建不带歌词的草稿，不会覆盖编曲。示例：[examples/chord_sheets/after_the_rain.cho](examples/chord_sheets/after_the_rain.cho)。

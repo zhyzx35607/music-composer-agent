@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -77,6 +78,23 @@ def main(argv: list[str] | None = None) -> None:
         metavar="MEASURE=LABEL",
         help="排练段落，可重复指定，例如 1=主歌",
     )
+    numbered = commands.add_parser(
+        "export-numbered-score", help="将 music_json 旋律导出为可打印简谱"
+    )
+    numbered.add_argument("input", type=Path, help="输入的 music_json 作品文件")
+    numbered.add_argument("--track", type=int, default=0, help="旋律轨编号（从 0 开始）")
+    numbered.add_argument(
+        "--tonic", "--key", dest="tonic", default="C",
+        help="主音，例如 C、F# 或 Bb；默认为 C 大调",
+    )
+    numbered.add_argument("--title", help="乐谱标题；默认沿用作品标题")
+    numbered.add_argument(
+        "--page-size", choices=("A4", "Letter"), default="A4", help="打印页面尺寸"
+    )
+    numbered.add_argument(
+        "--format", choices=("html", "svg"), default="html", help="输出 HTML 或 SVG 文件"
+    )
+    numbered.add_argument("--out", type=Path, help="输出路径；默认按标题生成文件名")
     commands.add_parser("tap-rhythm", help="录制、量化并导出鼓循环")
     commands.add_parser("accompaniment", help="生成并导出和弦伴奏")
     commands.add_parser("chord-accompaniment", help="为已有 MIDI 旋律生成独立钢琴和弦轨")
@@ -85,6 +103,32 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("range-transpose", help="分析 MIDI 旋律音域并另存移调版本")
     args = parser.parse_args(argv)
     try:
+        if args.command == "export-numbered-score":
+            from .numbered_score.core import build_numbered_score
+            from .numbered_score.renderer import render_html, render_svg
+
+            score = json.loads(args.input.read_text(encoding="utf-8"))
+            if not isinstance(score, dict):
+                raise ValueError("输入的 music_json 根节点必须是对象")
+            sheet = build_numbered_score(
+                score,
+                track=args.track,
+                tonic=args.tonic,
+                title=args.title,
+                page_size=args.page_size,
+            )
+            stem = re.sub(r"[^\w-]+", "-", sheet["title"], flags=re.UNICODE).strip("-")[:80]
+            destination = args.out or Path(
+                f"{stem or '作品'}-简谱.{args.format}"
+            )
+            if destination.resolve() == args.input.resolve():
+                raise ValueError("简谱输出路径不能覆盖输入作品")
+            content = render_html(sheet) if args.format == "html" else render_svg(sheet)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(content, encoding="utf-8")
+            print(f"已将 {len(sheet['measures'])} 小节简谱导出到 {destination}")
+            return
+
         from .lead_sheet_export import read_lead_sheet, to_musicxml, to_svg
 
         sheet = read_lead_sheet(

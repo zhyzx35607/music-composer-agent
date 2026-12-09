@@ -23,6 +23,7 @@ import { emptyTrackMixSettings, normalizeTrackMixSettings, type TrackMixSettings
 import { renderTrackMixWav } from './trackMixWav'
 import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
 import { DRUM_KEYS, type TapEvent } from './tapRhythm'
+import { buildNumberedScore, numberedScoreHtml, NUMBERED_SCORE_TONICS, PRINT_PAGE_SIZES, renderNumberedScoreSvg, renderNumberedScoreSvgDocument } from './numberedScore'
 
 const snapOptions = [[0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [1 / 3, '三连音']] as const
 const voiceOptions: Voice[] = ['piano', 'electric', 'strings', 'bass', 'drums']
@@ -83,6 +84,12 @@ export default function Workstation() {
   const [past, setPast] = useState<Score[]>([])
   const [future, setFuture] = useState<Score[]>([])
   const [trackIndex, setTrackIndex] = useState(0)
+  const [numberedScoreOpen, setNumberedScoreOpen] = useState(false)
+  const [numberedTrackIndex, setNumberedTrackIndex] = useState(0)
+  const [numberedTonic, setNumberedTonic] = useState('C')
+  const [numberedPageSize, setNumberedPageSize] = useState<keyof typeof PRINT_PAGE_SIZES>('A4')
+  const [numberedTitle, setNumberedTitle] = useState('')
+  const [numberedPreviewReady, setNumberedPreviewReady] = useState(false)
   const [trackMix, setTrackMix] = useState<TrackMixSettings>(() => normalizeTrackMixSettings(demoScore(), emptyTrackMixSettings()))
   const [selection, setSelection] = useState<Selection | null>(null)
   const [snap, setSnap] = useState(.25)
@@ -110,6 +117,16 @@ export default function Workstation() {
   const timer = useRef<number | undefined>(undefined)
   const playbackTarget = useRef<Score>(score)
   const analysis = useMemo(() => analyzeLocally(score), [score])
+  const numberedResult = useMemo(() => buildNumberedScore(score, numberedTrackIndex, numberedTonic),
+    [score, numberedTrackIndex, numberedTonic])
+  const numberedTitleValue = numberedTitle.trim() || score.title
+  const numberedTrackName = score.tracks[numberedTrackIndex]?.name ?? ''
+  const numberedPages = useMemo(() => numberedResult.errors.length ? [] : renderNumberedScoreSvg(numberedResult, {
+    title: numberedTitleValue,
+    tonic: NUMBERED_SCORE_TONICS.find(([key]) => key === numberedTonic)?.[1] ?? numberedTonic,
+    trackName: numberedTrackName,
+    pageSize: numberedPageSize,
+  }), [numberedResult, numberedTitleValue, numberedTonic, numberedTrackName, numberedPageSize])
   const playbackScore = useMemo(() => arrangement.instances.length ? flattenArrangement(score, arrangement) : score,
     [score, arrangement])
   const metrics = report ?? analysis.metrics
@@ -356,6 +373,29 @@ export default function Workstation() {
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const exportNumberedScoreHtml = () => {
+    if (numberedResult.errors.length || !numberedPages.length) return
+    const html = numberedScoreHtml(numberedPages, numberedTitleValue, numberedPageSize)
+    saveBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), `${filename(numberedTitleValue)}-简谱.html`)
+  }
+  const exportNumberedScoreSvg = () => {
+    if (numberedResult.errors.length || !numberedPages.length) return
+    const svg = renderNumberedScoreSvgDocument(numberedPages, numberedPageSize)
+    saveBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${filename(numberedTitleValue)}-简谱.svg`)
+  }
+  const printNumberedScore = () => {
+    if (numberedResult.errors.length || !numberedPages.length) return
+    const printWindow = window.open('', '_blank')
+    if (!printWindow) {
+      setError('无法打开打印预览，请允许浏览器打开新窗口后重试。')
+      return
+    }
+    printWindow.document.open()
+    printWindow.document.write(numberedScoreHtml(numberedPages, numberedTitleValue, numberedPageSize))
+    printWindow.document.close()
+    printWindow.focus()
+    window.setTimeout(() => printWindow.print(), 250)
+  }
   const transpositionTitle = (semitones: number) => `${score.title}（移调版 ${semitones > 0 ? '+' : ''}${semitones} 半音）`
   const previewOriginal = () => { setPosition(0); void playScore(playbackScore, 0) }
   const previewTransposed = (_target: Score, semitones: number) => {
@@ -412,6 +452,14 @@ export default function Workstation() {
           <button className="tool" onClick={exportJson}><FileJson size={14} />导出 JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />导出 MIDI</button>
           <button className="tool" onClick={exportWav}><Download size={14} />导出 WAV</button>
+          <button data-testid="numbered-score-toggle" className="tool" aria-expanded={numberedScoreOpen} onClick={() => {
+            if (!numberedScoreOpen) {
+              const pitchedTrack = score.tracks.findIndex(track => !track.is_drum)
+              setNumberedTrackIndex(pitchedTrack >= 0 ? pitchedTrack : 0)
+              setNumberedPreviewReady(false)
+            }
+            setNumberedScoreOpen(open => !open)
+          }}>导出简谱</button>
           <button className="tool" onClick={undo} disabled={!past.length}><RotateCcw size={14} />撤销</button>
           <button className="tool" onClick={redo} disabled={!future.length}><RotateCcw className="rotate-180" size={14} />重做</button>
           <button className="tool" onClick={reopenProject} disabled={!hasSavedProject}><Upload size={14} />重新打开作品</button>
@@ -419,6 +467,46 @@ export default function Workstation() {
           <button className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => void saveRevision()}><Save className="mr-1 inline" size={14} />保存版本</button>
         </div>
       </header>
+      {numberedScoreOpen && <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="numbered-score-heading">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div><h2 id="numbered-score-heading" className="text-sm font-semibold">简谱预览与导出</h2><p className="mt-1 text-xs text-slate-500">选择单声部旋律轨道。首版支持 4/4 拍和常见音符、附点节奏。</p></div>
+          <button className="tool" onClick={() => setNumberedScoreOpen(false)}>关闭</button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="grid gap-1 text-xs font-medium text-slate-600">旋律轨道
+            <select data-testid="numbered-score-track" aria-label="旋律轨道" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={numberedTrackIndex} onChange={event => { setNumberedTrackIndex(Number(event.target.value)); setNumberedPreviewReady(true) }}>
+              {score.tracks.map((track, index) => <option key={`${index}-${track.name}`} value={index} disabled={track.is_drum}>{track.name}{track.is_drum ? '（鼓组）' : ''}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs font-medium text-slate-600">主音
+            <select data-testid="numbered-score-tonic" aria-label="主音" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={numberedTonic} onChange={event => { setNumberedTonic(event.target.value); setNumberedPreviewReady(true) }}>
+              {NUMBERED_SCORE_TONICS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs font-medium text-slate-600">页面尺寸
+            <select data-testid="numbered-score-page-size" aria-label="页面尺寸" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={numberedPageSize} onChange={event => { setNumberedPageSize(event.target.value as keyof typeof PRINT_PAGE_SIZES); setNumberedPreviewReady(true) }}>
+              {Object.entries(PRINT_PAGE_SIZES).map(([key, page]) => <option key={key} value={key}>{page.label}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs font-medium text-slate-600">简谱标题
+            <input data-testid="numbered-score-title" aria-label="简谱标题" className="rounded-lg border border-slate-200 px-3 py-2" value={numberedTitle || score.title} onChange={event => { setNumberedTitle(event.target.value); setNumberedPreviewReady(true) }} />
+          </label>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button data-testid="numbered-score-generate" className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => setNumberedPreviewReady(true)}>生成预览</button>
+          <button data-testid="numbered-score-html" className="tool" disabled={!numberedPreviewReady || numberedResult.errors.length > 0 || !numberedPages.length} onClick={exportNumberedScoreHtml}><Download size={13} />下载 HTML</button>
+          <button data-testid="numbered-score-svg" className="tool" disabled={!numberedPreviewReady || numberedResult.errors.length > 0 || !numberedPages.length} onClick={exportNumberedScoreSvg}><Download size={13} />导出 SVG</button>
+          <button data-testid="numbered-score-print" className="tool" disabled={!numberedPreviewReady || numberedResult.errors.length > 0 || !numberedPages.length} onClick={printNumberedScore}>打印</button>
+        </div>
+        {numberedPreviewReady && <div data-testid="numbered-score-preview" className="mt-4">
+          {numberedResult.errors.length > 0 ? <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <p className="mb-1 font-semibold">无法生成简谱，请修正以下位置：</p><ul className="list-inside list-disc space-y-1">{numberedResult.errors.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}</ul>
+          </div> : <>
+            <p className="mb-2 text-xs text-slate-500">共 {numberedResult.measures.length} 小节，拍号 4/4。</p>
+            <div className="grid gap-3">{numberedPages.map((svg, index) => <div key={index} className="overflow-hidden rounded border border-slate-200 bg-slate-50 p-2 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:w-full [&_svg]:max-w-[816px]" dangerouslySetInnerHTML={{ __html: svg }} />)}</div>
+          </>}
+        </div>}
+      </section>}
       <div ref={variationsRef}>
         <VariationsPanel ref={variationsImportRef} initialScore={score} onImported={(loaded, index) => {
           stop(); commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI 旋律已载入')
