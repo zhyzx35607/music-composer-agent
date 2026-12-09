@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { expect, test } from '@playwright/test'
 
 const examplePath = resolve(import.meta.dirname, '../../examples/numbered_score/窗沿的晴光.music.json')
 
-test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', async ({ page }, testInfo) => {
+test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', async ({ page, browser }, testInfo) => {
   test.setTimeout(120_000)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
@@ -23,6 +24,8 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   const track = page.getByTestId('numbered-score-track')
   await track.selectOption('1')
   await expect(page.getByTestId('numbered-score-preview')).toContainText('共 2 小节')
+  await expect(page.getByTestId('numbered-score-preview').locator('text[data-pitch]')).toHaveCount(3)
+  await expect(page.getByTestId('numbered-score-preview').locator('svg')).toContainText('晨光回应')
   await track.selectOption('0')
   await page.getByTestId('numbered-score-tonic').selectOption('D')
   await page.getByTestId('numbered-score-page-size').selectOption('Letter')
@@ -116,6 +119,23 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
     expect(metadata.pageCount).toBe(1)
     expect(metadata.pitches).toEqual([73, 48, 64, 64, 66, 63])
     if (format === 'html') expect(metadata.pageRule).toBe(true)
+
+    const offlineContext = await browser.newContext({ offline: true })
+    try {
+      const offlinePage = await offlineContext.newPage()
+      const externalRequests = []
+      offlinePage.on('request', request => {
+        if (/^https?:/.test(request.url())) externalRequests.push(request.url())
+      })
+      await offlinePage.goto(pathToFileURL(output).href)
+      await expect(offlinePage.locator('svg')).toBeVisible()
+      await expect(offlinePage.locator('svg')).toContainText(title)
+      await expect(offlinePage.locator('text[data-pitch]')).toHaveCount(6)
+      expect(externalRequests).toEqual([])
+      if (format === 'html') await offlinePage.screenshot({ path: testInfo.outputPath('离线简谱.png'), fullPage: true })
+    } finally {
+      await offlineContext.close()
+    }
   }
 
   await page.evaluate(() => {
@@ -139,7 +159,7 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   await expect(popup).toHaveTitle(title)
   await expect(popup.locator('html')).toHaveAttribute('data-printed', 'true')
   expect(await popup.locator('style').textContent()).toContain('@page{size:Letter portrait')
-  const printablePdf = await popup.pdf({ preferCSSPageSize: true })
+  const printablePdf = await popup.pdf({ path: testInfo.outputPath('原创简谱.pdf'), preferCSSPageSize: true })
   expect(printablePdf.subarray(0, 5).toString()).toBe('%PDF-')
   expect(printablePdf.byteLength).toBeGreaterThan(500)
   await popup.close()
@@ -154,3 +174,44 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   assert.deepEqual(originalAfter, originalBefore)
   expect(errors).toEqual([])
 })
+
+for (const { name, change, message } of [
+  {
+    name: '重叠音符',
+    change: note => { note.start = 7.25 },
+    message: '第2小节第4.25拍：与前一个音符重叠。',
+  },
+  {
+    name: '不支持的时值',
+    change: note => { note.duration = 0.125 },
+    message: '第2小节第4.5拍：该音符时值无法用常见音符或附点时值表示。',
+  },
+  {
+    name: '非节拍线起点',
+    change: note => { note.start = 7.4 },
+    message: '第2小节第4.4拍：音符起始位置不在 1/32 小节的节拍线上。',
+  },
+]) {
+  test(`在真实编辑器中定位${name}并阻止导出`, async ({ page }) => {
+    const score = JSON.parse(await readFile(examplePath, 'utf8'))
+    change(score.tracks[0].notes.at(-1))
+    await page.goto('/#/workstation')
+    await page.getByLabel('打开乐谱或版本记录').setInputFiles({
+      name: `${name}.music.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(score)),
+    })
+    await page.getByTestId('numbered-score-toggle').click()
+    await page.getByTestId('numbered-score-track').selectOption('0')
+    const preview = page.getByTestId('numbered-score-preview')
+    await expect(preview.getByRole('alert')).toContainText(message)
+    await expect(preview.locator('svg')).toHaveCount(0)
+    for (const action of ['html', 'svg', 'print']) {
+      await expect(page.getByTestId(`numbered-score-${action}`)).toBeDisabled()
+    }
+    await page.getByTestId('numbered-score-track').selectOption('1')
+    await expect(preview.getByRole('alert')).toHaveCount(0)
+    await expect(preview.locator('svg')).toBeVisible()
+    for (const action of ['html', 'svg', 'print']) {
+      await expect(page.getByTestId(`numbered-score-${action}`)).toBeEnabled()
+    }
+  })
+}

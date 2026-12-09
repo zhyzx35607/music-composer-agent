@@ -146,20 +146,21 @@ export function buildNumberedScore(score: Score, trackIndex: number, tonic: stri
   for (let index = 0; index < noteTicks.length; index += 1) {
     const item = noteTicks[index]
     const source = ordered[index]
+    const location = eventLocation(source.start * TICKS_PER_BEAT)
     if (Math.abs(source.start * TICKS_PER_BEAT - item.start) > 1e-6) {
-      errors.push(`${eventLocation(item.start)}：音符起始位置不在 1/32 小节的节拍线上。`)
+      errors.push(`${location}：音符起始位置不在 1/32 小节的节拍线上。`)
     }
     if (
       item.duration <= 0 ||
       Math.abs(source.duration * TICKS_PER_BEAT - item.duration) > 1e-6 ||
       !rhythmSegments(item.duration)
     ) {
-      errors.push(`${eventLocation(item.start)}：该音符时值无法用常见音符或附点时值表示。`)
+      errors.push(`${location}：该音符时值无法用常见音符或附点时值表示。`)
     }
     if (index > 0) {
       const previous = noteTicks[index - 1]
       if (item.start < previous.start + previous.duration) {
-        errors.push(`${eventLocation(item.start)}：与前一个音符重叠。`)
+        errors.push(`${location}：与前一个音符重叠。`)
       }
     }
   }
