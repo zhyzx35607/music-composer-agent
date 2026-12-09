@@ -1,4 +1,10 @@
 import { voiceFor, type Note, type Score, type Voice } from './score'
+import { scheduleMetronomeClick } from './metronome'
+
+export interface MetronomeSettings {
+  beatsPerMeasure: number
+  accentSound: 'high' | 'woodblock'
+}
 
 export const midiFrequency = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
 export const secondsPerBeat = (tempo: number) => 60 / tempo
@@ -167,7 +173,7 @@ export class Synth {
     }
   }
 
-  async play(score: Score, from: number, muted: ReadonlySet<number>, volumes: ReadonlyMap<number, number> = new Map()) {
+  async play(score: Score, from: number, muted: ReadonlySet<number>, volumes: ReadonlyMap<number, number> = new Map(), metronome?: MetronomeSettings) {
     this.stop()
     const generation = this.generation
     const context = await this.unlock()
@@ -179,6 +185,7 @@ export class Synth {
     const scale = secondsPerBeat(score.tempo_bpm)
     this.params = { from, scale, end: score.total_beats }
     let index = 0
+    let clickBeat = Math.ceil(from - 1e-8)
     const schedule = () => {
       while (index < queue.length) {
         const { note, voice, track } = queue[index]
@@ -188,6 +195,17 @@ export class Synth {
         if (when > context.currentTime + 4.5) break
         this.voice(voice, note, Math.max(when, context.currentTime), (note.start + note.duration - start) * scale, this.trackBus(track))
         index++
+      }
+      if (metronome) {
+        while (clickBeat < score.total_beats) {
+          const when = this.startedAt + (clickBeat - from) * scale
+          if (when > context.currentTime + 4.5) break
+          const click = scheduleMetronomeClick(context, Math.max(when, context.currentTime),
+            clickBeat % Math.max(1, metronome.beatsPerMeasure) === 0, metronome.accentSound, this.bus!,
+            () => this.sources.delete(click))
+          this.sources.add(click)
+          clickBeat++
+        }
       }
     }
     schedule()

@@ -176,7 +176,9 @@ def build_numbered_score(
         raise ValueError("页面尺寸须为 A4 或 Letter")
 
     raw_notes = selected.get("notes")
-    if not isinstance(raw_notes, list) or not raw_notes:
+    if not isinstance(raw_notes, list):
+        raise ValueError("所选旋律轨道音符数据必须是列表")  # noqa: TRY004
+    if not raw_notes:
         raise ValueError("所选旋律轨道没有可导出的音符")
 
     notes: list[dict[str, Any]] = []

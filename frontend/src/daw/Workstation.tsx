@@ -18,7 +18,7 @@ import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeMidi } from './midi'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
-import { Synth } from './synth'
+import { Synth, type MetronomeSettings } from './synth'
 import { emptyTrackMixSettings, normalizeTrackMixSettings, type TrackMixSettings } from './trackMix'
 import { renderTrackMixWav } from './trackMixWav'
 import { clamp, demoScore, editNote, measureBeats, parseScore, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
@@ -96,6 +96,8 @@ export default function Workstation() {
   const [zoom, setZoom] = useState(30)
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [metronomeEnabled, setMetronomeEnabled] = useState(false)
+  const [metronomeSettings, setMetronomeSettings] = useState<MetronomeSettings>({ beatsPerMeasure: 4, accentSound: 'high' })
   const [revisions, setRevisions] = useState<LocalRevision[]>(loadRevisions)
   const [selectedRevision, setSelectedRevision] = useState<string | null>(null)
   const [imported, setImported] = useState<ImportedNode[]>([])
@@ -106,6 +108,9 @@ export default function Workstation() {
   const [titleInput, setTitleInput] = useState('')
   const [hasSavedProject, setHasSavedProject] = useState(() => localStorage.getItem(PROJECT_STORAGE_KEY) !== null)
   const synth = useRef<Synth | null>(null)
+  const playbackRequest = useRef(0)
+  const playbackPending = useRef(false)
+  const playbackStartBeat = useRef(0)
   const auditionSynth = useRef<Synth | null>(null)
   const editSession = useRef<Score | null>(null)
   const scoreFile = useRef<HTMLInputElement>(null)
@@ -175,21 +180,35 @@ export default function Workstation() {
       ...note, velocity: note.velocity * control.volume ** (1 / 1.45),
     }).catch(() => {})
   }
-  const stop = () => { synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
-  const playScore = async (target: Score, from: number, settings = trackMix) => {
+  const stop = () => { playbackRequest.current++; playbackPending.current = false; synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
+  const playScore = async (target: Score, from: number, settings = trackMix,
+    clicks: MetronomeSettings | undefined = metronomeEnabled ? metronomeSettings : undefined) => {
     stop()
+    const request = playbackRequest.current
+    playbackPending.current = true
+    playbackStartBeat.current = from
     playbackTarget.current = target
     try {
       const instance = new Synth(); synth.current = instance
       const controls = normalizeTrackMixSettings(target, settings)
-      await instance.play(target, from, mutedFor(target, controls), volumesFor(target, controls))
+      await instance.play(target, from, mutedFor(target, controls), volumesFor(target, controls), clicks)
+      if (request !== playbackRequest.current) return
+      playbackPending.current = false
       setPlaying(true)
-    } catch (cause) { setError(cause instanceof Error ? cause.message : '播放失败') }
+    } catch (cause) {
+      if (request === playbackRequest.current) {
+        playbackPending.current = false
+        setError(cause instanceof Error ? cause.message : '播放失败')
+      }
+    }
   }
+  const currentPlaybackBeat = (target: Score) => playbackPending.current
+    ? playbackStartBeat.current
+    : synth.current?.position() ?? position * target.tempo_bpm / 60
   const play = async () => playScore(playbackScore, position * playbackScore.tempo_bpm / 60)
   const pause = () => {
     const target = playbackTarget.current
-    const beat = synth.current?.position() ?? position * target.tempo_bpm / 60
+    const beat = currentPlaybackBeat(target)
     setPosition(beat * 60 / target.tempo_bpm); stop()
   }
   useEffect(() => {
@@ -218,15 +237,50 @@ export default function Workstation() {
   const seek = (beat: number) => {
     const seconds = beat * 60 / playbackScore.tempo_bpm
     setPosition(seconds)
-    if (playing) {
+    if (playing || playbackPending.current) {
       playbackTarget.current = playbackScore
-      void synth.current?.play(playbackScore, beat, silent, volumesFor(playbackScore, trackMix))
+      playbackStartBeat.current = beat
+      if (playbackPending.current) {
+        void playScore(playbackScore, beat, trackMix)
+      } else {
+        void synth.current?.play(playbackScore, beat, silent, volumesFor(playbackScore, trackMix),
+          metronomeEnabled ? metronomeSettings : undefined)
+      }
     }
   }
   const updateTrackMix = (settings: TrackMixSettings) => {
     const next = normalizeTrackMixSettings(score, settings)
     setTrackMix(next)
     if (playing) synth.current?.setTrackVolumes(mutedFor(score, next), volumesFor(score, next))
+  }
+  const restartWithMetronome = (enabled: boolean, settings = metronomeSettings) => {
+    setMetronomeEnabled(enabled)
+    if (!playing && !playbackPending.current) return
+    const target = playbackTarget.current
+    const beat = currentPlaybackBeat(target)
+    setPosition(beat * 60 / target.tempo_bpm)
+    void playScore(target, beat, trackMix, enabled ? settings : undefined)
+  }
+  const changeMetronomeSettings = (settings: MetronomeSettings) => {
+    setMetronomeSettings(settings)
+    if ((playing || playbackPending.current) && metronomeEnabled) {
+      const target = playbackTarget.current
+      const beat = currentPlaybackBeat(target)
+      setPosition(beat * 60 / target.tempo_bpm)
+      void playScore(target, beat, trackMix, settings)
+    }
+  }
+  const changeTempo = (bpm: number) => {
+    if (bpm < 40 || bpm > 220) return
+    const next = withTiming({ ...score, tempo_bpm: bpm,
+      ...(score.drum_accompaniment ? { drum_accompaniment: { ...score.drum_accompaniment, bpm } } : {}) })
+    commit(next)
+    if (playing || playbackPending.current) {
+      const beat = currentPlaybackBeat(playbackTarget.current)
+      const target = arrangement.instances.length ? flattenArrangement(next, arrangement) : next
+      setPosition(beat * 60 / bpm)
+      void playScore(target, beat)
+    }
   }
   const add = (track: number, note: Note) => {
     const next = copy(score); next.tracks[track].notes.push(note); next.tracks[track].notes.sort((a, b) => a.start - b.start)
@@ -546,7 +600,10 @@ export default function Workstation() {
               <span className="text-[10px] tabular-nums text-slate-500">{duration.toFixed(1)}s</span>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><Gauge size={14} className="text-violet-600" /><input aria-label="作品速度 BPM" className="w-12 bg-transparent text-center font-semibold" type="number" min="40" max="220" value={score.tempo_bpm} onChange={event => { const bpm = Number(event.target.value); if (bpm >= 40 && bpm <= 220) commit(withTiming({ ...score, tempo_bpm: bpm, ...(score.drum_accompaniment ? { drum_accompaniment: { ...score.drum_accompaniment, bpm } } : {}) })) }} /> BPM</label>
+              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><Gauge size={14} className="text-violet-600" /><input aria-label="作品速度 BPM" className="w-12 bg-transparent text-center font-semibold" type="number" min="40" max="220" value={score.tempo_bpm} onChange={event => changeTempo(Number(event.target.value))} /> BPM</label>
+              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><input aria-label="节拍器" type="checkbox" checked={metronomeEnabled} onChange={event => restartWithMetronome(event.target.checked)} /><span>节拍器</span></label>
+              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><span>每小节拍数</span><select aria-label="每小节拍数" value={metronomeSettings.beatsPerMeasure} onChange={event => changeMetronomeSettings({ ...metronomeSettings, beatsPerMeasure: Number(event.target.value) })}>{Array.from({ length: 12 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+              <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><span>强拍声音</span><select aria-label="强拍声音" value={metronomeSettings.accentSound} onChange={event => changeMetronomeSettings({ ...metronomeSettings, accentSound: event.target.value as MetronomeSettings['accentSound'] })}><option value="high">高音</option><option value="woodblock">木鱼音</option></select></label>
               <select aria-label="拍号" className="rounded-lg bg-slate-50 px-2 py-1.5" value={score.time_signature} onChange={event => { const meter = event.target.value; const length = measureBeats(meter); const beats = Math.ceil(score.total_beats / length) * length; commit({ ...score, time_signature: meter, total_beats: beats, duration_seconds: beats * 60 / score.tempo_bpm }) }}>
                 {['4/4', '3/4', '6/8', '5/4'].map(value => <option key={value}>{value}</option>)}
               </select>

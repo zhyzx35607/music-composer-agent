@@ -20,20 +20,26 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   await originalDownloadBefore.saveAs(originalBeforePath)
   const originalBefore = JSON.parse(await readFile(originalBeforePath, 'utf8'))
 
+  const editorTrack = page.getByRole('button', { name: '晨光回应', exact: true })
+  await editorTrack.click()
+  await expect(editorTrack).toHaveAttribute('aria-pressed', 'true')
   await page.getByTestId('numbered-score-toggle').click()
+  const preview = page.getByTestId('numbered-score-preview')
   const track = page.getByTestId('numbered-score-track')
   await track.selectOption('1')
-  await expect(page.getByTestId('numbered-score-preview')).toContainText('共 2 小节')
-  await expect(page.getByTestId('numbered-score-preview').locator('text[data-pitch]')).toHaveCount(3)
-  await expect(page.getByTestId('numbered-score-preview').locator('svg')).toContainText('晨光回应')
+  await page.getByTestId('numbered-score-tonic').selectOption('G')
+  await page.getByTestId('numbered-score-page-size').selectOption('Letter')
+  await expect(preview).toContainText('共 2 小节')
+  await expect(preview.locator('svg')).toContainText('晨光回应　·　简谱第 1 页')
+  await expect(preview.locator('svg')).toContainText('1 = G 大调　4/4')
+  await expect(preview.locator('svg')).toHaveAttribute('width', '816')
+  await expect(preview.locator('text[data-pitch]')).toHaveText(['1', '2', '4'])
   await track.selectOption('0')
   await page.getByTestId('numbered-score-tonic').selectOption('D')
-  await page.getByTestId('numbered-score-page-size').selectOption('Letter')
   const title = '窗沿的晴光（简谱打印）'
   await page.getByTestId('numbered-score-title').fill(title)
   await page.getByTestId('numbered-score-generate').click()
 
-  const preview = page.getByTestId('numbered-score-preview')
   await expect(preview).toContainText(title)
   const measureData = await preview.locator('svg').evaluate(svg => {
     const read = element => ({
@@ -41,8 +47,6 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
       start: Number(element.dataset.start),
       duration: Number(element.dataset.duration),
       pitch: element.dataset.pitch === undefined ? null : Number(element.dataset.pitch),
-      degree: element.dataset.degree === undefined ? null : Number(element.dataset.degree),
-      accidental: Number(element.dataset.accidental ?? 0),
       octave: Number(element.dataset.octave ?? 4),
       dotted: element.dataset.dotted === 'true',
       tieStart: element.dataset.tieStart === 'true',
@@ -82,17 +86,6 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   assert.equal(measureData.augmentationDots, 1)
   assert.ok(measureData.ties >= 2)
   assert.ok(measureData.barLines >= 4)
-  const tonicPitch = 62
-  const degreeOffsets = [0, 2, 4, 5, 7, 9, 11]
-  for (const event of measureData.measures.flat().filter(item => item.kind === 'note')) {
-    const accidentalOffset = event.accidental
-    const pitchClass = ((event.pitch - tonicPitch) % 12 + 12) % 12
-    const accidentalPitchClasses = new Set([0, 2, 4, 5, 7, 9, 11].map(offset => (offset + accidentalOffset + 12) % 12))
-    expect(accidentalPitchClasses.has(pitchClass)).toBe(true)
-    const scaleOffset = degreeOffsets[event.degree - 1] + accidentalOffset
-    const octaveRegister = Math.round((event.pitch - tonicPitch - scaleOffset) / 12)
-    expect(event.octave).toBe(4 + octaveRegister)
-  }
 
   for (const format of ['html', 'svg']) {
     const [download] = await Promise.all([
@@ -105,19 +98,38 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
     const source = await readFile(output, 'utf8')
     const metadata = await page.evaluate(({ source, format }) => {
       const document = new DOMParser().parseFromString(source, format === 'svg' ? 'image/svg+xml' : 'text/html')
-      const root = format === 'svg' ? document.documentElement : document
+      const root = document.documentElement
       return {
         hasError: Boolean(document.querySelector('parsererror')),
         title: document.querySelector('title')?.textContent,
         pageRule: document.querySelector('style')?.textContent.includes('@page{size:Letter portrait'),
         pageCount: document.querySelectorAll(format === 'svg' ? 'g[aria-label]' : 'section.page').length,
+        svgCount: document.querySelectorAll('svg').length,
+        track: root.textContent.includes('窗沿的晴光　·　简谱第 1 页'),
+        tonic: root.textContent.includes('1 = D 大调　4/4'),
+        pageWidth: document.querySelector('svg')?.getAttribute('width'),
+        viewBox: document.querySelector('svg')?.getAttribute('viewBox'),
         pitches: Array.from(root.querySelectorAll('text[data-pitch]'), node => Number(node.getAttribute('data-pitch'))),
+        notes: Array.from(root.querySelectorAll('text[data-pitch]'), node => node.textContent),
+        externalReferences: Array.from(document.querySelectorAll('[src], [href], [data]'))
+          .flatMap(node => ['src', 'href', 'data'].map(attribute => node.getAttribute(attribute)))
+          .filter(value => value && !value.startsWith('#') && !value.startsWith('data:')),
+        externalStyles: Array.from(document.querySelectorAll('style'))
+          .some(style => /@import|url\(\s*['"]?(?:https?:|\/\/)/i.test(style.textContent)),
       }
     }, { source, format })
     expect(metadata.hasError).toBe(false)
     expect(metadata.title).toBe(title)
     expect(metadata.pageCount).toBe(1)
+    expect(metadata.svgCount).toBe(1)
+    expect(metadata.track).toBe(true)
+    expect(metadata.tonic).toBe(true)
+    expect(metadata.pageWidth).toBe(format === 'html' ? '816' : '216mm')
+    expect(metadata.viewBox).toMatch(/^0 0 816 \d+$/)
     expect(metadata.pitches).toEqual([73, 48, 64, 64, 66, 63])
+    expect(metadata.notes).toEqual(['7', '♭7', '2', '2', '3', '♯1'])
+    expect(metadata.externalReferences).toEqual([])
+    expect(metadata.externalStyles).toBe(false)
     if (format === 'html') expect(metadata.pageRule).toBe(true)
 
     const offlineContext = await browser.newContext({ offline: true })
@@ -138,6 +150,7 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
     }
   }
 
+  // Observe Chromium's native print event while still calling the real print().
   await page.evaluate(() => {
     const originalOpen = window.open.bind(window)
     window.open = (...args) => {
@@ -158,6 +171,8 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   ])
   await expect(popup).toHaveTitle(title)
   await expect(popup.locator('html')).toHaveAttribute('data-printed', 'true')
+  await expect(popup.locator('svg')).toHaveAttribute('width', '816')
+  await expect(popup.locator('svg text[data-pitch]')).toHaveText(['7', '♭7', '2', '2', '3', '♯1'])
   expect(await popup.locator('style').textContent()).toContain('@page{size:Letter portrait')
   const printablePdf = await popup.pdf({ path: testInfo.outputPath('原创简谱.pdf'), preferCSSPageSize: true })
   expect(printablePdf.subarray(0, 5).toString()).toBe('%PDF-')
