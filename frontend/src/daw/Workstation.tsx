@@ -454,8 +454,9 @@ export default function Workstation() {
           <button className="tool" onClick={exportWav}><Download size={14} />导出 WAV</button>
           <button data-testid="numbered-score-toggle" className="tool" aria-expanded={numberedScoreOpen} onClick={() => {
             if (!numberedScoreOpen) {
+              const selectedTrack = score.tracks[trackIndex]
               const pitchedTrack = score.tracks.findIndex(track => !track.is_drum)
-              setNumberedTrackIndex(pitchedTrack >= 0 ? pitchedTrack : 0)
+              setNumberedTrackIndex(selectedTrack && !selectedTrack.is_drum ? trackIndex : Math.max(0, pitchedTrack))
               setNumberedPreviewReady(false)
             }
             setNumberedScoreOpen(open => !open)
@@ -469,7 +470,7 @@ export default function Workstation() {
       </header>
       {numberedScoreOpen && <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="numbered-score-heading">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-          <div><h2 id="numbered-score-heading" className="text-sm font-semibold">简谱预览与导出</h2><p className="mt-1 text-xs text-slate-500">选择单声部旋律轨道。首版支持 4/4 拍和常见音符、附点节奏。</p></div>
+          <div><h2 id="numbered-score-heading" className="text-sm font-semibold">简谱预览与导出</h2><p className="mt-1 text-xs text-slate-500">选择单声部旋律轨道。支持 4/4 拍、全音符至十六分音符、附点、休止符、升降音、八度点与跨小节延音。</p></div>
           <button className="tool" onClick={() => setNumberedScoreOpen(false)}>关闭</button>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -489,7 +490,7 @@ export default function Workstation() {
             </select>
           </label>
           <label className="grid gap-1 text-xs font-medium text-slate-600">简谱标题
-            <input data-testid="numbered-score-title" aria-label="简谱标题" className="rounded-lg border border-slate-200 px-3 py-2" value={numberedTitle || score.title} onChange={event => { setNumberedTitle(event.target.value); setNumberedPreviewReady(true) }} />
+            <input data-testid="numbered-score-title" aria-label="简谱标题" placeholder={score.title} className="rounded-lg border border-slate-200 px-3 py-2" value={numberedTitle} onChange={event => { setNumberedTitle(event.target.value); setNumberedPreviewReady(true) }} />
           </label>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">

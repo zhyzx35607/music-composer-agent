@@ -38,6 +38,7 @@ export interface NumberedScoreEvent {
   start: number
   duration: number
   kind: 'note' | 'rest'
+  pitch?: number
   degree?: number
   accidental: -1 | 0 | 1
   octave: number
@@ -64,47 +65,45 @@ function eventLocation(tick: number) {
 }
 
 function rhythmSegments(ticks: number) {
-  const segments: Array<{ duration: number; dotted: boolean }> = []
-  let remainder = ticks
-  for (const value of RHYTHM_VALUES) {
-    while (remainder >= value.ticks) {
-      segments.push({ duration: value.ticks, dotted: value.dotted })
-      remainder -= value.ticks
+  const combinations: Array<Array<{ duration: number; dotted: boolean }> | undefined> = Array(ticks + 1)
+  combinations[0] = []
+  for (let elapsed = 1; elapsed <= ticks; elapsed += 1) {
+    for (const value of RHYTHM_VALUES) {
+      if (value.ticks > elapsed) continue
+      const previous = combinations[elapsed - value.ticks]
+      if (!previous) continue
+      const candidate = [...previous, { duration: value.ticks, dotted: value.dotted }]
+      const current = combinations[elapsed]
+      if (!current || candidate.length < current.length ||
+          (candidate.length === current.length && candidate[0].duration > current[0].duration)) {
+        combinations[elapsed] = candidate
+      }
     }
   }
-  return remainder === 0 ? segments : null
+  return combinations[ticks] ?? null
 }
 
 function pitchNotation(pitch: number, tonic: string) {
   const tonicPitch = TONIC_PITCHES[tonic]
   const interval = (pitch % 12 - tonicPitch + 12) % 12
-  const exactDegree = MAJOR_SCALE.indexOf(interval)
-  let degree: number
-  let accidental: -1 | 0 | 1 = 0
-  if (exactDegree >= 0) {
-    degree = exactDegree + 1
-  } else {
-    const flatSpelling = tonic.includes('b')
-    for (let index = 0; index < MAJOR_SCALE.length; index += 1) {
-      const lower = MAJOR_SCALE[index]
-      const upper = MAJOR_SCALE[(index + 1) % MAJOR_SCALE.length] + (index === MAJOR_SCALE.length - 1 ? 12 : 0)
-      const normalized = interval < lower ? interval + 12 : interval
-      if (upper - lower !== 2 || normalized !== lower + 1) continue
-      if (flatSpelling) {
-        degree = index === 6 ? 1 : index + 2
-        accidental = -1
-      } else {
-        degree = index + 1
-        accidental = 1
-      }
-      const anchor = 60 + tonicPitch
-      return { degree, accidental, octave: 4 + Math.floor((pitch - anchor) / 12) }
-    }
-    // Every remaining chromatic pitch lies between adjacent major-scale notes.
-    degree = 1
-  }
+  const preferredAlteration = tonic.includes('#') ? 1 : tonic.includes('b') ? -1 : ({
+    1: 1, 3: -1, 6: 1, 8: -1, 10: -1,
+  }[interval] ?? 0)
+  const candidates = MAJOR_SCALE.map((step, index) => ({
+    degree: index + 1,
+    accidental: interval - step,
+  }))
+  candidates.sort((left, right) =>
+    Math.abs(left.accidental) - Math.abs(right.accidental) ||
+    Number(right.accidental === preferredAlteration) - Number(left.accidental === preferredAlteration) ||
+    left.degree - right.degree)
+  const best = candidates[0]
   const anchor = 60 + tonicPitch
-  return { degree, accidental, octave: 4 + Math.floor((pitch - anchor) / 12) }
+  return {
+    degree: best.degree,
+    accidental: best.accidental as -1 | 0 | 1,
+    octave: 4 + Math.floor((pitch - anchor) / 12),
+  }
 }
 
 function addRestEvents(measure: NumberedScoreMeasure, start: number, duration: number) {
@@ -137,6 +136,7 @@ export function buildNumberedScore(score: Score, trackIndex: number, tonic: stri
 
   const ordered = track.notes.map((note, index) => ({ ...note, originalIndex: index }))
     .sort((left, right) => left.start - right.start || left.originalIndex - right.originalIndex)
+  if (!ordered.length) return { measures: [], errors: ['所选旋律轨道没有可转换的音符。'] }
   const noteTicks = ordered.map(note => ({
     note,
     start: Math.round(note.start * TICKS_PER_BEAT),
@@ -149,7 +149,11 @@ export function buildNumberedScore(score: Score, trackIndex: number, tonic: stri
     if (Math.abs(source.start * TICKS_PER_BEAT - item.start) > 1e-6) {
       errors.push(`${eventLocation(item.start)}：音符起始位置不在 1/32 小节的节拍线上。`)
     }
-    if (Math.abs(source.duration * TICKS_PER_BEAT - item.duration) > 1e-6 || !rhythmSegments(item.duration)) {
+    if (
+      item.duration <= 0 ||
+      Math.abs(source.duration * TICKS_PER_BEAT - item.duration) > 1e-6 ||
+      !rhythmSegments(item.duration)
+    ) {
       errors.push(`${eventLocation(item.start)}：该音符时值无法用常见音符或附点时值表示。`)
     }
     if (index > 0) {
@@ -204,6 +208,7 @@ export function buildNumberedScore(score: Score, trackIndex: number, tonic: stri
           start: cursor - measureIndex * TICKS_PER_MEASURE,
           duration: segment.duration,
           kind: 'note',
+          pitch: item.note.pitch,
           ...notation,
           dotted: segment.dotted,
           tieStart: false,
@@ -289,22 +294,33 @@ export function renderNumberedScoreSvg(
         const center = eventX + span / 2
         const label = event.kind === 'rest' ? '0' : String(event.degree)
         const accidental = event.accidental === 1 ? '♯' : event.accidental === -1 ? '♭' : ''
-        content.push(`<text x="${center}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-family="serif" font-size="22" fill="#111">${accidental}${label}</text>`)
-        if (event.dotted) content.push(`<circle cx="${Math.min(center + 13, eventX + span - 2)}" cy="${y - 2}" r="2" fill="#111"/>`)
+        content.push(`<text data-kind="${event.kind}" data-start="${event.start / TICKS_PER_BEAT}" data-duration="${event.duration / TICKS_PER_BEAT}"${event.kind === 'note' ? ` data-pitch="${event.pitch}" data-degree="${event.degree}" data-accidental="${event.accidental}" data-octave="${event.octave}"` : ''} data-dotted="${event.dotted}" data-tie-start="${event.tieStart}" data-tie-stop="${event.tieStop}" x="${center}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-family="serif" font-size="22" fill="#111">${accidental}${label}</text>`)
         if (event.kind === 'note' && event.octave !== 4) {
           const dotY = event.octave > 4 ? y - 17 : y + 18
-          const dotCount = Math.min(2, Math.abs(event.octave - 4))
+          const dotCount = Math.abs(event.octave - 4)
           for (let dot = 0; dot < dotCount; dot += 1) {
-            content.push(`<circle cx="${center}" cy="${dotY + (event.octave > 4 ? -dot * 5 : dot * 5)}" r="1.8" fill="#111"/>`)
+            content.push(`<circle class="octave-dot" cx="${center}" cy="${dotY + (event.octave > 4 ? -dot * 5 : dot * 5)}" r="1.8" fill="#111"/>`)
           }
         }
-        const beams = event.duration <= 2 ? 2 : event.duration <= 4 ? 1 : 0
+        const baseDuration = event.dotted ? event.duration * 2 / 3 : event.duration
+        const beams = baseDuration <= 2 ? 2 : baseDuration <= 4 ? 1 : 0
         for (let beam = 0; beam < beams; beam += 1) {
           const underlineY = y + 13 + beam * 4
           const left = Math.max(eventX + 5, center - 11)
           const right = Math.min(eventX + span - 4, center + 11)
           if (right > left) content.push(`<line x1="${left}" y1="${underlineY}" x2="${right}" y2="${underlineY}" stroke="#111" stroke-width="1.4"/>`)
         }
+        if (baseDuration >= 16) {
+          const lengtheningLines = Math.round(baseDuration / TICKS_PER_BEAT) - 1
+          const lineStart = Math.min(center + 14, eventX + span - 4)
+          for (let line = 0; line < lengtheningLines; line += 1) {
+            const lineX = lineStart + line * 12
+            if (lineX + 8 <= eventX + span - 2) {
+              content.push(`<line class="duration-line" x1="${lineX}" y1="${y}" x2="${lineX + 8}" y2="${y}" stroke="#111" stroke-width="1.2"/>`)
+            }
+          }
+        }
+        if (event.dotted) content.push(`<circle class="augmentation-dot" cx="${Math.min(center + 13, eventX + span - 2)}" cy="${y - 2}" r="2" fill="#111"/>`)
         if (event.tieStart) {
           const endX = eventX + span
           content.push(`<path d="M ${center + 8} ${y + 17} Q ${Math.max(center + 14, endX - 8)} ${y + 24} ${endX - 3} ${y + 17}" fill="none" stroke="#111" stroke-width="1"/>`)

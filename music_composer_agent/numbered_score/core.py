@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 from fractions import Fraction
+from itertools import pairwise
 from typing import Any
 
 BEATS_PER_BAR = 4
@@ -45,10 +46,11 @@ _TONICS = {
 _MAJOR_STEPS = (0, 2, 4, 5, 7, 9, 11)
 
 
-def _beat(value: Any, location: str, label: str) -> Fraction:
+def _beat(value: Any, location: str | None, label: str) -> Fraction:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise ValueError(f"{location}：{label}必须是有限的拍数")
+        raise ValueError(f"{location or '音符位置'}：{label}必须是有限的拍数")
     exact = Fraction(str(value))
+    location = location or _location(exact)
     grid_ticks = round(exact * GRID)
     snapped = Fraction(grid_ticks, GRID)
     if abs(float(exact - snapped)) > 1e-6:
@@ -65,7 +67,7 @@ def _location(position: Fraction) -> str:
 
 def _tonic(value: str) -> tuple[str, int]:
     if not isinstance(value, str):
-        raise ValueError("主音须为常见大调音名，例如 C、Bb 或 F#")
+        raise ValueError("主音须为常见大调音名，例如 C、Bb 或 F#")  # noqa: TRY004
     match = re.fullmatch(r"\s*([A-Ga-g])([#b♯♭]?)\s*", value)
     if not match:
         raise ValueError("主音须为常见大调音名，例如 C、Bb 或 F#")
@@ -138,6 +140,7 @@ def _spell(pitch: int, tonic_pitch_class: int, tonic_name: str) -> tuple[int, st
         ),
     )
     accidental = "#" if alteration == 1 else "b" if alteration == -1 else ""
+    # The tonic defines the unmarked octave for numbered-score notation.
     return degree, accidental, 4 + octave_shift
 
 
@@ -156,17 +159,17 @@ def build_numbered_score(
     """
     root, tonic_pitch_class = _tonic(tonic)
     if not isinstance(score, dict):
-        raise ValueError("作品数据必须是 music_json 对象")
+        raise ValueError("作品数据必须是 music_json 对象")  # noqa: TRY004
     if score.get("time_signature", "4/4") != "4/4":
         raise ValueError("简谱导出目前只支持 4/4 拍")
     if isinstance(track, bool) or not isinstance(track, int):
-        raise ValueError("轨道编号必须是非负整数")
+        raise ValueError("轨道编号必须是非负整数")  # noqa: TRY004
     tracks = score.get("tracks")
     if not isinstance(tracks, list) or not 0 <= track < len(tracks):
         raise ValueError("所选轨道不存在")
     selected = tracks[track]
     if not isinstance(selected, dict):
-        raise ValueError("所选轨道数据无效")
+        raise ValueError("所选轨道数据无效")  # noqa: TRY004
     if selected.get("is_drum") is True:
         raise ValueError("简谱导出不支持打击乐轨道，请选择旋律轨道")
     if page_size not in {"A4", "Letter"}:
@@ -179,8 +182,8 @@ def build_numbered_score(
     notes: list[dict[str, Any]] = []
     for raw in raw_notes:
         if not isinstance(raw, dict):
-            raise ValueError("旋律轨道包含无效音符")
-        start = _beat(raw.get("start"), "音符位置", "起始位置")
+            raise ValueError("旋律轨道包含无效音符")  # noqa: TRY004
+        start = _beat(raw.get("start"), None, "起始位置")
         if start < 0:
             raise ValueError("音符位置：起始位置不能小于零拍")
         location = _location(start)
@@ -193,7 +196,7 @@ def build_numbered_score(
         notes.append({"start": start, "end": start + duration, "pitch": pitch})
     notes.sort(key=lambda note: (note["start"], note["end"], note["pitch"]))
 
-    for previous, current in zip(notes, notes[1:]):
+    for previous, current in pairwise(notes):
         if current["start"] < previous["end"]:
             raise ValueError(f"{_location(current['start'])}：旋律音符与前一音符重叠")
 

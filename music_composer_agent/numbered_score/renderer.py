@@ -94,7 +94,17 @@ def _note(
     output = []
 
     if prefix:
-        output.append(_text(digit_center - prefix_width / 2, baseline, prefix, _NOTE_SIZE * scale))
+        # Keep accidentals to the left of the notehead. A left-anchored glyph
+        # at this position used to overlap the numbered pitch itself.
+        output.append(
+            _text(
+                digit_center - _NOTE_SIZE * scale / 2 - 2 * scale,
+                baseline,
+                prefix,
+                _NOTE_SIZE * scale,
+                text_anchor="end",
+            )
+        )
     output.append(
         _text(
             digit_x,
@@ -120,7 +130,7 @@ def _note(
     if not is_rest and isinstance(octave, (int, float)):
         dot_count = int(abs(octave - 4))
         for dot in range(dot_count):
-            cy = baseline - (18 + 7 * dot) * scale if octave > 4 else baseline + (18 + 7 * dot) * scale
+            cy = baseline - (21 + 8 * dot) * scale if octave > 4 else baseline + (23 + 8 * dot) * scale
             output.append(
                 f'<circle cx="{digit_x:g}" cy="{cy:g}" r="2.1" fill="#171717"/>'
             )
@@ -131,10 +141,10 @@ def _note(
             f'r="2.5" fill="#171717"/>'
         )
 
-    duration_bars = {"half": 1, "whole": 2}.get(note_type, 0)
-    if duration_bars:
-        line_start = digit_x + 8 * scale
-        output.append(_line(line_start, baseline, line_start + extension_width, baseline, 1.6 * scale))
+    duration_bars = {"half": 1, "whole": 3}.get(note_type, 0)
+    for bar in range(duration_bars):
+        line_start = digit_x + (13 + 12 * bar) * scale
+        output.append(_line(line_start, baseline, line_start + 7 * scale, baseline, 1.6 * scale))
 
     flags = {"eighth": 1, "16th": 2}.get(note_type, 0)
     for flag in range(flags):
@@ -144,7 +154,7 @@ def _note(
 
 
 def _tie(start_x: float, end_x: float, baseline: float, scale: float) -> str:
-    if end_x <= start_x + 10:
+    if end_x <= start_x + 3 * scale:
         return ""
     middle = (start_x + end_x) / 2
     arch = min(15 * scale, (end_x - start_x) / 5)
@@ -174,7 +184,7 @@ def _render_page(
     body.append(_text(width / 2, 80, subtitle, 14, text_anchor="middle"))
 
     event_positions: list[dict[str, Any]] = []
-    row_positions: dict[int, tuple[float, float, float]] = {}
+    row_positions: dict[int, tuple[float, float, float, float]] = {}
     measure_indices: dict[int, dict[str, Any]] = {}
     top = 151
 
@@ -188,7 +198,7 @@ def _render_page(
         x = _LEFT + max(0, (width - _LEFT - _RIGHT - row_width) / 2)
         row_left = x
         row_right = x + row_width
-        row_positions[row_index] = (baseline, row_left, row_right)
+        row_positions[row_index] = (baseline, row_left, row_right, scale)
 
         for measure_index, measure in enumerate(row):
             natural_width = _measure_width(measure)
@@ -209,6 +219,7 @@ def _render_page(
                     "right": event_x + event_width,
                     "row": row_index,
                     "baseline": baseline,
+                    "scale": scale,
                 })
                 event_x += event_width
 
@@ -250,13 +261,26 @@ def _render_page(
         ):
             y = start["baseline"]
             if start["row"] == following["row"]:
-                body.append(_tie(start["x"] + 10, following["x"] - 10, y, 1))
+                scale = start["scale"]
+                body.append(_tie(start["x"] + 10 * scale, following["x"] - 10 * scale, y, scale))
             else:
-                _, _, row_right = row_positions[start["row"]]
-                _, row_left, _ = row_positions[following["row"]]
-                body.append(_tie(start["x"] + 10, row_right - 2, y, 1))
+                _, _, row_right, start_scale = row_positions[start["row"]]
+                _, row_left, _, target_scale = row_positions[following["row"]]
+                body.append(_tie(start["x"] + 10 * start_scale, row_right - 2 * start_scale, y, start_scale))
                 target_y = following["baseline"]
-                body.append(_tie(row_left + 2, following["x"] - 10, target_y, 1))
+                body.append(_tie(row_left + 2 * target_scale, following["x"] - 10 * target_scale, target_y, target_scale))
+
+    # A page may begin or end between tied bar segments. Draw the visible
+    # half of the tie at the page edge so the continuation remains legible
+    # when the printout is separated into sheets.
+    if event_positions and page_number > 1 and event_positions[0]["event"].get("tie_stop"):
+        first = event_positions[0]
+        _, row_left, _, scale = row_positions[first["row"]]
+        body.append(_tie(row_left + 2 * scale, first["x"] - 10 * scale, first["baseline"], scale))
+    if event_positions and page_number < page_count and event_positions[-1]["event"].get("tie_start"):
+        last = event_positions[-1]
+        _, _, row_right, scale = row_positions[last["row"]]
+        body.append(_tie(last["x"] + 10 * scale, row_right - 2 * scale, last["baseline"], scale))
 
     body.append(_text(width / 2, height - 28, f"{page_number} / {page_count}", 10, text_anchor="middle"))
     return "".join(body)
@@ -299,9 +323,9 @@ def render_html(score: dict[str, Any]) -> str:
     page_sections = "".join(
         '<section class="page"><svg xmlns="http://www.w3.org/2000/svg" '
         f'width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
-        'role="img" aria-labelledby="page-title page-description">'
-        f'<title id="page-title">{title}</title>'
-        f'<desc id="page-description">第 {index + 1} 页，共 {len(pages)} 页</desc>'
+        f'role="img" aria-labelledby="page-title-{index + 1} page-description-{index + 1}">'
+        f'<title id="page-title-{index + 1}">{title}</title>'
+        f'<desc id="page-description-{index + 1}">第 {index + 1} 页，共 {len(pages)} 页</desc>'
         f'{page}</svg></section>'
         for index, page in enumerate(pages)
     )

@@ -55,13 +55,17 @@ def test_original_melody_print_export_preserves_every_bar_and_note() -> None:
     assert "https://" not in html and '<script src="http' not in html and '<link href="http' not in html
     assert '<svg xmlns="http://www.w3.org/2000/svg"' in svg
     assert "♯" in svg and ">4</text>" in svg and "窗沿的晴光" in svg
+    assert 'data-kind="note" data-start="0.0" data-duration="0.5"' in svg
+    assert svg.count('stroke-width="1.6"') >= 3
+    assert '<path d="M ' in svg
 
 
 @pytest.mark.parametrize(
     ("change", "location"),
     [
         (lambda score: score["tracks"][0]["notes"].append({"pitch": 62, "start": 0.5, "duration": 0.5}), "第1小节"),
-        (lambda score: score["tracks"][0]["notes"].append({"pitch": 62, "start": 7.5, "duration": 0.125}), "第2小节"),
+        (lambda score: score["tracks"][0]["notes"][-1].update(duration=0.125), "第2小节第4.5拍"),
+        (lambda score: score["tracks"][0]["notes"][-1].update(start=7.4), "第2小节第4.4拍"),
     ],
 )
 def test_overlaps_and_unsupported_rhythm_are_reported_with_bar_location(change, location: str) -> None:
@@ -87,3 +91,24 @@ def test_flat_degree_and_dotted_sixteenth_split_are_preserved() -> None:
     ]
     assert all(event["degree"] == 3 and event["accidental"] == "b" for event in notes)
     assert notes[0]["tie_start"] is True and notes[1]["tie_stop"] is True
+
+
+def test_octave_dots_follow_tonic_octaves_across_key_boundaries() -> None:
+    score = {
+        "tracks": [{
+            "name": "八度核对",
+            "notes": [
+                {"pitch": 48, "start": 0, "duration": 1},
+                {"pitch": 60, "start": 1, "duration": 1},
+                {"pitch": 62, "start": 2, "duration": 1},
+            ],
+        }],
+    }
+
+    events = build_numbered_score(score, tonic="D")["measures"][0]["events"]
+    notes = [event for event in events if event["pitch"] is not None]
+    assert [(event["pitch"], event["degree"], event["accidental"], event["octave"]) for event in notes] == [
+        (48, 7, "b", 2),
+        (60, 7, "b", 3),
+        (62, 1, "", 4),
+    ]
