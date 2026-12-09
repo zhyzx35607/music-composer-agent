@@ -36,6 +36,7 @@ function inspectMidi(bytes) {
     let name = ''
     const notes = []
     const tempos = []
+    const meters = []
     const programChanges = []
     const active = new Map()
 
@@ -55,6 +56,7 @@ function inspectMidi(bytes) {
         cursor.offset += size
         if (metaType === 0x03) name = payload.toString('utf8')
         if (metaType === 0x51 && size === 3) tempos.push({ tick, microseconds: payload.readUIntBE(0, 3) })
+        if (metaType === 0x58 && size >= 2) meters.push({ tick, meter: `${payload[0]}/${2 ** payload[1]}` })
         continue
       }
       if (status === 0xf0 || status === 0xf7) {
@@ -83,7 +85,7 @@ function inspectMidi(bytes) {
     }
 
     notes.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch)
-    tracks.push({ name, notes, tempos, programChanges })
+    tracks.push({ name, notes, tempos, meters, programChanges })
     offset = end
   }
 
@@ -98,15 +100,17 @@ function tempoEvents(midi) {
   return midi.tracks.flatMap((track, index) => track.tempos.map((tempo) => ({ track: index, ...tempo })))
 }
 
+function meterEvents(midi) {
+  return midi.tracks.flatMap((track, index) => track.meters.map((meter) => ({ track: index, ...meter })))
+}
+
 function trackMetadata(midi) {
   return midi.tracks.map(({ name, programChanges }) => ({ name, programChanges }))
 }
 
 async function importMidiViaEditor(page, filePath) {
-  const chooserPromise = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: '导入 MIDI', exact: true }).click()
-  const chooser = await chooserPromise
-  await chooser.setFiles(filePath)
+  await page.locator('input[aria-label="上传旋律 MIDI"]').setInputFiles(filePath)
 }
 
 test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ page }) => {
@@ -317,6 +321,45 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   await expect(page.getByText(/原版 · 雨天散步 - 旋律 · \d+ 个音符/)).toBeVisible()
   await expect(page.getByRole('button', { name: sourceDrums.name, exact: true })).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
+
+  const [importedJsonDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 JSON', exact: true }).click(),
+  ])
+  const importedScore = JSON.parse(await readFile(await importedJsonDownload.path(), 'utf8'))
+  const firstTempo = tempoEvents(exportedMidi).sort((a, b) => a.tick - b.tick)[0]
+  const firstMeter = meterEvents(exportedMidi).sort((a, b) => a.tick - b.tick)[0]
+  assert.ok(firstTempo, 'exported MIDI contains tempo metadata')
+  assert.ok(firstMeter, 'exported MIDI contains time-signature metadata')
+  expect(importedScore.tempo_bpm).toBe(Math.round(60_000_000 / firstTempo.microseconds))
+  expect(importedScore.time_signature).toBe(firstMeter.meter)
+
+  const expectedImportedTracks = exportedMidi.tracks.flatMap(track => {
+    const channels = [...new Set(track.notes.map(note => note.channel))]
+    return channels.map(channel => {
+      const channelNotes = track.notes.filter(note => note.channel === channel)
+      const lastNoteTick = Math.max(...channelNotes.map(note => note.tick))
+      const program = track.programChanges.filter(change => change.channel === channel && change.tick <= lastNoteTick).at(-1)?.program ?? 0
+      return {
+        name: channels.length > 1 ? `${track.name} · ch ${channel + 1}` : track.name,
+        channel,
+        program,
+        is_drum: channel === 9,
+        notes: channelNotes.map(({ pitch, tick, duration, velocity }) => ({
+          pitch,
+          start: tick / exportedMidi.division,
+          duration: duration / exportedMidi.division,
+          velocity,
+        })),
+      }
+    })
+  })
+  const importedTrackSummaries = importedScore.tracks.map(({ name, channel, program, is_drum, notes }) => ({
+    name, channel, program, is_drum,
+    notes: notes.map(({ pitch, start, duration, velocity }) => ({ pitch, start, duration, velocity })),
+  }))
+  expect(importedTrackSummaries).toEqual(expectedImportedTracks)
+  expect(importedScore.tracks.some(track => track.is_drum)).toBe(true)
 
   const [roundTripDownload] = await Promise.all([
     page.waitForEvent('download'),
