@@ -380,7 +380,7 @@ export default function Workstation() {
   }
   const exportNumberedScoreSvg = () => {
     if (numberedResult.errors.length || !numberedPages.length) return
-    const svg = renderNumberedScoreSvgDocument(numberedPages, numberedPageSize)
+    const svg = renderNumberedScoreSvgDocument(numberedPages, numberedPageSize, numberedTitleValue)
     saveBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${filename(numberedTitleValue)}-简谱.svg`)
   }
   const printNumberedScore = () => {

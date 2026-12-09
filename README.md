@@ -66,12 +66,16 @@ python3 -m music_composer_agent export-numbered-score examples/numbered_score/�
   --format html --out .tmp/numbered-score/窗沿的晴光.html
 ```
 
-运行真实工作站的浏览器烟测，检查轨道选择、预览和 HTML/SVG/打印入口：
+运行真实工作站的 Chromium 浏览器冒烟测试，检查编辑器轨道选择、简谱预览、HTML/SVG 文件下载内容和打印窗口：
 
 ```sh
 cd frontend
+npm ci
+npm run e2e:install
 npm run test:e2e -- e2e/numbered-score.spec.mjs
 ```
+
+Playwright 会自动启动 Vite 并导入仓库内的原创示例，无需启动后端或配置 API。测试会选择第二条旋律轨，核对预览和下载文件中的简谱音符，并验证浏览器实际触发打印事件；下载文件保存在 `frontend/test-results/`。无界面测试不操作系统打印对话框，另存 PDF 可在浏览器中手动验证。
 
 ### 和弦谱
 

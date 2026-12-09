@@ -320,6 +320,39 @@ export function renderNumberedScoreSvg(
   return pages
 }
 
+export function renderNumberedScoreSvgDocument(pages: string[], pageSize: keyof typeof PRINT_PAGE_SIZES, title = '简谱') {
+  if (!pages.length) throw new Error('至少需要一页简谱才能导出 SVG。')
+  const page = PRINT_PAGE_SIZES[pageSize]
+  const gap = 24
+  const renderedPages = pages.map((svg, index) => {
+    const openingTag = svg.match(/<svg\b[^>]*>/)?.[0]
+    const viewBox = openingTag?.match(/\bviewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/)
+    const closingTag = svg.lastIndexOf('</svg>')
+    if (!openingTag || !viewBox || closingTag < svg.indexOf(openingTag) + openingTag.length) {
+      throw new Error('简谱页面不是有效的 SVG。')
+    }
+    const width = Number(viewBox[1])
+    const height = Number(viewBox[2])
+    if (width !== page.width || !Number.isFinite(height) || height <= 0) {
+      throw new Error('简谱 SVG 页面尺寸与所选页面不匹配。')
+    }
+    const content = svg.slice(svg.indexOf(openingTag) + openingTag.length, closingTag)
+      .replace(/^\s*<rect width="100%" height="100%" fill="white"\s*\/>/, '')
+    return { height, content, index }
+  })
+  const contentHeight = renderedPages.reduce((sum, rendered) => sum + rendered.height, 0)
+  const height = contentHeight + gap * (pages.length - 1)
+  const widthMm = pageSize === 'A4' ? 210 : 216
+  const heightMm = (height / page.width * widthMm).toFixed(1)
+  const escapedTitle = xmlText(title)
+  const description = `共 ${pages.length} 页中文简谱。`
+  const groups = renderedPages.map(({ height: pageHeight, content, index }) => {
+    const offset = renderedPages.slice(0, index).reduce((sum, rendered) => sum + rendered.height + gap, 0)
+    return `<g transform="translate(0 ${offset})" aria-label="第 ${index + 1} 页"><rect width="${page.width}" height="${pageHeight}" fill="white"/>${content}</g>`
+  }).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 ${page.width} ${height}" role="img" aria-labelledby="numbered-score-title numbered-score-description"><title id="numbered-score-title">${escapedTitle}</title><desc id="numbered-score-description">${description}</desc>${groups}</svg>`
+}
+
 export function numberedScoreHtml(pages: string[], title: string, pageSize: keyof typeof PRINT_PAGE_SIZES) {
   const pageLabel = PRINT_PAGE_SIZES[pageSize].label
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${xmlText(title)}</title><style>@page{size:${pageLabel} portrait;margin:12mm}*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#111;font-family:Arial,sans-serif}.page{width:100%;margin:16px auto;padding:8px;background:#fff;page-break-after:always;break-after:page}.page:last-child{page-break-after:auto;break-after:auto}svg{display:block;width:100%;height:auto}@media print{body{background:#fff}.page{margin:0;padding:0;break-inside:avoid;page-break-inside:avoid}}</style></head><body>${pages.map(svg => `<section class="page">${svg}</section>`).join('')}</body></html>`
