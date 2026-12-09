@@ -131,6 +131,21 @@ npm run e2e:install
 npm run test:e2e -- e2e/drum-accompaniment.spec.mjs
 ```
 
+### MIDI 练习片段
+
+在工作站打开 [原创多轨示例《雨天散步》](examples/range_transpose/after-rain.mid)，使用“练习片段”面板选择起止小节、要练习的轨道、重复次数和重复间隔的小节数。小节编号从 1 开始且包含起止小节；轨道复选框会列出各 MIDI 轨道。面板会显示预计练习长度。试听会使用工作站现有播放器，导出会另存独立 MIDI，不会改写当前作品。各轨道与每小节音符见[练习片段示例说明](examples/practice_excerpt/README.md)。
+
+示例 MIDI 为 4/4 拍、96 BPM，包含旋律、和弦铺底和轻节奏鼓轨。选择第 2–3 小节和“雨天散步 - 旋律”轨，设置重复 4 次、间隔 1 小节，可练习 `G4 E4 D4 C5 | C4 E4 G4 A4`。每轮两小节，三处轮间休息各一小节，预计总长为 11 小节。起止边界上的长音会截在选段内，因此不会延伸进下一轮。
+
+命令行也可导出相同片段，参数说明与示例见下方“命令行工具”中的“MIDI 练习片段”。
+
+浏览器烟测会在真实工作站载入 [两小节旋律示例](examples/piano_roll/short-melody.mid)，选择一条轨道并截取两小节，设重复 4 次和一小节间隔，再试听、导出、重新导入并检查 MIDI 内容及原作品未变：
+
+```sh
+cd frontend
+npm run test:e2e -- e2e/piano-roll.spec.mjs --grep '截取两小节练习四次'
+```
+
 ### 和弦伴奏与伴奏乐队
 
 “和弦伴奏”面板可按小节填写 C、Am、F、G 等大三、小三或属七和弦，选择 C2–C5 音区和柱式或分解节奏，然后生成并试听钢琴伴奏。伴奏会成为独立轨道，可继续在钢琴卷帘中编辑，也可在混音面板单独控制。修改和弦后重新生成会更新原伴奏轨，不会留下重复轨道。作品保存后会恢复和弦设置、伴奏音符及静音状态；MIDI 导出会包含原轨与伴奏轨。
@@ -196,6 +211,18 @@ python3 -m music_composer_agent.melody_variations examples/original-melody.mid -
 ```
 
 输出目录包含原始 `original.mid`、三个 MIDI 变奏和记录音高、节奏变化的 `manifest.json`。可用 `--track N` 选择从零开始编号的输入轨道。
+
+### MIDI 练习片段
+
+从原创多轨示例中截取第 2–3 小节的旋律轨，重复四次并在每轮之间留一小节：
+
+```sh
+python3 -m music_composer_agent practice-excerpt examples/range_transpose/after-rain.mid \
+  --start-bar 2 --end-bar 3 --track 1 --repeat 4 --rest-bars 1 \
+  --output .tmp/practice-excerpt/after-rain-bars-2-3.mid
+```
+
+起止小节从 1 开始并包含结束小节，轨道编号从 0 开始。可多次指定 `--track` 选择多个轨道；`--repeat` 设置重复次数，`--rest-bars` 设置轮间休息小节数，`--output` 指定独立 MIDI 文件。
 
 ### 总谱导出
 

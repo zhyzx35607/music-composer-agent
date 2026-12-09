@@ -11,6 +11,7 @@ import SectionArrangerPanel from './SectionArrangerPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
 import RangeTransposePanel from './RangeTransposePanel'
+import PracticeExcerptPanel from './PracticeExcerptPanel'
 import { transposeTrack } from './rangeTranspose'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig } from './accompaniment'
@@ -125,6 +126,7 @@ export default function Workstation({ initialScore, showNumberedScore = false }:
   const variationsRef = useRef<HTMLDivElement>(null)
   const variationsImportRef = useRef<VariationsPanelHandle>(null)
   const arrangerRef = useRef<HTMLDivElement>(null)
+  const practiceExcerptRef = useRef<HTMLDivElement>(null)
   const chordSheetRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
   const playbackTarget = useRef<Score>(score)
@@ -510,6 +512,7 @@ export default function Workstation({ initialScore, showNumberedScore = false }:
           <button className="tool" onClick={() => variationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />变奏</button>
           <button data-testid="open-chord-sheets" className="tool" onClick={() => chordSheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>和弦谱</button>
           <button className="tool" onClick={() => arrangerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>编曲</button>
+          <button data-testid="open-practice-excerpt" className="tool" onClick={() => practiceExcerptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>练习选段</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />导出 JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />导出 MIDI</button>
           <button className="tool" onClick={exportWav}><Download size={14} />导出 WAV</button>
@@ -529,6 +532,14 @@ export default function Workstation({ initialScore, showNumberedScore = false }:
           <button className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => void saveRevision()}><Save className="mr-1 inline" size={14} />保存版本</button>
         </div>
       </header>
+      <div ref={practiceExcerptRef}>
+        <PracticeExcerptPanel score={score}
+          onPreview={target => { setPosition(0); void playScore(target, 0, defaultMixFor(target)) }}
+          onExport={target => {
+            saveBlob(new Blob([encodeMidi(target)], { type: 'audio/midi' }), `${filename(target.title)}.mid`)
+            notify('练习 MIDI 已导出')
+          }} />
+      </div>
       {numberedScoreOpen && <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="numbered-score-heading">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div><h2 id="numbered-score-heading" className="text-sm font-semibold">简谱预览与导出</h2><p className="mt-1 text-xs text-slate-500">选择单声部旋律轨道。支持 4/4 拍、全音符至十六分音符、附点、休止符、升降音、八度点与跨小节延音。</p></div>

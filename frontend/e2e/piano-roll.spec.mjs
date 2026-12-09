@@ -373,3 +373,94 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   expect(roundTripMidi.tracks.map(noteEvents)).toEqual(exportedMidi.tracks.map(noteEvents))
   expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
 })
+
+test('在编辑器截取两小节练习四次，试听、导出并重新导入播放器', async ({ page }) => {
+  test.setTimeout(60_000)
+  const sourceBytes = await readFile(examplePath)
+  const sourceMidi = inspectMidi(sourceBytes)
+  const sourceMelody = sourceMidi.tracks.find((track) => track.name === 'Morning Sketch - Melody')
+  assert.ok(sourceMelody?.notes.length)
+
+  await page.addInitScript(() => {
+    localStorage.clear()
+    window.__scheduledAudioSources = 0
+    const start = AudioScheduledSourceNode.prototype.start
+    AudioScheduledSourceNode.prototype.start = function (...args) {
+      window.__scheduledAudioSources++
+      return Reflect.apply(start, this, args)
+    }
+  })
+  await page.goto('/#/workstation')
+  await importMidiViaEditor(page, examplePath)
+  await page.getByRole('button', { name: '保存作品' }).click()
+  const originalProjectScore = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project') ?? 'null')?.score)
+  expect(originalProjectScore).toBeTruthy()
+  const originalScore = JSON.stringify(originalProjectScore)
+
+  const panel = page.getByTestId('practice-excerpt-panel')
+  await panel.scrollIntoViewIfNeeded()
+  await panel.getByLabel('起始小节').fill('1')
+  await panel.getByLabel('结束小节').fill('2')
+  await panel.getByLabel('重复次数').fill('4')
+  await panel.getByLabel('间隔小节').fill('1')
+  const trackBoxes = panel.locator('input[type="checkbox"]')
+  for (let index = 0; index < await trackBoxes.count(); index++) {
+    if (await trackBoxes.nth(index).isChecked()) await trackBoxes.nth(index).uncheck()
+  }
+  await panel.getByLabel('Morning Sketch - Melody 轨道').check()
+  await expect(page.getByTestId('practice-duration')).toContainText('11')
+
+  const audioSourcesBeforePreview = await page.evaluate(() => window.__scheduledAudioSources)
+  await page.getByTestId('practice-preview').click()
+  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(audioSourcesBeforePreview)
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('practice-export').click(),
+  ])
+  const practiceMidi = inspectMidi(await readFile(await download.path()))
+  const practiceTracks = practiceMidi.tracks.filter((track) => track.notes.length)
+  expect(practiceTracks).toHaveLength(1)
+  expect(practiceTracks[0].name).toBe(sourceMelody.name)
+
+  const sourceMeter = meterEvents(sourceMidi).find(({ tick }) => tick === 0)?.meter ?? '4/4'
+  const [numerator, denominator] = sourceMeter.split('/').map(Number)
+  const measureTicks = sourceMidi.division * numerator * 4 / denominator
+  const excerptTicks = measureTicks * 2
+  const selectedNotes = sourceMelody.notes.flatMap((note) => {
+    const start = Math.max(note.tick, 0)
+    const end = Math.min(note.tick + note.duration, excerptTicks)
+    return end > start ? [{ ...note, tick: start, duration: end - start }] : []
+  })
+  const expectedNotes = Array.from({ length: 4 }, (_, repetition) => selectedNotes.map((note) => ({
+    tick: note.tick + repetition * (excerptTicks + measureTicks),
+    pitch: note.pitch,
+    velocity: note.velocity,
+    duration: note.duration,
+  }))).flat().sort((a, b) => a.tick - b.tick || a.pitch - b.pitch)
+  const exportedNotes = noteEvents(practiceTracks[0]).map(({ tick, pitch, velocity, duration }) => ({ tick, pitch, velocity, duration }))
+  expect(exportedNotes).toEqual(expectedNotes)
+  expect(tempoEvents(practiceMidi)).toEqual([{
+    track: 0,
+    tick: 0,
+    microseconds: Math.round(60_000_000 / originalProjectScore.tempo_bpm),
+  }])
+  expect(meterEvents(practiceMidi)).toEqual([{
+    track: 0,
+    tick: 0,
+    meter: originalProjectScore.time_signature,
+  }])
+  expect(trackMetadata(practiceMidi).filter(({ name }) => name === sourceMelody.name))
+    .toEqual([trackMetadata(sourceMidi).find(({ name }) => name === sourceMelody.name)])
+
+  const scoreAfterPractice = await page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('composer-v2.project') ?? 'null')?.score))
+  expect(scoreAfterPractice).toBe(originalScore)
+
+  await importMidiViaEditor(page, await download.path())
+  await expect(page.getByRole('button', { name: sourceMelody.name, exact: true })).toBeVisible()
+  await expect(page.getByText(new RegExp(`原版 · ${sourceMelody.name} · ${expectedNotes.length} 个音符`))).toBeVisible()
+  const playerAudioSources = await page.evaluate(() => window.__scheduledAudioSources)
+  await page.getByRole('button', { name: '播放作品' }).click()
+  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(playerAudioSources)
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
+})

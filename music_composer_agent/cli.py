@@ -51,6 +51,11 @@ def main(argv: list[str] | None = None) -> None:
 
         range_transpose_main(argv[1:])
         return
+    if argv and argv[0] == "practice-excerpt":
+        from .practice_excerpt.cli import main as practice_excerpt_main
+
+        practice_excerpt_main(argv[1:])
+        return
     parser = ChineseArgumentParser(prog="music-composer", description="离线音乐创作工具。")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser(
@@ -104,6 +109,7 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("chord-sheets", help="创建或导出歌词与和弦谱")
     commands.add_parser("drum-accompaniment", help="为已有旋律添加、保存并导出鼓组伴奏")
     commands.add_parser("range-transpose", help="分析 MIDI 旋律音域并另存移调版本")
+    commands.add_parser("practice-excerpt", help="截取 MIDI 小节并重复编排为练习片段")
     args = parser.parse_args(argv)
     try:
         if args.command == "export-numbered-score":
