@@ -6,15 +6,13 @@
 
 ## 快速开始
 
-本地运行工作站需要 Node.js 22 或更高版本。在仓库根目录执行：
+本地运行工作站需要 Node.js 22 或更高版本。在仓库根目录执行下面的一行命令即可安装前端依赖并启动工作站：
 
 ```sh
-cd frontend
-npm ci
-npm run dev
+cd frontend && npm ci && npm run dev
 ```
 
-打开 <http://localhost:3000/#/workstation>，导入 MIDI 或打开下方的原创示例即可开始。第一次安装依赖后，只需再次运行 `npm run dev` 就能启动工作站。
+打开 <http://localhost:3000/#/workstation>，导入 MIDI 或打开下方的原创示例即可开始。依赖安装完成后，再次启动只需在 `frontend/` 目录运行 `npm run dev`。
 
 钢琴卷帘支持添加、移动和删除音符，调整音长、力度与网格吸附，并提供撤销和重做。作品可以保存在当前浏览器中，之后再打开继续编辑；也可以导出标准 MIDI 或 `music_json`。前端的编辑、试听和导出都在浏览器本地完成。
 
