@@ -43,7 +43,7 @@ describe('browser lead-sheet conversion and exports', () => {
     expect(screen.getByRole('button', { name: '停止播放旋律谱' })).toBeInTheDocument()
     const position = screen.getByLabelText('旋律谱播放位置')
     fireEvent.change(position, { target: { value: '3' } })
-    expect(screen.getByText(/第 3 \/ 4 小节/)).toBeInTheDocument()
+    expect(screen.getByText(/第 3 \/ 8 小节/)).toBeInTheDocument()
     expect(document.querySelector('[data-measure="3"] rect')).toHaveAttribute('fill', '#ede9fa')
 
     fireEvent.change(screen.getByLabelText('旋律谱段落标记'), {
