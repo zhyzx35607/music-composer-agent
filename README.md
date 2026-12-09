@@ -45,7 +45,7 @@ python3 -m music_composer_agent range-transpose examples/range_transpose/after-r
 python3 scripts/smoke_range_transpose.py
 ```
 
-Chromium 浏览器端到端验证已用上方的 `after-rain.mid` 实际跑通：选中旋律轨后显示 C4–C5 和 3 个超界音，并列出 +2 半音候选；将目标音域缩窄后会提示跨度超限。测试分别触发原版与移调版试听，另存版本并确认原作品和鼓轨未变。导出 MIDI、重新导入再导出后，逐音符核对节拍位置、时值、力度、声道与音高，并核对轨名、乐器程序和速度事件。自动化试听验证浏览器已调度 Web Audio 音源，不代表人工听感评估。
+Chromium 浏览器烟测记录（2026-12-09）：在 `frontend/` 执行 `npm run test:e2e -- e2e/piano-roll.spec.mjs --grep '分析目标音域' --trace off`，结果为 `1 passed (27.9s)`。测试使用上方的 `after-rain.mid` 在工作站中选中旋律轨，核对 C4–C5、3 个超界音、+2 半音候选及窄音域提示；分别触发原版与移调版试听，另存新版本并确认原作品和鼓轨未变。导出 MIDI、重新导入再导出后，逐音符核对节拍位置、时值、力度、声道与音高，并核对轨名、乐器程序和速度事件。自动化试听验证浏览器已调度 Web Audio 音源，不代表人工听感评估。
 
 如需检查速度变化的 MIDI 往返，可另打开 [examples/piano_roll/short-melody.mid](examples/piano_roll/short-melody.mid)。
 
