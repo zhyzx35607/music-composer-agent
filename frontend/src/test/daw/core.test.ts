@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { analyzeLocally, keyClasses, readReport } from '../../daw/analysis'
 import { encodeMidi, variableLength } from '../../daw/midi'
 import { parseMidi } from '../../daw/midiImport'
+import { transposeTrack } from '../../daw/rangeTranspose'
 import { defaultDrumAccompaniment, DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from '../../daw/drumAccompaniment'
 import { captureRevision, compareScores, flattenTree, parseLineage } from '../../daw/revisions'
 import { arrange, midiFrequency, secondsPerBeat } from '../../daw/synth'
@@ -84,6 +85,18 @@ describe('MIDI and offline synthesis helpers', () => {
     expect(simplified).toBeDefined()
     expect(source.tracks[0].notes[0].pitch).toBe(originalPitch)
     expect(source.tracks[0].notes.find(note => note.start === 2.5)?.start).toBe(2.5)
+  })
+  it('preserves a transposed imported score through saved JSON and MIDI export/re-import', () => {
+    const source = clone(initial)
+    source.tracks[0].notes = [{ pitch: 60, start: 1.25, duration: 0.5, velocity: 93 }]
+    source.tracks[3].notes = [{ pitch: 36, start: 0.5, duration: 0.25, velocity: 110 }]
+    const imported = parseMidi(encodeMidi(source).buffer as ArrayBuffer)
+    const saved = parseScore(JSON.parse(JSON.stringify(transposeTrack(imported, 0, 2))))
+    const reopened = parseMidi(encodeMidi(saved).buffer as ArrayBuffer)
+
+    expect(reopened.tracks[0].notes).toEqual([{ pitch: 62, start: 1.25, duration: 0.5, velocity: 93 }])
+    expect(reopened.tracks.find(track => track.is_drum)?.notes).toEqual(source.tracks[3].notes)
+    expect(imported.tracks[0].notes[0].pitch).toBe(60)
   })
   it('converts MIDI pitch to concert frequency', () => { expect(midiFrequency(69)).toBeCloseTo(440); expect(midiFrequency(81)).toBeCloseTo(880) })
   it('converts tempo to seconds per beat', () => { expect(secondsPerBeat(120)).toBe(.5); expect(secondsPerBeat(60)).toBe(1) })
