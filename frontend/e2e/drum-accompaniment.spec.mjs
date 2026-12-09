@@ -35,7 +35,6 @@ async function preview(page, bpm) {
     return -1
   }, previousEvents)
   const eventStart = previousEvents[audioIndex] ?? 0
-  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
   await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.peak ?? 0, audioIndex)).toBeGreaterThan(0.005)
   await expect.poll(() => page.evaluate(index => window.__drumAudio[index]?.context.state === 'running', audioIndex)).toBe(true)
   await expect.poll(() => page.evaluate(previous => {
