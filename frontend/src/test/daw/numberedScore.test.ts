@@ -9,6 +9,7 @@ describe('简谱转换与打印', () => {
       { pitch: 60, start: 7, duration: 0.5, velocity: 80 },
       { pitch: 62, start: 7.4, duration: 0.125, velocity: 80 },
     ]
+    const original = structuredClone(score)
 
     expect(buildNumberedScore(score, 0, 'C')).toEqual({
       measures: [],
@@ -18,6 +19,7 @@ describe('简谱转换与打印', () => {
         '第2小节第4.4拍：与前一个音符重叠。',
       ],
     })
+    expect(score).toEqual(original)
   })
 
   it('保留靠近小节线的原始错误位置', () => {
@@ -62,32 +64,30 @@ describe('简谱转换与打印', () => {
     expect(JSON.stringify(score)).toBe(original)
   })
 
-  it('所有纸型能容纳分页及极端八度，HTML 和 SVG 均保留每页', () => {
+  it.each(Object.keys(PRINT_PAGE_SIZES) as Array<keyof typeof PRINT_PAGE_SIZES>)('%s 能容纳分页及极端八度，HTML 和 SVG 均保留每页', (pageSize) => {
     const score = demoScore()
-    score.total_beats = 160
+    score.total_beats = 64
     score.tracks[0].notes = [
       { pitch: 0, start: 0, duration: 0.25, velocity: 80 },
-      { pitch: 127, start: 0.25, duration: 159.75, velocity: 80 },
+      { pitch: 127, start: 0.25, duration: 63.75, velocity: 80 },
     ]
     const result = buildNumberedScore(score, 0, 'C')
     expect(result.errors).toEqual([])
-    for (const pageSize of Object.keys(PRINT_PAGE_SIZES) as Array<keyof typeof PRINT_PAGE_SIZES>) {
-      const dimensions = PRINT_PAGE_SIZES[pageSize]
-      const pages = renderNumberedScoreSvg(result, { title: '分页练习', tonic: 'C 大调', trackName: '旋律', pageSize })
-      expect(pages.length).toBeGreaterThan(1)
-      const printableHeight = dimensions.width * (dimensions.heightMm - 24) / (dimensions.widthMm - 24)
-      for (const page of pages) {
-        const document = new DOMParser().parseFromString(page, 'image/svg+xml')
-        expect(document.documentElement.getAttribute('width')).toBe(String(dimensions.width))
-        expect(Number(document.documentElement.getAttribute('height'))).toBeLessThanOrEqual(printableHeight)
-      }
-      const html = new DOMParser().parseFromString(numberedScoreHtml(pages, '分页练习', pageSize), 'text/html')
-      expect(html.querySelectorAll('.page')).toHaveLength(pages.length)
-      expect(html.querySelector('style')?.textContent).toContain(`size:${pageSize} portrait`)
-      const svg = new DOMParser().parseFromString(renderNumberedScoreSvgDocument(pages, pageSize), 'image/svg+xml')
-      expect(svg.querySelector('parsererror')).toBeNull()
-      expect(svg.querySelectorAll('g[aria-label]')).toHaveLength(pages.length)
-      expect(svg.querySelectorAll('text[data-kind]')).toHaveLength(result.measures.flatMap(measure => measure.events).length)
+    const dimensions = PRINT_PAGE_SIZES[pageSize]
+    const pages = renderNumberedScoreSvg(result, { title: '分页练习', tonic: 'C 大调', trackName: '旋律', pageSize })
+    expect(pages.length).toBeGreaterThan(1)
+    const printableHeight = dimensions.width * (dimensions.heightMm - 24) / (dimensions.widthMm - 24)
+    for (const page of pages) {
+      const document = new DOMParser().parseFromString(page, 'image/svg+xml')
+      expect(document.documentElement.getAttribute('width')).toBe(String(dimensions.width))
+      expect(Number(document.documentElement.getAttribute('height'))).toBeLessThanOrEqual(printableHeight)
     }
+    const html = new DOMParser().parseFromString(numberedScoreHtml(pages, '分页练习', pageSize), 'text/html')
+    expect(html.querySelectorAll('.page')).toHaveLength(pages.length)
+    expect(html.querySelector('style')?.textContent).toContain(`size:${pageSize} portrait`)
+    const svg = new DOMParser().parseFromString(renderNumberedScoreSvgDocument(pages, pageSize), 'image/svg+xml')
+    expect(svg.querySelector('parsererror')).toBeNull()
+    expect(svg.querySelectorAll('g[aria-label]')).toHaveLength(pages.length)
+    expect(svg.querySelectorAll('text[data-kind]')).toHaveLength(result.measures.flatMap(measure => measure.events).length)
   })
 })

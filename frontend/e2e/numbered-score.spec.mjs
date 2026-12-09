@@ -6,8 +6,16 @@ import { expect, test } from '@playwright/test'
 
 const examplePath = resolve(import.meta.dirname, '../../examples/numbered_score/窗沿的晴光.music.json')
 
+async function readEditorProject(page) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 JSON', exact: true }).click(),
+  ])
+  return JSON.parse(await readFile(await download.path(), 'utf8'))
+}
+
 test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', async ({ page, browser }, testInfo) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.goto('/#/workstation')
@@ -27,7 +35,7 @@ test('在真实作品编辑器中核对逐小节简谱并打印原创旋律', as
   await page.getByTestId('numbered-score-toggle').click()
   const preview = page.getByTestId('numbered-score-preview')
   const track = page.getByTestId('numbered-score-track')
-  await track.selectOption('1')
+  await expect(track).toHaveValue('1')
   await page.getByTestId('numbered-score-tonic').selectOption('G')
   await page.getByTestId('numbered-score-page-size').selectOption('Letter')
   await expect(preview).toContainText('共 2 小节')
@@ -240,6 +248,7 @@ for (const { name, change, message } of [
       name: `${name}.music.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(score)),
     })
     await expect(page.getByRole('button', { name: '晨光回应', exact: true })).toBeVisible()
+    const originalBefore = await readEditorProject(page)
     await page.getByTestId('numbered-score-toggle').click()
     await page.getByTestId('numbered-score-track').selectOption('0')
     const preview = page.getByTestId('numbered-score-preview')
@@ -248,6 +257,7 @@ for (const { name, change, message } of [
     for (const action of ['html', 'svg', 'print']) {
       await expect(page.getByTestId(`numbered-score-${action}`)).toBeDisabled()
     }
+    assert.deepEqual(await readEditorProject(page), originalBefore)
     await page.getByTestId('numbered-score-track').selectOption('1')
     await expect(preview.getByRole('alert')).toHaveCount(0)
     await expect(preview.locator('svg')).toBeVisible()

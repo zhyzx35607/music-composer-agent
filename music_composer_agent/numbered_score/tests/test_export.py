@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from music_composer_agent.cli import main
 from music_composer_agent.numbered_score import build_numbered_score
 from music_composer_agent.numbered_score.renderer import render_html, render_svg
 
@@ -63,17 +64,38 @@ def test_original_melody_print_export_preserves_every_bar_and_note() -> None:
 @pytest.mark.parametrize(
     ("change", "location"),
     [
-        (lambda score: score["tracks"][0]["notes"].append({"pitch": 62, "start": 0.5, "duration": 0.5}), "第1小节"),
+        (lambda score: score["tracks"][0]["notes"].append({"pitch": 62, "start": 0.5, "duration": 0.5}), "第1小节第1.5拍"),
         (lambda score: score["tracks"][0]["notes"][-1].update(duration=0.125), "第2小节第4.5拍"),
         (lambda score: score["tracks"][0]["notes"][-1].update(start=7.4), "第2小节第4.4拍"),
     ],
 )
-def test_overlaps_and_unsupported_rhythm_are_reported_with_bar_location(change, location: str) -> None:
+def test_overlaps_and_unsupported_rhythm_preserve_source_and_exports(
+    change, location: str, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
     score = _example()
     change(score)
+    before = deepcopy(score)
 
-    with pytest.raises(ValueError, match=location):
+    with pytest.raises(ValueError) as error:
         build_numbered_score(score, track=0, tonic="C")
+    assert location in str(error.value)
+    assert score == before
+
+    source = tmp_path / "原作品.music.json"
+    source.write_text(json.dumps(score, ensure_ascii=False), encoding="utf-8")
+    original_bytes = source.read_bytes()
+    for format_name in ("html", "svg"):
+        output = tmp_path / f"已有简谱.{format_name}"
+        output.write_text("已有导出", encoding="utf-8")
+        with pytest.raises(SystemExit) as error:
+            main([
+                "export-numbered-score", str(source), "--format", format_name,
+                "--out", str(output),
+            ])
+        assert error.value.code == 2
+        assert location in capsys.readouterr().err
+        assert source.read_bytes() == original_bytes
+        assert output.read_text(encoding="utf-8") == "已有导出"
 
 
 def test_flat_degree_and_dotted_sixteenth_split_are_preserved() -> None:
