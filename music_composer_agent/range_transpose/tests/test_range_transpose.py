@@ -11,6 +11,7 @@ from music_backend.midi_timeline.midi_timeline import (
     write_smf,
 )
 from music_composer_agent.range_transpose import analyze_track, transpose_track
+from music_composer_agent.range_transpose.cli import main as range_transpose_main
 
 EXAMPLE = Path(__file__).parents[3] / "examples" / "piano_roll" / "short-melody.mid"
 
@@ -63,3 +64,39 @@ def test_transpose_keeps_timing_velocity_other_tracks_and_drums() -> None:
     assert not findings
     melody_notes = [note for note in notes if note.channel == 0]
     assert [(note.pitch, note.velocity, note.start, note.end) for note in melody_notes] == [(62, 91, 0, 120)]
+
+
+def test_cli_reports_candidates_and_exports_without_changing_source(tmp_path, capsys) -> None:
+    source_path = tmp_path / "原始旋律.mid"
+    output_path = tmp_path / "舒适音域版本.mid"
+    source_path.write_bytes(EXAMPLE.read_bytes())
+    source_before = source_path.read_bytes()
+
+    range_transpose_main([
+        str(source_path),
+        "--track", "1",
+        "--target-low", "62",
+        "--target-high", "74",
+        "--semitones", "2",
+        "--out", str(output_path),
+    ])
+
+    report = capsys.readouterr().out
+    assert "原曲最低音：C4，最高音：C5" in report
+    assert "可完整落入目标音域的偏移量（半音）：+2" in report
+    assert output_path.is_file()
+    assert source_path.read_bytes() == source_before
+
+    original = read_smf(source_before)
+    exported = read_smf(output_path.read_bytes())
+    original_notes, original_findings = pair_notes(original)
+    exported_notes, exported_findings = pair_notes(exported)
+    assert not original_findings
+    assert not exported_findings
+    assert [
+        (note.pitch, note.velocity, note.start, note.end)
+        for note in original_notes if note.track == 1 and note.channel != 9
+    ] == [
+        (note.pitch - 2, note.velocity, note.start, note.end)
+        for note in exported_notes if note.track == 1 and note.channel != 9
+    ]
