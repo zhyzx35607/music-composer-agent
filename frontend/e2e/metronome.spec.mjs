@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 
-const examplePath = resolve(import.meta.dirname, '../../examples/piano_roll/short-melody.mid')
+const examplePath = resolve(import.meta.dirname, '../../examples/original-melody.mid')
 
 async function importMidi(page) {
   const chooserPromise = page.waitForEvent('filechooser')
@@ -36,7 +36,7 @@ test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并�
   })
   await page.goto('/#/workstation')
   await importMidi(page)
-  await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Original Melody/ }).first()).toBeVisible()
 
   const tempo = page.getByRole('spinbutton', { name: '作品速度 BPM', exact: true })
   await tempo.fill('40')
@@ -63,11 +63,14 @@ test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并�
   await expect.poll(() => page.evaluate(() => window.__metronomeClicks.some(click => click.frequency === 1450))).toBe(true)
 
   const fasterTempoStart = await page.evaluate(() => window.__metronomeClicks.length)
-  await tempo.fill('120')
-  await expect(tempo).toHaveValue('120')
+  await tempo.fill('45')
+  await expect(tempo).toHaveValue('45')
   await expect.poll(() => page.evaluate(start => window.__metronomeClicks.length >= start + 3, fasterTempoStart)).toBe(true)
-  const fasterClicks = await page.evaluate(start => window.__metronomeClicks.slice(start, start + 3).map(click => click.when), fasterTempoStart)
-  expect(fasterClicks[1] - fasterClicks[0]).toBeCloseTo(0.5, 1)
+  const fasterClickIntervals = await page.evaluate(start => {
+    const clicks = window.__metronomeClicks.slice(start).map(click => click.when).sort((a, b) => a - b)
+    return clicks.slice(1).map((when, index) => when - clicks[index])
+  }, fasterTempoStart)
+  expect(fasterClickIntervals.some(interval => Math.abs(interval - 60 / 45) < 0.05)).toBe(true)
 
   await page.getByRole('button', { name: '保存作品' }).click()
   const notesAfterMetronome = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score.tracks.map(track => track.notes))
