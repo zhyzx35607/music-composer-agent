@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { expect, test } from '@playwright/test'
+
+const examplePath = resolve(import.meta.dirname, '../../examples/piano_roll/short-melody.mid')
+
+async function importMidi(page) {
+  const chooserPromise = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '导入 MIDI', exact: true }).click()
+  await (await chooserPromise).setFiles(examplePath)
+}
+
+test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并保留 MIDI 音符', async ({ page }) => {
+  test.setTimeout(60_000)
+  const source = await readFile(examplePath)
+  const sourceTracks = source.readUInt16BE(10)
+
+  await page.addInitScript(() => {
+    localStorage.clear()
+    const scheduledValues = new WeakMap()
+    const setValueAtTime = AudioParam.prototype.setValueAtTime
+    AudioParam.prototype.setValueAtTime = function (value, when) {
+      scheduledValues.set(this, value)
+      return Reflect.apply(setValueAtTime, this, [value, when])
+    }
+    window.__metronomeClicks = []
+    const start = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (when = 0) {
+      const frequency = scheduledValues.get(this.frequency)
+      if ([1100, 1450, 1760].includes(frequency)) window.__metronomeClicks.push({ frequency, when })
+      return Reflect.apply(start, this, [when])
+    }
+  })
+  await page.goto('/#/workstation')
+  await importMidi(page)
+  await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
+
+  const tempo = page.getByLabel('作品速度 BPM')
+  await tempo.fill('80')
+  await expect(tempo).toHaveValue('80')
+  await page.getByRole('button', { name: '保存作品' }).click()
+  const notesBeforeMetronome = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score.tracks.map(track => track.notes))
+
+  await page.getByRole('button', { name: '播放作品', exact: true }).click()
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
+  await page.waitForTimeout(250)
+  await page.getByRole('button', { name: '暂停播放' }).click()
+  await expect(page.getByRole('button', { name: '播放作品', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '播放作品', exact: true }).click()
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
+
+  const checkbox = page.getByLabel('节拍器')
+  const initialClickCount = await page.evaluate(() => window.__metronomeClicks.length)
+  await checkbox.check()
+  await expect.poll(() => page.evaluate(() => window.__metronomeClicks.length)).toBeGreaterThan(initialClickCount + 2)
+  const firstTempoClicks = await page.evaluate(() => window.__metronomeClicks.slice(-10).map(click => click.when))
+  expect(firstTempoClicks[1] - firstTempoClicks[0]).toBeCloseTo(0.75, 1)
+
+  await page.getByLabel('每小节拍数').selectOption('3')
+  await page.getByLabel('强拍声音').selectOption('woodblock')
+  await expect.poll(() => page.evaluate(() => window.__metronomeClicks.some(click => click.frequency === 1450))).toBe(true)
+
+  const fasterTempoStart = await page.evaluate(() => window.__metronomeClicks.length)
+  await tempo.fill('120')
+  await expect(tempo).toHaveValue('120')
+  await expect.poll(() => page.evaluate(start => window.__metronomeClicks.length >= start + 3, fasterTempoStart)).toBe(true)
+  const fasterClicks = await page.evaluate(start => window.__metronomeClicks.slice(start, start + 3).map(click => click.when), fasterTempoStart)
+  expect(fasterClicks[1] - fasterClicks[0]).toBeCloseTo(0.5, 1)
+
+  await page.getByRole('button', { name: '保存作品' }).click()
+  const notesAfterMetronome = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score.tracks.map(track => track.notes))
+  expect(notesAfterMetronome).toEqual(notesBeforeMetronome)
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
+  ])
+  const exported = await readFile(await download.path())
+  assert.equal(exported.toString('ascii', 0, 4), 'MThd')
+  assert.equal(exported.readUInt16BE(10), sourceTracks)
+})

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import re
 from fractions import Fraction
+from itertools import pairwise
 from typing import Any
 
 BEATS_PER_BAR = 4
@@ -65,7 +66,7 @@ def _location(position: Fraction) -> str:
 
 def _tonic(value: str) -> tuple[str, int]:
     if not isinstance(value, str):
-        raise ValueError("主音须为常见大调音名，例如 C、Bb 或 F#")
+        raise TypeError("主音须为常见大调音名，例如 C、Bb 或 F#")
     match = re.fullmatch(r"\s*([A-Ga-g])([#b♯♭]?)\s*", value)
     if not match:
         raise ValueError("主音须为常见大调音名，例如 C、Bb 或 F#")
@@ -156,30 +157,32 @@ def build_numbered_score(
     """
     root, tonic_pitch_class = _tonic(tonic)
     if not isinstance(score, dict):
-        raise ValueError("作品数据必须是 music_json 对象")
+        raise TypeError("作品数据必须是 music_json 对象")
     if score.get("time_signature", "4/4") != "4/4":
         raise ValueError("简谱导出目前只支持 4/4 拍")
     if isinstance(track, bool) or not isinstance(track, int):
-        raise ValueError("轨道编号必须是非负整数")
+        raise TypeError("轨道编号必须是非负整数")
     tracks = score.get("tracks")
     if not isinstance(tracks, list) or not 0 <= track < len(tracks):
         raise ValueError("所选轨道不存在")
     selected = tracks[track]
     if not isinstance(selected, dict):
-        raise ValueError("所选轨道数据无效")
+        raise TypeError("所选轨道数据无效")
     if selected.get("is_drum") is True:
         raise ValueError("简谱导出不支持打击乐轨道，请选择旋律轨道")
     if page_size not in {"A4", "Letter"}:
         raise ValueError("页面尺寸须为 A4 或 Letter")
 
     raw_notes = selected.get("notes")
-    if not isinstance(raw_notes, list) or not raw_notes:
+    if not isinstance(raw_notes, list):
+        raise TypeError("所选旋律轨道音符数据必须是列表")
+    if not raw_notes:
         raise ValueError("所选旋律轨道没有可导出的音符")
 
     notes: list[dict[str, Any]] = []
     for raw in raw_notes:
         if not isinstance(raw, dict):
-            raise ValueError("旋律轨道包含无效音符")
+            raise TypeError("旋律轨道包含无效音符")
         start = _beat(raw.get("start"), "音符位置", "起始位置")
         if start < 0:
             raise ValueError("音符位置：起始位置不能小于零拍")
@@ -193,7 +196,7 @@ def build_numbered_score(
         notes.append({"start": start, "end": start + duration, "pitch": pitch})
     notes.sort(key=lambda note: (note["start"], note["end"], note["pitch"]))
 
-    for previous, current in zip(notes, notes[1:]):
+    for previous, current in pairwise(notes):
         if current["start"] < previous["end"]:
             raise ValueError(f"{_location(current['start'])}：旋律音符与前一音符重叠")
 
