@@ -10,6 +10,8 @@ export default function WorkstationShell() {
   const title = params.get('title')?.trim() || '导入的作品'
   const scoreKey = params.get('key')?.trim()
   const showNumberedScore = params.get('numbered') === '1'
+  const requestedAudioFormat = params.get('audioFormat')
+  const initialAudioFormat = requestedAudioFormat === 'wav' || requestedAudioFormat === 'mp3' ? requestedAudioFormat : undefined
   const [importedScore, setImportedScore] = useState<Score | null>(null)
   const [error, setError] = useState('')
 
@@ -37,5 +39,5 @@ export default function WorkstationShell() {
     </div> : <p role="status">正在载入作品音轨…</p>}
   </main>
 
-  return <Workstation initialScore={importedScore ?? undefined} showNumberedScore={showNumberedScore} />
+  return <Workstation initialScore={importedScore ?? undefined} showNumberedScore={showNumberedScore} initialAudioFormat={initialAudioFormat} />
 }

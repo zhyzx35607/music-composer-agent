@@ -13,6 +13,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@rocket.chat/mp3-encoder": "^0.32.0",
     "axios": "^1.18.1",
     "lucide-react": "^1.23.0",
     "react": "^19.2.7",

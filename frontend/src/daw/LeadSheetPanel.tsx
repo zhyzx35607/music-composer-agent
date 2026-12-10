@@ -25,7 +25,18 @@ function parseSections(value: string) {
   }))
 }
 
-export default function LeadSheetPanel({ score, onPlaybackStart }: Props) {
+export default function LeadSheetPanel(props: Props) {
+  const { score } = props
+  if (!score.tracks.some(track => !track.is_drum && track.notes.length > 0)) {
+    return <section className='overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm' aria-labelledby='lead-sheet-title'>
+      <div className='border-b p-4'><h2 id='lead-sheet-title' className='text-sm font-semibold'>旋律谱</h2><p className='mt-1 text-[10px] text-slate-500'>{score.title} · {score.tempo_bpm} BPM · {score.time_signature}</p></div>
+      <p className='p-4 text-sm text-slate-500'>当前作品没有可记谱的旋律音符。</p>
+    </section>
+  }
+  return <LeadSheetEditor {...props} />
+}
+
+function LeadSheetEditor({ score, onPlaybackStart }: Props) {
   const firstMelody = Math.max(0, score.tracks.findIndex(track => !track.is_drum && track.notes.length > 0))
   const [trackIndex, setTrackIndex] = useState(firstMelody)
   const [key, setKey] = useState(() => normalizeLeadSheetKey(score.key))

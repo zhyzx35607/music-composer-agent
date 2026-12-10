@@ -202,9 +202,20 @@ python3 -m music_composer_agent.chord_accompaniment examples/melody.mid \
 
 “添加伴奏乐队”可以为每个 4/4 小节输入一个和弦，选择流行、摇滚或摇摆风格，生成独立的贝斯、和弦和鼓轨，并试听或下载多轨 MIDI 和程序合成 WAV。详细说明见[伴奏乐队文档](music_composer_agent/backing_band/README.md)。
 
-### 逐轨混音与 WAV
+### 逐轨混音与 WAV/MP3 导出
 
-“逐轨混音”面板可分别调节音量、静音或独奏，播放时立即应用设置。混音状态与乐谱分开保存在当前浏览器，重新打开作品后仍可恢复。WAV 导出使用当前混音，规格为 22.05 kHz、16 位单声道 PCM。浏览器在本地合成钢琴、电钢琴、合成弦乐、合成贝斯和电子打击声，不依赖 SoundFont 或采样数据集。原创三轨示例及试听文件见 [examples/track_mix](examples/track_mix/)。
+“逐轨混音”面板可分别调节音量、静音或独奏，播放时立即应用设置。混音状态与乐谱分开保存在当前浏览器，重新打开作品后仍可恢复。编辑器顶部点击“导出音频”，可选择导出全部轨道或指定轨道，并选择 WAV 或 MP3；开始导出前会显示当前作品时长和所选格式，完成后浏览器会下载音频文件。生成结果卡片也提供“导出 WAV”和“导出 MP3”入口，会将对应作品载入工作站并打开相应格式的导出对话框。导出使用作品当前速度、乐器与逐轨混音设置，不会覆盖作品数据或 MIDI 文件。
+
+音频由浏览器在本地合成，不依赖 SoundFont、采样数据集或后端服务。WAV 为 22.05 kHz、16 位单声道 PCM；支持钢琴、电钢琴、合成弦乐、合成贝斯和电子打击声。可打开原创三轨示例 [examples/track_mix/after-rain.music.json](examples/track_mix/after-rain.music.json)，试听旋律与伴奏，再分别导出完整混音及单独轨道；示例和试听文件说明见 [examples/track_mix](examples/track_mix/)。
+
+可用真实 Chromium 工作站对示例进行试听，并检查 WAV、MP3 下载与 FFprobe 音频信息（需安装 FFmpeg/FFprobe）：
+
+```sh
+cd frontend
+npm ci
+npm run e2e:install
+npm run test:e2e -- e2e/track-mix.spec.mjs
+```
 
 ## 更多功能
 

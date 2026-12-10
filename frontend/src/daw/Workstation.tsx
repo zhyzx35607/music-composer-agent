@@ -25,6 +25,7 @@ import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineag
 import { Synth, type MetronomeSettings } from './synth'
 import { emptyTrackMixSettings, normalizeTrackMixSettings, type TrackMixSettings } from './trackMix'
 import { renderTrackMixWav } from './trackMixWav'
+import { renderTrackMixMp3 } from './trackMixMp3'
 import { clamp, demoScore, editNote, measureBeats, parseScore, pitchName, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
 import { DRUM_KEYS, type TapEvent } from './tapRhythm'
 import { buildNumberedScore, numberedScoreHtml, NUMBERED_SCORE_TONICS, PRINT_PAGE_SIZES, renderNumberedScoreSvg, renderNumberedScoreSvgDocument } from './numberedScore'
@@ -55,6 +56,7 @@ const mutedFor = (score: Score, settings: TrackMixSettings) => {
 const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSettings(score,
   score.tracks.map(track => ({ volume: 1, muted: track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR && score.drum_accompaniment?.muted === true, solo: false })))
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || '作品'
+type AudioFormat = 'wav' | 'mp3'
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -94,7 +96,7 @@ function Radar({ values }: { values: Metrics }) {
   </div>
 }
 
-export default function Workstation({ initialScore, showNumberedScore = false }: { initialScore?: Score; showNumberedScore?: boolean }) {
+export default function Workstation({ initialScore, showNumberedScore = false, initialAudioFormat }: { initialScore?: Score; showNumberedScore?: boolean; initialAudioFormat?: AudioFormat }) {
   const [score, setScore] = useState<Score>(() => initialScore ?? demoScore())
   const chordSuggestionScore = useRef(score)
   chordSuggestionScore.current = score
@@ -129,6 +131,10 @@ export default function Workstation({ initialScore, showNumberedScore = false }:
   const [pendingMidiScore, setPendingMidiScore] = useState<Score | null>(null)
   const [pendingMidiTrack, setPendingMidiTrack] = useState(0)
   const [midiImportError, setMidiImportError] = useState('')
+  const [audioExportOpen, setAudioExportOpen] = useState(Boolean(initialAudioFormat))
+  const [audioExportFormat, setAudioExportFormat] = useState<AudioFormat>(initialAudioFormat ?? 'wav')
+  const [audioExportTrack, setAudioExportTrack] = useState('all')
+  const [audioExporting, setAudioExporting] = useState(false)
   const synth = useRef<Synth | null>(null)
   const playbackRequest = useRef(0)
   const playbackPending = useRef(false)
@@ -592,7 +598,25 @@ export default function Workstation({ initialScore, showNumberedScore = false }:
       notify('移调 MIDI 已导出')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法导出移调 MIDI') }
   }
-  const exportWav = () => saveBlob(renderTrackMixWav(playbackScore, trackMix), `${filename(score.title)}.wav`)
+  const exportAudio = async () => {
+    const index = Number(audioExportTrack)
+    const selectedTrack = audioExportTrack !== 'all' && Number.isInteger(index) ? playbackScore.tracks[index] : undefined
+    const exportScore = selectedTrack ? { ...playbackScore, tracks: [selectedTrack] } : playbackScore
+    const exportMix = selectedTrack ? [trackMix[index]] : trackMix
+    setAudioExporting(true)
+    try {
+      const blob = audioExportFormat === 'wav'
+        ? renderTrackMixWav(exportScore, exportMix)
+        : await renderTrackMixMp3(exportScore, exportMix)
+      saveBlob(blob, `${filename(score.title)}.${audioExportFormat}`)
+      setAudioExportOpen(false)
+      notify(`已导出 ${audioExportFormat.toUpperCase()}`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `无法导出 ${audioExportFormat.toUpperCase()}`)
+    } finally {
+      setAudioExporting(false)
+    }
+  }
   const exportTree = () => saveBlob(new Blob([JSON.stringify({ nodes: revisions.map(({ score: _score, ...node }) => node), head: revisions.at(-1)?.id ?? null }, null, 2)], { type: 'application/json' }), 'revision-lineage.json')
 
   const barLength = measureBeats(score.time_signature)
@@ -631,6 +655,32 @@ export default function Workstation({ initialScore, showNumberedScore = false }:
         </div>
       </section>
     </div>}
+    {audioExportOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !audioExporting) setAudioExportOpen(false) }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="audio-export-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div><h2 id="audio-export-title" className="text-base font-semibold">导出音频</h2><p className="mt-1 text-xs text-slate-500">按当前速度、乐器和混音设置生成文件，不会修改作品或 MIDI。</p></div>
+          <button type="button" className="tool" disabled={audioExporting} onClick={() => setAudioExportOpen(false)}>取消</button>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-xs font-medium text-slate-600">文件格式
+            <select aria-label="文件格式" data-testid="audio-export-format" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={audioExportFormat} onChange={event => setAudioExportFormat(event.target.value as AudioFormat)}>
+              <option value="wav">WAV</option><option value="mp3">MP3</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs font-medium text-slate-600">导出轨道
+            <select aria-label="导出轨道" data-testid="audio-export-track" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={audioExportTrack} onChange={event => setAudioExportTrack(event.target.value)}>
+              <option value="all">全部轨道</option>
+              {playbackScore.tracks.map((track, index) => <option key={`${index}-${track.name}`} value={index}>{track.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <p data-testid="audio-export-summary" className="mt-4 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900">时长：{playbackScore.duration_seconds.toFixed(1)} 秒 · 格式：{audioExportFormat.toUpperCase()}</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" className="tool" disabled={audioExporting} onClick={() => setAudioExportOpen(false)}>取消</button>
+          <button type="button" data-testid="audio-export-confirm" className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-wait disabled:opacity-60" disabled={audioExporting} onClick={() => void exportAudio()}>{audioExporting ? '正在导出…' : `导出 ${audioExportFormat.toUpperCase()}`}</button>
+        </div>
+      </section>
+    </div>}
     <div className="mx-auto max-w-[1480px] space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex items-center gap-3"><span className="rounded-xl bg-violet-600 p-2.5 text-white"><FileMusic size={21} /></span><div>
@@ -648,7 +698,7 @@ export default function Workstation({ initialScore, showNumberedScore = false }:
           <button data-testid="open-practice-excerpt" className="tool" onClick={() => practiceExcerptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>练习选段</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />导出 JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />导出 MIDI</button>
-          <button className="tool" onClick={exportWav}><Download size={14} />导出 WAV</button>
+          <button data-testid="open-audio-export" className="tool" onClick={() => setAudioExportOpen(true)}><Download size={14} />导出音频</button>
           <button data-testid="numbered-score-toggle" className="tool" aria-expanded={numberedScoreOpen} onClick={() => {
             if (!numberedScoreOpen) {
               const selectedTrack = score.tracks[trackIndex]

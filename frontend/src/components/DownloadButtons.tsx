@@ -29,6 +29,11 @@ export default function DownloadButtons({ midiUrl, audioUrl, title, scoreKey, mo
   if (scoreKey) editorParams.set('key', scoreKey)
   const numberedScoreParams = new URLSearchParams(editorParams)
   numberedScoreParams.set('numbered', '1')
+  const audioExportUrl = (format: 'wav' | 'mp3') => {
+    const params = new URLSearchParams(editorParams)
+    params.set('audioFormat', format)
+    return `./?${params}#/workstation`
+  }
 
   return (
     <div className="flex flex-wrap gap-3">
@@ -48,6 +53,24 @@ export default function DownloadButtons({ midiUrl, audioUrl, title, scoreKey, mo
       >
         <FileAudio className="h-5 w-5" />
         <span>下载 WAV</span>
+      </a>
+
+      <a
+        data-testid="composition-export-wav"
+        href={audioExportUrl('wav')}
+        className="flex items-center gap-2 px-5 py-3 bg-muted hover:bg-muted/80 rounded-xl font-medium transition-all duration-200 text-foreground border border-border"
+      >
+        <FileAudio className="h-5 w-5 text-muted-foreground" />
+        <span>导出 WAV</span>
+      </a>
+
+      <a
+        data-testid="composition-export-mp3"
+        href={audioExportUrl('mp3')}
+        className="flex items-center gap-2 px-5 py-3 bg-muted hover:bg-muted/80 rounded-xl font-medium transition-all duration-200 text-foreground border border-border"
+      >
+        <FileAudio className="h-5 w-5 text-muted-foreground" />
+        <span>导出 MP3</span>
       </a>
 
       <a

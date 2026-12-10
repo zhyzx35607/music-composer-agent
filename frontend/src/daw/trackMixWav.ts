@@ -10,23 +10,8 @@ const TAIL_SECONDS = 0.35
  * This deliberately uses no samples, SoundFont, server, or browser audio device.
  */
 export function renderTrackMixWav(score: Score, settings?: TrackMixSettings): Blob {
-  const controls = normalizeTrackMixSettings(score, settings)
-  const hasSolo = controls.some(control => control.solo)
-  const endBeat = Math.max(score.total_beats,
-    ...score.tracks.flatMap(track => track.notes.map(note => note.start + note.duration)))
-  const frameCount = Math.max(1, Math.ceil((endBeat * 60 / score.tempo_bpm + TAIL_SECONDS) * SAMPLE_RATE))
-  const samples = new Float32Array(frameCount)
-
-  score.tracks.forEach((track, trackIndex) => {
-    const control = controls[trackIndex]
-    if (control.muted || (hasSolo && !control.solo) || control.volume <= 0) return
-    const voice = voiceFor(track)
-    for (const note of track.notes) renderNote(samples, note, voice, score.tempo_bpm, control.volume)
-  })
-
-  let peak = 0
-  for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
-  const masterGain = peak > 0.96 ? 0.96 / peak : 1
+  const samples = renderTrackMixPcm(score, settings)
+  const frameCount = samples.length
   const bytes = new ArrayBuffer(44 + frameCount * 2)
   const view = new DataView(bytes)
   const text = (offset: number, value: string) => {
@@ -46,10 +31,34 @@ export function renderTrackMixWav(score: Score, settings?: TrackMixSettings): Bl
   text(36, 'data')
   view.setUint32(40, frameCount * 2, true)
   for (let index = 0; index < frameCount; index++) {
-    const sample = Math.max(-1, Math.min(1, samples[index] * masterGain))
-    view.setInt16(44 + index * 2, Math.round(sample * 32767), true)
+    view.setInt16(44 + index * 2, Math.round(samples[index] * 32767), true)
   }
   return new Blob([bytes], { type: 'audio/wav' })
+}
+
+/** Render the same mono mix used for WAV as normalized floating-point PCM. */
+export function renderTrackMixPcm(score: Score, settings?: TrackMixSettings): Float32Array {
+  const controls = normalizeTrackMixSettings(score, settings)
+  const hasSolo = controls.some(control => control.solo)
+  const endBeat = Math.max(score.total_beats,
+    ...score.tracks.flatMap(track => track.notes.map(note => note.start + note.duration)))
+  const frameCount = Math.max(1, Math.ceil((endBeat * 60 / score.tempo_bpm + TAIL_SECONDS) * SAMPLE_RATE))
+  const samples = new Float32Array(frameCount)
+
+  score.tracks.forEach((track, trackIndex) => {
+    const control = controls[trackIndex]
+    if (control.muted || (hasSolo && !control.solo) || control.volume <= 0) return
+    const voice = voiceFor(track)
+    for (const note of track.notes) renderNote(samples, note, voice, score.tempo_bpm, control.volume)
+  })
+
+  let peak = 0
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
+  const masterGain = peak > 0.96 ? 0.96 / peak : 1
+  if (masterGain !== 1) {
+    for (let index = 0; index < frameCount; index++) samples[index] *= masterGain
+  }
+  return samples
 }
 
 function renderNote(output: Float32Array, note: Note, voice: Voice, tempo: number, trackVolume: number) {
