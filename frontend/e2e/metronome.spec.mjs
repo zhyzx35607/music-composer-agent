@@ -11,10 +11,19 @@ async function importMidi(page) {
   await (await chooserPromise).setFiles(examplePath)
 }
 
+async function exportMidi(page) {
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
+  ])
+  return readFile(await download.path())
+}
+
 test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并保留 MIDI 音符', async ({ page }) => {
   test.setTimeout(120_000)
   const source = await readFile(examplePath)
   const sourceTracks = source.readUInt16BE(10)
+  const pageErrors = []
 
   await page.addInitScript(() => {
     localStorage.clear()
@@ -26,16 +35,21 @@ test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并�
     }
     window.__metronomeClicks = []
     window.__melodyStarts = []
+    window.__oscillatorStarts = []
     const start = OscillatorNode.prototype.start
     OscillatorNode.prototype.start = function (when = 0) {
       const frequency = scheduledValues.get(this.frequency)
+      window.__oscillatorStarts.push({ frequency, currentFrequency: this.frequency.value, when })
       if ([1100, 1450, 1760].includes(frequency)) window.__metronomeClicks.push({ frequency, when })
       else window.__melodyStarts.push({ frequency: this.frequency.value, when })
       return Reflect.apply(start, this, [when])
     }
   })
+  page.on('pageerror', error => pageErrors.push(error.message))
+  page.on('console', message => { if (message.type() === 'error') pageErrors.push(message.text()) })
   await page.goto('/#/workstation')
   await importMidi(page)
+  await page.getByRole('button', { name: '在工作站中编辑选中轨道', exact: true }).click()
   await expect(page.getByRole('button', { name: /Original Melody/ }).first()).toBeVisible()
 
   const tempo = page.getByRole('spinbutton', { name: '作品速度 BPM', exact: true })
@@ -43,6 +57,7 @@ test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并�
   await expect(tempo).toHaveValue('40')
   await page.getByRole('button', { name: '保存作品' }).click()
   const notesBeforeMetronome = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score.tracks.map(track => track.notes))
+  const midiBeforeMetronome = await exportMidi(page)
 
   await page.getByRole('button', { name: '播放作品', exact: true }).click()
   await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
@@ -51,7 +66,18 @@ test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并�
   const initialClickCount = await page.evaluate(() => window.__metronomeClicks.length)
   await page.evaluate(() => { window.__melodyStarts = [] })
   await checkbox.check()
-  await expect.poll(() => page.evaluate(() => window.__metronomeClicks.length)).toBeGreaterThan(initialClickCount + 2)
+  try {
+    await expect.poll(() => page.evaluate(() => window.__metronomeClicks.length)).toBeGreaterThan(initialClickCount + 2)
+  } catch (error) {
+    const audioDebug = await page.evaluate(() => ({
+      clicks: window.__metronomeClicks,
+      melodyStarts: window.__melodyStarts,
+      oscillatorStarts: window.__oscillatorStarts.slice(-30),
+      checkboxChecked: document.querySelector('input[aria-label="节拍器"]')?.checked,
+      tempo: document.querySelector('input[aria-label="作品速度 BPM"]')?.value,
+    }))
+    throw new Error(`${error.message}\nAudio debug: ${JSON.stringify({ ...audioDebug, pageErrors })}`)
+  }
   const firstTempoClicks = await page.evaluate(() => window.__metronomeClicks.slice(-10).map(click => click.when))
   expect(firstTempoClicks[1] - firstTempoClicks[0]).toBeCloseTo(1.5, 1)
   const synchronized = await page.evaluate(() => window.__metronomeClicks.some(click =>
@@ -61,6 +87,22 @@ test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并�
   await page.getByLabel('每小节拍数').selectOption('1')
   await page.getByLabel('强拍声音').selectOption('woodblock')
   await expect.poll(() => page.evaluate(() => window.__metronomeClicks.some(click => click.frequency === 1450))).toBe(true)
+
+  const midiAfterMetronomeSettings = await exportMidi(page)
+  expect(midiAfterMetronomeSettings).toEqual(midiBeforeMetronome)
+
+  await page.getByRole('button', { name: '暂停播放', exact: true }).click()
+  await expect(page.getByRole('button', { name: '播放作品', exact: true })).toBeVisible()
+  const pausedClickCount = await page.evaluate(() => window.__metronomeClicks.length)
+  await page.waitForTimeout(150)
+  await expect.poll(() => page.evaluate(() => window.__metronomeClicks.length)).toBe(pausedClickCount)
+
+  await page.getByRole('button', { name: '播放作品', exact: true }).click()
+  await expect(page.getByRole('button', { name: '暂停播放', exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__metronomeClicks.length)).toBeGreaterThan(pausedClickCount)
+
+  await page.getByLabel('拍号').selectOption('3/4')
+  await expect(page.getByLabel('每小节拍数')).toHaveValue('3')
 
   const fasterTempoStart = await page.evaluate(() => window.__metronomeClicks.length)
   await tempo.fill('45')
@@ -76,11 +118,7 @@ test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并�
   const notesAfterMetronome = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score.tracks.map(track => track.notes))
   expect(notesAfterMetronome).toEqual(notesBeforeMetronome)
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
-  ])
-  const exported = await readFile(await download.path())
+  const exported = await exportMidi(page)
   assert.equal(exported.toString('ascii', 0, 4), 'MThd')
   assert.equal(exported.readUInt16BE(10), sourceTracks)
 })

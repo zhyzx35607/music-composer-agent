@@ -118,7 +118,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [metronomeEnabled, setMetronomeEnabled] = useState(false)
-  const [metronomeSettings, setMetronomeSettings] = useState<MetronomeSettings>({ beatsPerMeasure: 4, accentSound: 'high' })
+  const [metronomeSettings, setMetronomeSettings] = useState<MetronomeSettings>(() => ({
+    beatsPerMeasure: measureBeats(score.time_signature), accentSound: 'high',
+  }))
   const [revisions, setRevisions] = useState<LocalRevision[]>(loadRevisions)
   const [selectedRevision, setSelectedRevision] = useState<string | null>(null)
   const [imported, setImported] = useState<ImportedNode[]>([])
@@ -171,6 +173,11 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     const bars = Math.max(1, Math.ceil(score.total_beats / measureBeats(score.time_signature)))
     setChordConfig(current => resizeChordConfig(current, bars))
   }, [score.total_beats, score.time_signature])
+  useEffect(() => {
+    const beatsPerMeasure = measureBeats(score.time_signature)
+    setMetronomeSettings(current => current.beatsPerMeasure === beatsPerMeasure
+      ? current : { ...current, beatsPerMeasure })
+  }, [score.time_signature])
   const drumTrackIndex = score.tracks.findIndex(track => track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR)
   const drumPanelScore = useMemo(() => {
     const control = trackMix[drumTrackIndex]
@@ -310,6 +317,20 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       const target = arrangement.instances.length ? flattenArrangement(next, arrangement) : next
       setPosition(beat * 60 / bpm)
       void playScore(target, beat)
+    }
+  }
+  const changeTimeSignature = (meter: string) => {
+    const beatsPerMeasure = measureBeats(meter)
+    const totalBeats = Math.ceil(score.total_beats / beatsPerMeasure) * beatsPerMeasure
+    const next = withTiming({ ...score, time_signature: meter, total_beats: totalBeats })
+    const nextMetronomeSettings = { ...metronomeSettings, beatsPerMeasure }
+    setMetronomeSettings(nextMetronomeSettings)
+    commit(next)
+    if (playing || playbackPending.current) {
+      const beat = currentPlaybackBeat(playbackTarget.current)
+      const target = arrangement.instances.length ? flattenArrangement(next, arrangement) : next
+      setPosition(beat * 60 / target.tempo_bpm)
+      void playScore(target, beat, trackMix, metronomeEnabled ? nextMetronomeSettings : undefined)
     }
   }
   const add = (track: number, note: Note) => {
@@ -806,7 +827,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><input aria-label="节拍器" type="checkbox" checked={metronomeEnabled} onChange={event => restartWithMetronome(event.target.checked)} /><span>节拍器</span></label>
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><span>每小节拍数</span><select aria-label="每小节拍数" value={metronomeSettings.beatsPerMeasure} onChange={event => changeMetronomeSettings({ ...metronomeSettings, beatsPerMeasure: Number(event.target.value) })}>{Array.from({ length: 12 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}</select></label>
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><span>强拍声音</span><select aria-label="强拍声音" value={metronomeSettings.accentSound} onChange={event => changeMetronomeSettings({ ...metronomeSettings, accentSound: event.target.value as MetronomeSettings['accentSound'] })}><option value="high">高音</option><option value="woodblock">木鱼音</option></select></label>
-              <select aria-label="拍号" className="rounded-lg bg-slate-50 px-2 py-1.5" value={score.time_signature} onChange={event => { const meter = event.target.value; const length = measureBeats(meter); const beats = Math.ceil(score.total_beats / length) * length; commit({ ...score, time_signature: meter, total_beats: beats, duration_seconds: beats * 60 / score.tempo_bpm }) }}>
+              <select aria-label="拍号" className="rounded-lg bg-slate-50 px-2 py-1.5" value={score.time_signature} onChange={event => changeTimeSignature(event.target.value)}>
                 {['4/4', '3/4', '6/8', '5/4'].map(value => <option key={value}>{value}</option>)}
               </select>
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><SlidersHorizontal size={13} />吸附<select aria-label="网格吸附" className="bg-transparent" value={snap} onChange={event => setSnap(Number(event.target.value))}>{snapOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>

@@ -16,7 +16,7 @@ export function renderTrackMixMp3(score: Score, settings?: TrackMixSettings): Pr
     worker.onmessage = (event: MessageEvent<{ command: string; buffer?: Int8Array[] }>) => {
       if (event.data.command === 'end' && event.data.buffer) {
         worker.terminate()
-        resolve(new Blob(event.data.buffer, { type: 'audio/mpeg' }))
+        resolve(new Blob(event.data.buffer.map(chunk => new Uint8Array(chunk)), { type: 'audio/mpeg' }))
       }
     }
     worker.onerror = (event) => {
