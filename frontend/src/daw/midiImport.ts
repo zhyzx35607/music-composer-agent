@@ -1,9 +1,9 @@
-import { withTiming, type Note, type Score, type Track } from './score'
+import { endBeat, MAX_BEATS, withTiming, type Note, type Score, type Track } from './score'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_MIDI_MARKER } from './drumAccompaniment'
 
 const instruments = ['piano', 'electric', 'strings', 'bass', 'drums'] as const
 
-type MidiEvent = { tick: number; kind: 'on' | 'off' | 'program' | 'name' | 'generator' | 'tempo' | 'meter'; channel?: number; pitch?: number; velocity?: number; program?: number; text?: string; tempo?: number; meter?: string }
+type MidiEvent = { tick: number; kind: 'on' | 'off' | 'program' | 'name' | 'generator' | 'tempo' | 'meter' | 'end'; channel?: number; pitch?: number; velocity?: number; program?: number; text?: string; tempo?: number; meter?: string }
 
 function readVlq(view: DataView, cursor: { value: number }, end: number) {
   let result = 0
@@ -48,7 +48,10 @@ function readTrack(view: DataView, start: number, length: number): MidiEvent[] {
       else if (type === 0x51 && size === 3) events.push({ tick, kind: 'tempo', tempo: (payload[0] << 16) | (payload[1] << 8) | payload[2] })
       else if (type === 0x58 && size >= 2) events.push({ tick, kind: 'meter', meter: `${payload[0]}/${2 ** payload[1]}` })
       cursor.value += size
-      if (type === 0x2f) break
+      if (type === 0x2f) {
+        events.push({ tick, kind: 'end' })
+        break
+      }
       continue
     }
     if (status === 0xf0 || status === 0xf7) {
@@ -114,10 +117,9 @@ export function parseMidi(buffer: ArrayBuffer, title = '导入的旋律'): Score
   const tracks: Track[] = []
   const scoreTrackSources: number[] = []
   const scoreTrackChannels: number[] = []
-  let latestTick = 0
-
   sourceTracks.forEach((events, sourceIndex) => {
     const sorted = events.slice().sort((a, b) => a.tick - b.tick)
+    const trackEndTick = sorted.at(-1)?.tick ?? 0
     const names = sorted.filter(event => event.kind === 'name').map(event => event.text).filter(Boolean)
     const generatedBy = sorted.find(event => event.kind === 'generator')?.text
     const baseName = names[0] || (trackCount === 1 ? title.replace(/\.midi?$/i, '') : `轨道 ${sourceIndex + 1}`)
@@ -126,7 +128,6 @@ export function parseMidi(buffer: ArrayBuffer, title = '导入的旋律'): Score
     const notes = new Map<number, Note[]>()
     let channels = new Set<number>()
     for (const event of sorted) {
-      latestTick = Math.max(latestTick, event.tick)
       if (event.kind === 'program' && event.channel !== undefined && event.program !== undefined) {
         programs.set(event.channel, event.program)
       } else if ((event.kind === 'on' || event.kind === 'off') && event.channel !== undefined && event.pitch !== undefined) {
@@ -150,7 +151,7 @@ export function parseMidi(buffer: ArrayBuffer, title = '导入的旋律'): Score
       const [channelText, pitchText] = key.split(':')
       const channel = Number(channelText), pitch = Number(pitchText)
       const collection = notes.get(channel) ?? []
-      for (const open of queue) collection.push({ pitch, start: open.tick / division, duration: Math.max(0.125, (latestTick - open.tick) / division), velocity: open.velocity })
+      for (const open of queue) collection.push({ pitch, start: open.tick / division, duration: Math.max(0.125, (trackEndTick - open.tick) / division), velocity: open.velocity })
       notes.set(channel, collection)
     }
     for (const channel of channels) {
@@ -175,6 +176,17 @@ export function parseMidi(buffer: ArrayBuffer, title = '导入的旋律'): Score
       score_track_sources: scoreTrackSources, score_track_channels: scoreTrackChannels },
   }
   return withTiming(score)
+}
+
+/** Convert just the chosen MIDI track into an editable score, rejecting tracks beyond the editor timeline. */
+export function selectMidiTrack(score: Score, trackIndex: number): Score {
+  const track = score.tracks[trackIndex]
+  if (!track) throw new Error('请选择一个有效的 MIDI 轨道。')
+  const trackEnd = endBeat([track])
+  if (trackEnd > MAX_BEATS) throw new Error(`所选 MIDI 轨道超出编辑器支持的 ${MAX_BEATS} 拍范围，请选择较短的轨道。`)
+  const selected = withTiming({ ...score, tracks: [track], total_beats: Math.max(1, trackEnd), midi_source: undefined })
+  if (selected.total_beats > MAX_BEATS) throw new Error(`所选 MIDI 轨道超过编辑器的 ${MAX_BEATS} 拍上限，请选择较短的轨道。`)
+  return selected
 }
 
 function toBase64(bytes: Uint8Array) {

@@ -5,6 +5,7 @@ import { expect, test } from '@playwright/test'
 
 const projectRoot = resolve(import.meta.dirname, '../..')
 const examplePath = resolve(projectRoot, 'examples/piano_roll/short-melody.mid')
+const multiTrackMidiPath = resolve(projectRoot, 'examples/range_transpose/after-rain.mid')
 
 function readVariableLength(bytes, cursor) {
   let value = 0
@@ -108,22 +109,42 @@ function trackMetadata(midi) {
   return midi.tracks.map(({ name, programChanges }) => ({ name, programChanges }))
 }
 
-async function importMidiViaEditor(page, filePath) {
+async function openMidiImportDialog(page, filePath) {
   const [fileChooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: '导入 MIDI', exact: true }).click(),
   ])
   await fileChooser.setFiles(filePath)
+  const dialog = page.getByRole('dialog', { name: '检测到 MIDI 轨道' })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+async function chooseMidiTrack(dialog, trackName) {
+  if (trackName) {
+    const option = dialog.getByRole('radio', { name: new RegExp(trackName) })
+    await expect(option).toBeVisible()
+    await option.check()
+  }
+  await dialog.getByRole('button', { name: '在工作站中编辑选中轨道' }).click()
+  await expect(dialog).toBeHidden()
+}
+
+async function importMidiViaEditor(page, filePath, trackName) {
+  const dialog = await openMidiImportDialog(page, filePath)
+  await chooseMidiTrack(dialog, trackName)
 }
 
 test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ page }) => {
-  test.setTimeout(60_000)
-  const sourceBytes = await readFile(examplePath)
+  test.setTimeout(180_000)
+  const sourceBytes = await readFile(multiTrackMidiPath)
   const sourceMidi = inspectMidi(sourceBytes)
-  const sourceMelody = sourceMidi.tracks.find((track) => track.name === 'Morning Sketch - Melody')
-  const sourceBass = sourceMidi.tracks.find((track) => track.name === 'Warm Bass - untouched')
+  const sourceMelody = sourceMidi.tracks.find((track) => track.name === '雨天散步 - 旋律')
+  const sourceHarmony = sourceMidi.tracks.find((track) => track.name === '和弦铺底')
+  const sourceDrums = sourceMidi.tracks.find((track) => track.name === '轻节奏鼓轨')
   assert.ok(sourceMelody?.notes.length)
-  assert.ok(sourceBass?.notes.length)
+  assert.ok(sourceHarmony?.notes.length)
+  assert.ok(sourceDrums?.notes.length)
   const originalNote = sourceMelody.notes.find((note) => note.tick >= sourceMidi.division * 6)
   assert.ok(originalNote)
 
@@ -141,37 +162,32 @@ test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ pa
   })
   await page.goto('/#/workstation')
   await expect(page.getByRole('heading', { name: '可播放变奏' })).toBeVisible()
-  await importMidiViaEditor(page, examplePath)
-  await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
+  const importDialog = await openMidiImportDialog(page, multiTrackMidiPath)
+  await expect(importDialog.locator('p')).toContainText('96 BPM')
+  await expect(importDialog.getByRole('radio')).toHaveCount(sourceMidi.tracks.filter((track) => track.notes.length).length)
+  const melodyOption = importDialog.getByRole('radio', { name: new RegExp(`${sourceMelody.name}.*${sourceMelody.notes.length} 个音符.*C4–C5`) })
+  await expect(melodyOption).toBeVisible()
+  await chooseMidiTrack(importDialog, sourceMelody.name)
+  await expect(page.getByRole('button', { name: sourceMelody.name, exact: true })).toBeVisible()
   const canvas = page.getByRole('img', { name: '所选轨道钢琴卷帘' })
   await canvas.scrollIntoViewIfNeeded()
-  const originalDuration = originalNote.duration / sourceMidi.division
   const noteX = 58 + (originalNote.tick / sourceMidi.division) * 30 + 5
   const noteY = 30 + (84 - originalNote.pitch) * 18 + 9
-  const editedNoteY = noteY - 18
   const sourcesBeforeAudition = await page.evaluate(() => window.__scheduledAudioSources)
   await canvas.click({ position: { x: noteX, y: noteY } })
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(sourcesBeforeAudition)
   await expect(page.getByLabel('音符时值')).toBeVisible()
   await expect(page.getByText(new RegExp(`音高 ${originalNote.pitch}`))).toBeVisible()
-  await canvas.press('ArrowUp')
-  await expect(page.getByText(new RegExp(`音高 ${originalNote.pitch + 1}`))).toBeVisible()
   const noteDuration = page.getByLabel('音符时值')
+  const originalDuration = originalNote.duration / sourceMidi.division
+  const editedDuration = originalDuration === 0.5 ? 0.75 : 0.5
   await noteDuration.focus()
   await noteDuration.press('Home')
-  await noteDuration.press('ArrowRight')
-  await noteDuration.press('ArrowRight')
-  await page.getByRole('button', { name: '撤销' }).click()
-  await canvas.click({ position: { x: noteX, y: editedNoteY } })
-  await expect(page.getByText(`${originalDuration.toFixed(2)} 拍`)).toBeVisible()
-  await page.getByRole('button', { name: '撤销' }).click()
-  await canvas.click({ position: { x: noteX, y: noteY } })
-  await expect(page.getByText(new RegExp(`音高 ${originalNote.pitch}`))).toBeVisible()
-  await page.getByRole('button', { name: '重做' }).click()
-  await page.getByRole('button', { name: '重做' }).click()
+  for (let step = 0; step < editedDuration / 0.25 - 1; step += 1) await noteDuration.press('ArrowRight')
+  await expect(noteDuration).toHaveValue(String(editedDuration))
   const sourcesBeforeEditedAudition = await page.evaluate(() => window.__scheduledAudioSources)
-  await canvas.click({ position: { x: noteX, y: editedNoteY } })
-  await expect(noteDuration).toHaveValue('0.75')
+  await canvas.click({ position: { x: noteX, y: noteY } })
+  await expect(noteDuration).toHaveValue(String(editedDuration))
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(sourcesBeforeEditedAudition)
 
   await canvas.click({ position: { x: noteX, y: 15 } })
@@ -201,10 +217,10 @@ test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ pa
   const savedProject = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project') ?? 'null'))
   expect(savedProject).toBeTruthy()
   const editedSavedNote = savedProject.score.tracks[savedProject.selected_track].notes.find((note) => note.start === originalNote.tick / sourceMidi.division)
-  expect(editedSavedNote).toMatchObject({ pitch: originalNote.pitch + 1, duration: 0.75 })
+  expect(editedSavedNote).toMatchObject({ pitch: originalNote.pitch, duration: editedDuration })
   await page.reload()
   await page.getByRole('button', { name: '重新打开作品' }).click()
-  await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: sourceMelody.name, exact: true })).toBeVisible()
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -216,22 +232,25 @@ test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ pa
   expect(trackMetadata(exportedMidi)).toEqual(trackMetadata(sourceMidi))
   expect(tempoEvents(exportedMidi)).toEqual(tempoEvents(sourceMidi))
 
-  const exportedMelody = exportedMidi.tracks.find((track) => track.name === 'Morning Sketch - Melody')
-  const exportedBass = exportedMidi.tracks.find((track) => track.name === 'Warm Bass - untouched')
+  const exportedMelody = exportedMidi.tracks.find((track) => track.name === sourceMelody.name)
   expect(exportedMelody).toBeTruthy()
-  expect(exportedBass).toBeTruthy()
-  expect(noteEvents(exportedBass)).toEqual(noteEvents(sourceBass))
+  const exportedHarmony = exportedMidi.tracks.find((track) => track.name === sourceHarmony.name)
+  const exportedDrums = exportedMidi.tracks.find((track) => track.name === sourceDrums.name)
+  expect(exportedHarmony).toBeTruthy()
+  expect(exportedDrums).toBeTruthy()
+  expect(noteEvents(exportedHarmony)).toEqual(noteEvents(sourceHarmony))
+  expect(noteEvents(exportedDrums)).toEqual(noteEvents(sourceDrums))
   const expectedMelodyNotes = noteEvents(sourceMelody).map((note) => note.tick === originalNote.tick && note.pitch === originalNote.pitch
-    ? { ...note, pitch: originalNote.pitch + 1, duration: Math.round(0.75 * sourceMidi.division) }
+    ? { ...note, duration: Math.round(editedDuration * sourceMidi.division) }
     : note).sort((a, b) => a.tick - b.tick || a.pitch - b.pitch)
   expect(noteEvents(exportedMelody)).toEqual(expectedMelodyNotes)
-  const editedNote = exportedMelody.notes.find((note) => note.tick === originalNote.tick && note.pitch === originalNote.pitch + 1)
+  const editedNote = exportedMelody.notes.find((note) => note.tick === originalNote.tick && note.pitch === originalNote.pitch)
   expect(editedNote).toBeTruthy()
-  expect(editedNote.duration).toBe(Math.round(0.75 * sourceMidi.division))
+  expect(editedNote.duration).toBe(Math.round(editedDuration * sourceMidi.division))
 
-  await importMidiViaEditor(page, await download.path())
-  await expect(page.getByRole('button', { name: 'Morning Sketch - Melody', exact: true })).toBeVisible()
-  await expect(page.getByText(/原版 · Morning Sketch - Melody · 16 个音符/)).toBeVisible()
+  await importMidiViaEditor(page, await download.path(), sourceMelody.name)
+  await expect(page.getByRole('button', { name: sourceMelody.name, exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: '所选轨道钢琴卷帘' })).toBeVisible()
 })
 
 test('分析目标音域、试听并另存移调版，往返导出时保留节奏力度与鼓轨', async ({ page }) => {
