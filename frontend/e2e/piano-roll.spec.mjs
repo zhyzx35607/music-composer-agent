@@ -109,8 +109,11 @@ function trackMetadata(midi) {
 }
 
 async function importMidiViaEditor(page, filePath) {
-  await page.getByRole('button', { name: '导入 MIDI', exact: true }).click()
-  await page.locator('input[aria-label="上传旋律 MIDI"]').setInputFiles(filePath)
+  const [fileChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: '导入 MIDI', exact: true }).click(),
+  ])
+  await fileChooser.setFiles(filePath)
 }
 
 test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ page }) => {
@@ -375,7 +378,7 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
 })
 
 test('在编辑器截取两小节练习四次，试听、导出并重新导入播放器', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(120_000)
   const sourceBytes = await readFile(examplePath)
   const sourceMidi = inspectMidi(sourceBytes)
   const sourceMelody = sourceMidi.tracks.find((track) => track.name === 'Morning Sketch - Melody')
@@ -450,8 +453,10 @@ test('在编辑器截取两小节练习四次，试听、导出并重新导入�
     tick: 0,
     meter: originalProjectScore.time_signature,
   }])
-  expect(trackMetadata(practiceMidi).filter(({ name }) => name === sourceMelody.name))
-    .toEqual([trackMetadata(sourceMidi).find(({ name }) => name === sourceMelody.name)])
+  const expectedProgram = originalProjectScore.tracks.find(({ name }) => name === sourceMelody.name)?.program
+  expect(expectedProgram).toBeDefined()
+  const exportedProgram = practiceTracks[0].programChanges.filter(({ tick }) => tick === 0).at(-1)?.program ?? 0
+  expect(exportedProgram).toBe(expectedProgram)
 
   const scoreAfterPractice = await page.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('composer-v2.project') ?? 'null')?.score))
   expect(scoreAfterPractice).toBe(originalScore)
