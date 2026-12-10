@@ -18,13 +18,25 @@ export const CHORD_KEYS = [
   { label: 'D 大调', key: 'D major', tonic: 2, minor: false },
   { label: 'A 大调', key: 'A major', tonic: 9, minor: false },
   { label: 'E 大调', key: 'E major', tonic: 4, minor: false },
-  { label: 'F 大调', key: 'F major', tonic: 5, minor: false },
-  { label: '降 B 大调', key: 'Bb major', tonic: 10, minor: false },
+  { label: 'B 大调', key: 'B major', tonic: 11, minor: false },
+  { label: '升 F 大调', key: 'F# major', tonic: 6, minor: false },
+  { label: '降 D 大调', key: 'Db major', tonic: 1, minor: false },
+  { label: '降 A 大调', key: 'Ab major', tonic: 8, minor: false },
   { label: '降 E 大调', key: 'Eb major', tonic: 3, minor: false },
+  { label: '降 B 大调', key: 'Bb major', tonic: 10, minor: false },
+  { label: 'F 大调', key: 'F major', tonic: 5, minor: false },
   { label: 'A 小调', key: 'A minor', tonic: 9, minor: true },
   { label: 'E 小调', key: 'E minor', tonic: 4, minor: true },
-  { label: 'D 小调', key: 'D minor', tonic: 2, minor: true },
+  { label: 'B 小调', key: 'B minor', tonic: 11, minor: true },
+  { label: '升 F 小调', key: 'F# minor', tonic: 6, minor: true },
+  { label: '升 C 小调', key: 'C# minor', tonic: 1, minor: true },
+  { label: '升 G 小调', key: 'G# minor', tonic: 8, minor: true },
+  { label: '升 D 小调', key: 'D# minor', tonic: 3, minor: true },
+  { label: '降 B 小调', key: 'Bb minor', tonic: 10, minor: true },
+  { label: 'F 小调', key: 'F minor', tonic: 5, minor: true },
+  { label: 'C 小调', key: 'C minor', tonic: 0, minor: true },
   { label: 'G 小调', key: 'G minor', tonic: 7, minor: true },
+  { label: 'D 小调', key: 'D minor', tonic: 2, minor: true },
 ] as const
 
 const SHARP_ROOTS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
@@ -34,7 +46,7 @@ export function defaultChordSymbols(key: string, bars: number): string[] {
   const selected = CHORD_KEYS.find(item => item.key === key) ?? CHORD_KEYS[0]
   const roots = selected.minor ? [0, 8, 5, 7] : [0, 7, 9, 5]
   const qualities = selected.minor ? ['m', '', 'm', '7'] : ['', '', 'm', '']
-  const useFlats = /^(?:F|Bb|Eb) major$|^(?:D|G) minor$/.test(selected.key)
+  const useFlats = /^(?:F|Bb|Eb|Ab|Db) major$|^(?:D|G|C|F|Bb) minor$/.test(selected.key)
   const names = useFlats ? FLAT_ROOTS : SHARP_ROOTS
   return Array.from({ length: bars }, (_, index) => {
     const position = index % roots.length

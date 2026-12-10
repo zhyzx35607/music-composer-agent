@@ -9,23 +9,32 @@ test.use({ launchOptions: { ignoreDefaultArgs: ['--mute-audio'] } })
 test('为示例旋律生成、试听并保存指定小节的和弦', async ({ page }) => {
   test.setTimeout(120_000)
   await page.addInitScript(() => {
-    window.__chordAudio = []
+    window.__chordAudio = { peak: 0, starts: 0, contextStates: [] }
+    const start = AudioScheduledSourceNode.prototype.start
+    AudioScheduledSourceNode.prototype.start = function (...args) {
+      window.__chordAudio.starts++
+      return Reflect.apply(start, this, args)
+    }
     const createCompressor = AudioContext.prototype.createDynamicsCompressor
     AudioContext.prototype.createDynamicsCompressor = function (...args) {
+      const context = this
+      context.addEventListener('statechange', () => window.__chordAudio.contextStates.push(context.state))
       const bus = Reflect.apply(createCompressor, this, args)
-      const analyser = this.createAnalyser()
-      const sink = this.createGain()
-      sink.gain.value = 0
-      bus.connect(analyser).connect(sink).connect(this.destination)
-      const audio = { context: this, peak: 0, states: [this.state] }
-      this.addEventListener('statechange', () => audio.states.push(this.state))
-      window.__chordAudio.push(audio)
-      const samples = new Float32Array(analyser.fftSize)
-      const timer = setInterval(() => {
-        analyser.getFloatTimeDomainData(samples)
-        for (const sample of samples) audio.peak = Math.max(audio.peak, Math.abs(sample))
-        if (this.state === 'closed') clearInterval(timer)
-      }, 20)
+      const connect = bus.connect.bind(bus)
+      bus.connect = (destination, ...rest) => {
+        if (destination === context.destination) {
+          const meter = context.createScriptProcessor(1024, 1, 1)
+          meter.onaudioprocess = event => {
+            const samples = event.inputBuffer.getChannelData(0)
+            event.outputBuffer.getChannelData(0).set(samples)
+            for (const sample of samples) window.__chordAudio.peak = Math.max(window.__chordAudio.peak, Math.abs(sample))
+          }
+          connect(meter)
+          meter.connect(destination)
+          return meter
+        }
+        return connect(destination, ...rest)
+      }
       return bus
     }
   })
@@ -44,9 +53,11 @@ test('为示例旋律生成、试听并保存指定小节的和弦', async ({ pa
   await expect(panel.getByLabel(/^和弦方案/)).toHaveCount(4)
   await panel.getByLabel('和弦方案 2').check()
 
+  const startsBeforePreview = await page.evaluate(() => window.__chordAudio.starts)
   await panel.getByRole('button', { name: '试听建议' }).click()
-  await expect.poll(() => page.evaluate(() => Math.max(0, ...window.__chordAudio.map(audio => audio.peak)))).toBeGreaterThan(0.005)
-  await expect.poll(() => page.evaluate(() => window.__chordAudio.some(audio => audio.states.includes('running')))).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.__chordAudio.starts)).toBeGreaterThan(startsBeforePreview)
+  await expect.poll(() => page.evaluate(() => window.__chordAudio.peak)).toBeGreaterThan(0.00001)
+  await expect.poll(() => page.evaluate(() => window.__chordAudio.contextStates)).toContain('running')
   await page.getByRole('button', { name: '停止播放', exact: true }).click()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const previewed = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)

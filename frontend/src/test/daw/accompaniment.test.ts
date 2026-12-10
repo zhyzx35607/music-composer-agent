@@ -6,6 +6,10 @@ import { demoScore } from '../../daw/score'
 describe('按小节生成和弦伴奏', () => {
   it('生成调性对应的八小节默认进行，并解析大三、小三和属七和弦', () => {
     expect(defaultChordSymbols('C major', 8)).toEqual(['C', 'G', 'Am', 'F', 'C', 'G', 'Am', 'F'])
+    expect(defaultChordSymbols('B minor', 4)).toEqual(['Bm', 'G', 'Em', 'F#7'])
+    const score = demoScore()
+    score.key = 'B minor'
+    expect(defaultChordAccompaniment(score).key).toBe('B minor')
     expect(parseChord('C').intervals).toEqual([0, 4, 7])
     expect(parseChord('Am').intervals).toEqual([0, 3, 7])
     expect(parseChord('G7').intervals).toEqual([0, 4, 7, 10])

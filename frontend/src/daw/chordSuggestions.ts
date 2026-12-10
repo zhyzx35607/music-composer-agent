@@ -65,7 +65,7 @@ function rootFor(key: string) {
 }
 
 function usesFlats(key: string) {
-  return /^(?:F|Bb|Eb) major$|^(?:D|G) minor$/i.test(key)
+  return /^(?:F|Bb|Eb|Ab|Db) major$|^(?:D|G|C|F|Bb) minor$/i.test(key)
 }
 
 function melodyFit(track: Track, chords: Degree[], tonic: number, startBar: number, barBeats: number) {
