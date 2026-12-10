@@ -9,8 +9,8 @@ export interface AudioPreviewRange {
   includeAccompaniment: boolean
 }
 
-const accompanimentName = /伴奏|和弦|backing|accompaniment|harmony|drum/i
-const accompanimentRole = /accompaniment|backing|harmony|drums?/i
+const accompanimentName = /伴奏|和弦|节奏|鼓|backing|accompaniment|chord|harmony|drum|percussion/i
+const accompanimentRole = /伴奏|和弦|节奏|鼓|accompaniment|backing|chord|harmony|drums?|percussion|rhythm/i
 const backingBassName = /伴奏低音|低音伴奏|backing[\s_-]*bass|bass[\s_-]*backing|低音[\s·_-]*脚步/i
 
 export function isAudioPreviewAccompanimentTrack(track: Track): boolean {
@@ -18,16 +18,16 @@ export function isAudioPreviewAccompanimentTrack(track: Track): boolean {
     accompanimentName.test(track.name) || accompanimentRole.test(track.role) ||
     backingBassName.test(track.name) ||
     track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR ||
-    /accompaniment|backing|chord|drum/i.test(track.generated_by ?? '')
+    /accompaniment|backing|chord|harmony|drum|percussion/i.test(track.generated_by ?? '')
 }
 
-export function audioPreviewTrackIndexes(score: Score, includeAccompaniment: boolean): number[] {
+export function audioPreviewTrackIndexes(score: Pick<Score, 'tracks'>, includeAccompaniment: boolean): number[] {
   return score.tracks.flatMap((track, index) =>
     includeAccompaniment || !isAudioPreviewAccompanimentTrack(track) ? [index] : [])
 }
 
 export function audioPreviewTrackMix(
-  score: Score,
+  score: Pick<Score, 'tracks'>,
   settings: TrackMixSettings,
   includeAccompaniment: boolean,
 ): TrackMixSettings {

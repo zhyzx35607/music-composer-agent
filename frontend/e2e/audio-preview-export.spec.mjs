@@ -70,7 +70,6 @@ test('原创作品可导出、试听完整或指定范围的伴奏 WAV', async (
   await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBeGreaterThan(0.15)
   await player.evaluate(audio => audio.pause())
 
-  await page.getByRole('button', { name: '导出音频', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '导出音频' })
   await dialog.getByTestId('audio-export-range').selectOption('range')
   await dialog.getByLabel('起始时间（秒）').fill('2')
@@ -86,7 +85,6 @@ test('原创作品可导出、试听完整或指定范围的伴奏 WAV', async (
   expect(range.duration).toBeLessThan(4.4)
   expect(range.peak).toBeGreaterThan(100)
 
-  await page.getByRole('button', { name: '导出音频', exact: true }).click()
   const omitDialog = page.getByRole('dialog', { name: '导出音频' })
   await omitDialog.getByTestId('audio-export-range').selectOption('range')
   await omitDialog.getByLabel('起始时间（秒）').fill('2')
