@@ -33,7 +33,7 @@ export default function WorkstationShell() {
   if (midiUrl && !importedScore) return <main className="mx-auto max-w-xl p-8 text-slate-700">
     {error ? <div role="alert" className="space-y-4">
       <p>{error}</p>
-      <a href="/workstation" className="text-violet-700 underline">打开编辑器并手动导入 MIDI</a>
+      <a href="./?#/workstation" className="text-violet-700 underline">打开编辑器并手动导入 MIDI</a>
     </div> : <p role="status">正在载入作品音轨…</p>}
   </main>
 

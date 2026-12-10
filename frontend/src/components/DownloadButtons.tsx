@@ -1,4 +1,4 @@
-import { FileAudio, FileMusic } from 'lucide-react'
+import { FileAudio, FileMusic, Music2 } from 'lucide-react'
 
 interface DownloadButtonsProps {
   midiUrl: string
@@ -24,9 +24,11 @@ export default function DownloadButtons({ midiUrl, audioUrl, title, scoreKey, mo
     )
   }
 
-  const numberedScoreParams = new URLSearchParams({ midi: midiUrl, numbered: '1' })
-  if (title) numberedScoreParams.set('title', title)
-  if (scoreKey) numberedScoreParams.set('key', scoreKey)
+  const editorParams = new URLSearchParams({ midi: midiUrl })
+  if (title) editorParams.set('title', title)
+  if (scoreKey) editorParams.set('key', scoreKey)
+  const numberedScoreParams = new URLSearchParams(editorParams)
+  numberedScoreParams.set('numbered', '1')
 
   return (
     <div className="flex flex-wrap gap-3">
@@ -49,8 +51,17 @@ export default function DownloadButtons({ midiUrl, audioUrl, title, scoreKey, mo
       </a>
 
       <a
+        data-testid="composition-editor"
+        href={`./?${editorParams}#/workstation`}
+        className="flex items-center gap-2 px-5 py-3 bg-muted hover:bg-muted/80 rounded-xl font-medium transition-all duration-200 text-foreground border border-border"
+      >
+        <Music2 className="h-5 w-5 text-muted-foreground" />
+        <span>打开编辑器</span>
+      </a>
+
+      <a
         data-testid="composition-numbered-score"
-        href={`/workstation?${numberedScoreParams}`}
+        href={`./?${numberedScoreParams}#/workstation`}
         className="flex items-center gap-2 px-5 py-3 bg-muted hover:bg-muted/80 rounded-xl font-medium transition-all duration-200 text-foreground border border-border"
       >
         <FileMusic className="h-5 w-5 text-muted-foreground" />

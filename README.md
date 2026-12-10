@@ -168,6 +168,14 @@ npm run e2e:install
 npm run test:e2e -- e2e/chord-suggestions.spec.mjs
 ```
 
+也可从命令行查看候选，并将选中的方案写入新的多轨 MIDI；轨道编号从 1 开始，示例中的旋律轨编号为 2：
+
+```sh
+python3 -m music_composer_agent chord-suggestions examples/range_transpose/after-rain.mid \
+  --key "C major" --track 2 --start-bar 1 --end-bar 4 --choice 2 \
+  --style broken --out ./after-rain-with-chords.mid
+```
+
 #### 手动填写和弦与伴奏乐队
 
 “和弦伴奏”面板可按小节填写 C、Am、F、G 等大三、小三或属七和弦，选择 C2–C5 音区和柱式或分解节奏，然后生成并试听钢琴伴奏。伴奏会成为独立轨道，可继续在钢琴卷帘中编辑，也可在混音面板单独控制。修改和弦后重新生成会更新原伴奏轨，不会留下重复轨道。作品保存后会恢复和弦设置、伴奏音符及静音状态；MIDI 导出会包含原轨与伴奏轨。

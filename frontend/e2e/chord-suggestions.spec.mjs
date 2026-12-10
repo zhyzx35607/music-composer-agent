@@ -37,7 +37,7 @@ test('为示例旋律生成、试听并保存指定小节的和弦', async ({ pa
     }
   })
 
-  await page.goto('/#/workstation')
+  await page.goto('/workstation', { waitUntil: 'domcontentloaded' })
   await page.getByLabel('打开乐谱或版本记录').setInputFiles(examplePath)
   await expect(page.getByRole('button', { name: '旋律一 · 雨滴', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
