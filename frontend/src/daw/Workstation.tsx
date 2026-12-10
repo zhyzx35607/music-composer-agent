@@ -105,6 +105,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [past, setPast] = useState<Score[]>([])
   const [future, setFuture] = useState<Score[]>([])
   const [trackIndex, setTrackIndex] = useState(() => firstMelodyTrack(score))
+  const [chordSourceTrackIndex, setChordSourceTrackIndex] = useState(() => firstMelodyTrack(score))
   const [numberedScoreOpen, setNumberedScoreOpen] = useState(showNumberedScore)
   const [numberedTrackIndex, setNumberedTrackIndex] = useState(() => firstMelodyTrack(score))
   const [numberedTonic, setNumberedTonic] = useState(() => tonicFor(score))
@@ -151,6 +152,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const arrangerRef = useRef<HTMLDivElement>(null)
   const practiceExcerptRef = useRef<HTMLDivElement>(null)
   const chordSheetRef = useRef<HTMLDivElement>(null)
+  const accompanimentRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
   const playbackTarget = useRef<Score>(score)
   const analysis = useMemo(() => analyzeLocally(score), [score])
@@ -219,7 +221,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const stop = () => { playbackRequest.current++; playbackPending.current = false; synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
   const playScore = async (target: Score, from: number, settings = trackMix,
-    clicks: MetronomeSettings | null = metronomeEnabled ? metronomeSettings : undefined) => {
+    clicks: MetronomeSettings | null | undefined = metronomeEnabled ? metronomeSettings : undefined) => {
     stop()
     const request = playbackRequest.current
     playbackPending.current = true
@@ -376,6 +378,25 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setPosition(0)
     if (preview) void playScore(next, 0)
     notify('和弦伴奏轨已更新，可在钢琴卷帘中编辑音符')
+  }
+  const openChordAccompaniment = (index: number) => {
+    setTrackIndex(index)
+    setChordSourceTrackIndex(index)
+    setSelection(null)
+    accompanimentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  const deleteChordTrack = () => {
+    const removedTracks = score.tracks.filter(track => track.name === CHORD_TRACK_NAME)
+    if (!removedTracks.length) return
+    stop()
+    const tracks = score.tracks.filter(track => track.name !== CHORD_TRACK_NAME)
+    const next = withTiming({ ...copy(score), tracks })
+    commit(next)
+    setTrackMix(normalizeTrackMixSettings(next, trackMix))
+    const removedBeforeSelection = score.tracks.slice(0, trackIndex).filter(track => track.name === CHORD_TRACK_NAME).length
+    setTrackIndex(Math.max(0, Math.min(trackIndex - removedBeforeSelection, tracks.length - 1)))
+    setPosition(0)
+    notify('和弦伴奏轨已删除')
   }
   const previewChordSuggestion = (suggestion: ChordSuggestion, sourceTrack: number, startBar: number,
     endBar: number, style: ChordAccompanimentStyle, octave: number, expectedFingerprint: string) => {
@@ -794,7 +815,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       <div ref={chordSheetRef}>
         <ChordSheetPanel key={score.title.trim().toLocaleLowerCase()} score={score} />
       </div>
-      <AccompanimentPanel score={score} config={chordConfig} onChange={setChordConfig} onGenerate={generateChordTrack} />
+      <div ref={accompanimentRef}>
+        <AccompanimentPanel score={score} sourceTrackName={score.tracks[chordSourceTrackIndex]?.role === 'melody' ? score.tracks[chordSourceTrackIndex].name : undefined}
+          config={chordConfig} onChange={setChordConfig} onGenerate={generateChordTrack} onDelete={deleteChordTrack} />
+      </div>
       <BackingBandPanel score={score} onArrange={arranged => {
         stop(); commit(arranged); setPosition(0); setTrackIndex(Math.max(0, arranged.tracks.length - 3));
         setTrackMix(normalizeTrackMixSettings(arranged, trackMix))
@@ -839,6 +863,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
               <div className="flex h-[30px] items-center px-3 text-[10px] font-semibold tracking-widest text-slate-500">音轨</div>
               {score.tracks.map((track, index) => <div key={index} className="flex h-[46px] items-center gap-2 border-t border-slate-700 px-2" style={{ width: 220, background: trackIndex === index ? '#252b38' : undefined }}>
                 <i className="size-2 shrink-0 rounded-full" style={{ background: trackColor(index) }} /><button className="min-w-0 flex-1 truncate text-left text-xs text-slate-200" aria-pressed={trackIndex === index} onClick={() => { setTrackIndex(index); setSelection(null) }}>{track.name}</button>
+                {track.role === 'melody' && track.notes.length > 0 && <button type="button" className="shrink-0 rounded bg-violet-700 px-1.5 py-1 text-[9px] font-semibold text-white hover:bg-violet-600" aria-label={`为旋律「${track.name}」生成和弦伴奏`} onClick={() => openChordAccompaniment(index)}>和弦伴奏</button>}
                 <select aria-label={`${track.name} 乐器`} value={voiceFor(track)} className="w-[82px] rounded bg-slate-800 py-1 text-[10px] text-slate-300" onChange={event => commit(setVoice(score, index, event.target.value as Voice))}>{voiceOptions.map(voice => <option key={voice} value={voice}>{voiceLabels[voice]}</option>)}</select>
               </div>)}
               <div className="flex h-10 items-center px-3 text-[10px] text-slate-500">单击添加 · 拖动音符移位 · 拖动边缘调整时长 · Alt+单击删除</div>

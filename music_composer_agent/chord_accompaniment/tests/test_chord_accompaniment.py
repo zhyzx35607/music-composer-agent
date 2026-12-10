@@ -26,6 +26,13 @@ def test_chord_spelling_defaults_and_rhythm_alignment() -> None:
     assert [note.start for note in broken] == [0, .5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5]
 
 
+def test_default_progression_accepts_common_sharp_flat_and_chinese_key_names() -> None:
+    assert default_progression("Db major", 4) == ("Db", "Ab", "Bbm", "Gb")
+    assert default_progression("F# minor", 4) == ("F#m", "D", "Bm", "C#7")
+    assert default_progression("C小调", 4) == ("Cm", "Ab", "Fm", "G7")
+    assert default_progression("Am", 4) == default_progression("A minor", 4)
+
+
 def test_multitrack_export_keeps_source_melody_and_adds_aligned_piano_part(tmp_path: Path) -> None:
     original = read_midi(EXAMPLE)
     before = [[(note.pitch, note.start, note.end, note.velocity, note.channel) for note in track.notes]

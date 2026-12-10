@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Music2, Play, RefreshCw } from 'lucide-react'
-import { CHORD_KEYS, generateChordAccompaniment, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
+import { Music2, Play, RefreshCw, Trash2 } from 'lucide-react'
+import { CHORD_KEYS, defaultChordSymbols, generateChordAccompaniment, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
 import { measureBeats, type Score, type Track } from './score'
 
 type Props = {
   score: Score
+  sourceTrackName?: string
   config: ChordAccompanimentConfig
   onChange: (config: ChordAccompanimentConfig) => void
   onGenerate: (track: Track, play: boolean) => void
+  onDelete: () => void
 }
 
 const patternOptions: { id: ChordAccompanimentStyle; label: string; detail: string }[] = [
@@ -15,9 +17,10 @@ const patternOptions: { id: ChordAccompanimentStyle; label: string; detail: stri
   { id: 'broken', label: '分解和弦', detail: '每小节按节拍依次弹奏' },
 ]
 
-export default function AccompanimentPanel({ score, config, onChange, onGenerate }: Props) {
+export default function AccompanimentPanel({ score, sourceTrackName, config, onChange, onGenerate, onDelete }: Props) {
   const [error, setError] = useState('')
   const bars = Math.max(1, Math.ceil(score.total_beats / measureBeats(score.time_signature)))
+  const hasAccompaniment = score.tracks.some(track => track.name === '钢琴和弦伴奏')
 
   const generate = (play: boolean) => {
     try {
@@ -32,10 +35,17 @@ export default function AccompanimentPanel({ score, config, onChange, onGenerate
     <div>
       <h2 id="accompaniment-title" className="flex items-center gap-2 text-sm font-semibold"><Music2 size={16} className="text-violet-700" />和弦伴奏</h2>
       <p className="mt-1 text-xs leading-5 text-slate-500">按小节填写和弦，生成可编辑的钢琴伴奏轨。试听时会与旋律及其他轨道同步播放；生成后可在下方逐轨静音。</p>
+      {sourceTrackName && <p className="mt-1 text-xs font-medium text-violet-700">当前旋律轨道：{sourceTrackName}</p>}
     </div>
     <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr]">
       <label className="block text-xs font-medium text-slate-600">调性
-        <select aria-label="和弦伴奏调性" value={config.key} onChange={event => onChange({ ...config, key: event.target.value })}
+        <select aria-label="和弦伴奏调性" value={config.key} onChange={event => {
+          const currentDefaults = defaultChordSymbols(config.key, config.chords.length)
+          const chords = currentDefaults.every((chord, index) => chord === config.chords[index])
+            ? defaultChordSymbols(event.target.value, config.chords.length)
+            : config.chords
+          onChange({ ...config, key: event.target.value, chords })
+        }}
           className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900">
           {CHORD_KEYS.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
         </select>
@@ -75,6 +85,7 @@ export default function AccompanimentPanel({ score, config, onChange, onGenerate
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <button type="button" onClick={() => generate(true)} className="inline-flex items-center gap-2 rounded-lg bg-violet-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-violet-800"><Play size={14} fill="currentColor" />生成并试听</button>
       <button type="button" onClick={() => generate(false)} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"><RefreshCw size={13} />重新生成轨道</button>
+      {hasAccompaniment && <button type="button" onClick={onDelete} className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2.5 text-xs font-semibold text-red-700 hover:bg-red-50"><Trash2 size={13} />删除和弦伴奏轨</button>}
       <span className="text-[11px] text-slate-500">重复生成会更新现有和弦轨，不会增加副本。</span>
       {error && <span role="alert" className="basis-full text-xs text-rose-700">{error}</span>}
     </div>

@@ -22,16 +22,12 @@ Style = Literal["block", "broken"]
 MAX_BARS = 128
 MAX_BEATS = 672
 _PITCH_CLASSES = {
-    "C": 0, "C#": 1, "DB": 1, "D": 2, "D#": 3, "EB": 3,
-    "E": 4, "F": 5, "F#": 6, "GB": 6, "G": 7, "G#": 8,
-    "AB": 8, "A": 9, "A#": 10, "BB": 10, "B": 11,
+    "C": 0, "B#": 0, "C#": 1, "DB": 1, "D": 2, "D#": 3, "EB": 3,
+    "E": 4, "FB": 4, "E#": 5, "F": 5, "F#": 6, "GB": 6, "G": 7,
+    "G#": 8, "AB": 8, "A": 9, "A#": 10, "BB": 10, "B": 11, "CB": 11,
 }
 _CHORD = re.compile(r"^([A-Ga-g])([#b]?)(maj7|major7|M7|min7|minor7|m7|7|m|min|minor)?$", re.IGNORECASE)
-_KEYS = {
-    "C": (0, False), "G": (7, False), "D": (2, False), "A": (9, False),
-    "E": (4, False), "F": (5, False), "BB": (10, False), "EB": (3, False),
-    "AM": (9, True), "EM": (4, True), "DM": (2, True), "GM": (7, True),
-}
+_KEY = re.compile(r"^\s*([A-Ga-g])([#b]?)(?:\s*(major|minor|大调|小调|m))?\s*$", re.IGNORECASE)
 _SHARPS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 _FLATS = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
 
@@ -95,15 +91,17 @@ def default_progression(key: str, bars: int) -> tuple[str, ...]:
     """按大调 I–V–vi–IV 或小调 i–VI–iv–V7 生成默认进行。"""
     if isinstance(bars, bool) or not isinstance(bars, int) or not 1 <= bars <= MAX_BARS:
         raise ValueError(f"小节数必须在 1 到 {MAX_BARS} 之间")
-    label = key.strip().replace("大调", " major").replace("小调", " minor")
-    label = re.sub(r"\s+major$", "", label, flags=re.IGNORECASE)
-    label = re.sub(r"\s+minor$", "m", label, flags=re.IGNORECASE)
-    normalized = label.strip().upper()
-    if normalized not in _KEYS:
-        raise ValueError("调性支持 C、G、D、A、E、F、Bb、Eb 大调，以及 A、E、D、G 小调")
-    tonic, minor = _KEYS[normalized]
+    match = _KEY.fullmatch(key)
+    if not match:
+        raise ValueError("调性格式应为 C major、A minor 或 F# major 等常见调性")
+    letter, accidental, mode = match.groups()
+    root = (letter + accidental).upper()
+    tonic = _PITCH_CLASSES[root]
+    minor = (mode or "major").lower() in {"minor", "小调", "m"}
     offsets, qualities = ((0, 8, 5, 7), ("m", "", "m", "7")) if minor else ((0, 7, 9, 5), ("", "", "m", ""))
-    use_flats = normalized in {"F", "BB", "EB", "DM", "GM"}
+    use_flats = accidental.lower() == "b"
+    use_flats = use_flats or (not accidental and minor and letter.upper() in {"C", "D", "F", "G"})
+    use_flats = use_flats or (not accidental and not minor and letter.upper() == "F")
     roots = _FLATS if use_flats else _SHARPS
     return tuple(f"{roots[(tonic + offsets[index % 4]) % 12]}{qualities[index % 4]}" for index in range(bars))
 

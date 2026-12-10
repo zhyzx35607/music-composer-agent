@@ -127,6 +127,8 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
     'generated chord notes remain editable in the piano roll')
 
   await panel.getByLabel('分解和弦').check()
+  progression[7] = 'Dm'
+  await panel.getByLabel('第 8 小节和弦').fill(progression[7])
   scheduled = await page.evaluate(() => window.__chordAudioStarts)
   await panel.getByRole('button', { name: '生成并试听' }).click()
   await expect.poll(() => page.evaluate(() => window.__chordAudioStarts)).toBeGreaterThan(scheduled)
@@ -137,18 +139,25 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   assert.equal(broken.length, 1, 'regeneration updates the one generated track')
   assert.equal(broken[0].notes.length, 64)
   assert.deepEqual(broken[0].notes.slice(0, 8).map(note => note.start), [0, .5, 1, 1.5, 2, 2.5, 3, 3.5])
+  assert.deepEqual(broken[0].notes.slice(-8).map(note => note.pitch), [62, 65, 69, 65, 69, 65, 62, 65],
+    'changing the eighth-bar chord regenerates the accompaniment notes')
   assert.deepEqual(project.chord_accompaniment, { key: 'C major', chords: progression, style: 'broken', octave: 4 })
   assert.deepEqual(project.score.tracks.find(track => track.name === 'Lead').notes, originalLead.notes)
   assert.deepEqual(project.score.tracks.find(track => track.name === 'Kit').notes, originalKit.notes)
 
   await page.getByRole('button', { name: '静音 钢琴和弦伴奏' }).click()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
+  const savedChordNotes = structuredClone(broken[0].notes)
   await page.reload()
   await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
   await expect(panel.getByLabel('和弦伴奏调性')).toHaveValue('C major')
-  await expect(panel.getByLabel('第 8 小节和弦')).toHaveValue('G')
+  await expect(panel.getByLabel('第 8 小节和弦')).toHaveValue('Dm')
   await expect(panel.getByLabel('分解和弦')).toBeChecked()
   await expect(page.getByRole('button', { name: '取消静音 钢琴和弦伴奏' })).toBeVisible()
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
+  const reopened = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
+  assert.deepEqual(reopened.score.tracks.find(track => track.name === '钢琴和弦伴奏').notes, savedChordNotes,
+    'the edited chord and generated notes survive saving and reopening')
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),

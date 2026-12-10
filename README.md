@@ -184,9 +184,11 @@ python3 -m music_composer_agent chord-suggestions examples/range_transpose/after
   --style broken --out ./after-rain-with-chords.mid
 ```
 
-#### 手动填写和弦与伴奏乐队
+#### 手动填写和弦伴奏
 
-“和弦伴奏”面板可按小节填写 C、Am、F、G 等大三、小三或属七和弦，选择 C2–C5 音区和柱式或分解节奏，然后生成并试听钢琴伴奏。伴奏会成为独立轨道，可继续在钢琴卷帘中编辑，也可在混音面板单独控制。修改和弦后重新生成会更新原伴奏轨，不会留下重复轨道。作品保存后会恢复和弦设置、伴奏音符及静音状态；MIDI 导出会包含原轨与伴奏轨。
+打开工作站下方的“和弦伴奏”面板，选择调性、C2–C5 伴奏音区，以及柱式或分解节奏，再按小节填写 C、Am、F、G 等大三、小三或属七和弦。“生成并试听”会创建独立钢琴伴奏轨，并与旋律及其他音轨同步播放。逐小节输入框会显示当前和弦名称；修改某小节后，点击“重新生成轨道”即可更新伴奏。清空某小节的和弦框会让该小节休止。
+
+要微调具体音符，可在音轨列表选中“钢琴和弦伴奏”轨，再在钢琴卷帘中移动或删除音符。若不再需要整条伴奏轨，可点击面板中的“删除和弦伴奏轨”。点击“保存作品”后，重新打开作品会恢复和弦设置和伴奏音符；导出 MIDI 也会包含原旋律与伴奏轨。
 
 八小节 C、Am、F、G 和弦伴奏示例的说明见[和弦伴奏示例文档](examples/chord_accompaniment/README.md)。可运行浏览器烟测，试听两种伴奏节奏、保存重开，并检查导出的 MIDI：
 
@@ -201,6 +203,8 @@ npm run test:e2e -- --grep "按小节生成柱式与分解和弦"
 python3 -m music_composer_agent.chord_accompaniment examples/melody.mid \
   --chords "C Am F G" --style broken --out ./melody-with-chords.mid
 ```
+
+#### 伴奏乐队
 
 “添加伴奏乐队”可以为每个 4/4 小节输入一个和弦，选择流行、摇滚或摇摆风格，生成独立的贝斯、和弦和鼓轨，并试听或下载多轨 MIDI 和程序合成 WAV。详细说明见[伴奏乐队文档](music_composer_agent/backing_band/README.md)。
 
