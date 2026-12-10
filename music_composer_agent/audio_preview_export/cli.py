@@ -32,6 +32,8 @@ def main(argv: list[str] | None = None) -> None:
             raise TypeError("输入的 music.json 根节点必须是对象")
         stem = re.sub(r"[^\w-]+", "-", str(score.get("title", "作品")), flags=re.UNICODE).strip("-")[:80]
         destination = args.out or Path(f"{stem or '作品'}-音频预览.wav")
+        if destination.resolve() == args.input.resolve():
+            raise ValueError("音频预览输出路径不能覆盖输入作品")
         write_wav(
             score,
             destination,
