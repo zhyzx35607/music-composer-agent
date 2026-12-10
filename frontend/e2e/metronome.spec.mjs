@@ -67,7 +67,7 @@ test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并�
   await page.evaluate(() => { window.__melodyStarts = [] })
   await checkbox.check()
   try {
-    await expect.poll(() => page.evaluate(() => window.__metronomeClicks.length)).toBeGreaterThan(initialClickCount + 2)
+    await expect.poll(() => page.evaluate(() => window.__metronomeClicks.length), { timeout: 10_000 }).toBeGreaterThan(initialClickCount + 3)
   } catch (error) {
     const audioDebug = await page.evaluate(() => ({
       clicks: window.__metronomeClicks,
@@ -78,11 +78,22 @@ test('示例旋律播放时切换跟拍节拍器、速度和强拍设置，并�
     }))
     throw new Error(`${error.message}\nAudio debug: ${JSON.stringify({ ...audioDebug, pageErrors })}`)
   }
-  const firstTempoClicks = await page.evaluate(() => window.__metronomeClicks.slice(-10).map(click => click.when))
-  expect(firstTempoClicks[1] - firstTempoClicks[0]).toBeCloseTo(1.5, 1)
+  const firstTempoClicks = await page.evaluate(start => window.__metronomeClicks.slice(start, start + 4), initialClickCount)
+  expect(firstTempoClicks.filter(click => click.frequency === 1760)).toHaveLength(1)
+  expect(firstTempoClicks.filter(click => click.frequency === 1100)).toHaveLength(3)
+  const firstTempoTimes = firstTempoClicks.map(click => click.when)
+  expect(firstTempoTimes[1] - firstTempoTimes[0]).toBeCloseTo(1.5, 1)
   const synchronized = await page.evaluate(() => window.__metronomeClicks.some(click =>
     window.__melodyStarts.some(note => Math.abs(note.when - click.when) < 0.01)))
   expect(synchronized).toBe(true)
+
+  await checkbox.uncheck()
+  await page.waitForTimeout(150)
+  const disabledClickCount = await page.evaluate(() => window.__metronomeClicks.length)
+  await page.waitForTimeout(150)
+  await expect.poll(() => page.evaluate(() => window.__metronomeClicks.length)).toBe(disabledClickCount)
+  await checkbox.check()
+  await expect.poll(() => page.evaluate(() => window.__metronomeClicks.length)).toBeGreaterThan(disabledClickCount)
 
   await page.getByLabel('每小节拍数').selectOption('1')
   await page.getByLabel('强拍声音').selectOption('woodblock')
