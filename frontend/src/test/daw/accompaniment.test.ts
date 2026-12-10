@@ -31,6 +31,7 @@ describe('按小节生成和弦伴奏', () => {
     expect(broken.notes).toHaveLength(8 * 6)
     expect(broken.notes.slice(0, 6).map(note => note.start)).toEqual([0, .5, 1, 1.5, 2, 2.5])
     expect(broken.notes[6].start).toBe(3)
+    expect(broken.notes.filter(note => note.start >= 9 && note.start < 12).map(note => note.pitch)).toContain(75)
     expect(score.tracks).toEqual(original)
   })
 

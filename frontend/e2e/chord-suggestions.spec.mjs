@@ -18,20 +18,18 @@ test('为示例旋律生成、试听并保存指定小节的和弦', async ({ pa
     const createCompressor = AudioContext.prototype.createDynamicsCompressor
     AudioContext.prototype.createDynamicsCompressor = function (...args) {
       const context = this
+      window.__chordAudio.context = context
       context.addEventListener('statechange', () => window.__chordAudio.contextStates.push(context.state))
       const bus = Reflect.apply(createCompressor, this, args)
       const connect = bus.connect.bind(bus)
       bus.connect = (destination, ...rest) => {
         if (destination === context.destination) {
-          const meter = context.createScriptProcessor(1024, 1, 1)
-          meter.onaudioprocess = event => {
-            const samples = event.inputBuffer.getChannelData(0)
-            event.outputBuffer.getChannelData(0).set(samples)
-            for (const sample of samples) window.__chordAudio.peak = Math.max(window.__chordAudio.peak, Math.abs(sample))
-          }
-          connect(meter)
-          meter.connect(destination)
-          return meter
+          const analyser = context.createAnalyser()
+          analyser.fftSize = 2048
+          window.__chordAudio.analyser = analyser
+          connect(analyser)
+          analyser.connect(destination)
+          return analyser
         }
         return connect(destination, ...rest)
       }
@@ -56,7 +54,13 @@ test('为示例旋律生成、试听并保存指定小节的和弦', async ({ pa
   const startsBeforePreview = await page.evaluate(() => window.__chordAudio.starts)
   await panel.getByRole('button', { name: '试听建议' }).click()
   await expect.poll(() => page.evaluate(() => window.__chordAudio.starts)).toBeGreaterThan(startsBeforePreview)
-  await expect.poll(() => page.evaluate(() => window.__chordAudio.peak)).toBeGreaterThan(0.00001)
+  await expect.poll(() => page.evaluate(() => {
+    const { analyser } = window.__chordAudio
+    if (!analyser) return 0
+    const samples = new Float32Array(analyser.fftSize)
+    analyser.getFloatTimeDomainData(samples)
+    return Math.max(...samples.map(Math.abs))
+  })).toBeGreaterThan(0.00001)
   await expect.poll(() => page.evaluate(() => window.__chordAudio.contextStates)).toContain('running')
   await page.getByRole('button', { name: '停止播放', exact: true }).click()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()

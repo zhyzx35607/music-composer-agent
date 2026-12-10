@@ -132,6 +132,9 @@ export function buildSuggestedChordTrack(score: Score, suggestion: ChordSuggesti
   startBar: number, endBar: number, style: ChordAccompanimentStyle, octave: number): Track {
   const barBeats = measureBeats(score.time_signature)
   const bars = Math.max(1, Math.ceil(score.total_beats / barBeats))
+  if (!Number.isInteger(startBar) || !Number.isInteger(endBar) || startBar < 1 || endBar < startBar || endBar > bars) {
+    throw new Error(`请选择第 1 到第 ${bars} 小节范围。`)
+  }
   if (suggestion.chords.length !== endBar - startBar + 1) throw new Error('和弦方案与所选小节范围不一致，请重新生成。')
   const chords = Array.from({ length: bars }, () => '')
   suggestion.chords.forEach((chord, index) => { chords[startBar - 1 + index] = chord })

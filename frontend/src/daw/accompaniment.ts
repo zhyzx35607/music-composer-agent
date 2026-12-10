@@ -119,7 +119,7 @@ export function generateChordAccompaniment(score: Score, config: ChordAccompanim
     }
     const eventCount = Math.max(1, Math.round(barBeats * 2))
     const step = barBeats / eventCount
-    const pattern = [0, 1, 2, 1, 2, 1, 0, 1]
+    const pattern = tones.length >= 4 ? [0, 1, 2, 3, 2, 1, 2, 1] : [0, 1, 2, 1, 2, 1, 0, 1]
     for (let event = 0; event < eventCount; event++) {
       notes.push(makeNote(tones[pattern[event % pattern.length] % tones.length], start + event * step,
         Math.max(.12, step * .82), event % 4 === 0 ? 80 : 67))

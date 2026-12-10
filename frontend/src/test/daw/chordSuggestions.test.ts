@@ -22,5 +22,7 @@ describe('旋律和弦建议', () => {
     expect(track.notes).toContainEqual({ pitch: 48, start: 0, duration: 4, velocity: 60 })
     expect(track.notes).toContainEqual({ pitch: 48, start: 12, duration: 8, velocity: 60 })
     expect(score.tracks).toEqual(originalTracks)
+    expect(() => buildSuggestedChordTrack(score, suggestions[0], 0, 1, 'block', 4))
+      .toThrow(/请选择第 1 到第 \d+ 小节范围/)
   })
 })
