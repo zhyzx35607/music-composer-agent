@@ -26,6 +26,7 @@ import { Synth, type MetronomeSettings } from './synth'
 import { emptyTrackMixSettings, normalizeTrackMixSettings, type TrackMixSettings } from './trackMix'
 import { renderTrackMixWav } from './trackMixWav'
 import { renderTrackMixMp3 } from './trackMixMp3'
+import { audioPreviewTrackMix, buildAudioPreviewScore } from './audioPreviewExport'
 import { clamp, demoScore, editNote, measureBeats, parseScore, pitchName, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
 import { DRUM_KEYS, type TapEvent } from './tapRhythm'
 import { buildNumberedScore, numberedScoreHtml, NUMBERED_SCORE_TONICS, PRINT_PAGE_SIZES, renderNumberedScoreSvg, renderNumberedScoreSvgDocument } from './numberedScore'
@@ -137,7 +138,12 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [audioExportOpen, setAudioExportOpen] = useState(Boolean(initialAudioFormat))
   const [audioExportFormat, setAudioExportFormat] = useState<AudioFormat>(initialAudioFormat ?? 'wav')
   const [audioExportTrack, setAudioExportTrack] = useState('all')
+  const [audioExportRange, setAudioExportRange] = useState<'all' | 'range'>('all')
+  const [audioExportStart, setAudioExportStart] = useState('0')
+  const [audioExportEnd, setAudioExportEnd] = useState('')
+  const [includeAccompaniment, setIncludeAccompaniment] = useState(true)
   const [audioExporting, setAudioExporting] = useState(false)
+  const [audioPreview, setAudioPreview] = useState<{ url: string; name: string } | null>(null)
   const synth = useRef<Synth | null>(null)
   const playbackRequest = useRef(0)
   const playbackPending = useRef(false)
@@ -171,6 +177,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const metrics = report ?? analysis.metrics
   const chosen = selection && score.tracks[selection.track]?.notes[selection.note]
   const duration = playbackScore.duration_seconds
+  useEffect(() => () => {
+    if (audioPreview) URL.revokeObjectURL(audioPreview.url)
+  }, [audioPreview])
   useEffect(() => {
     const bars = Math.max(1, Math.ceil(score.total_beats / measureBeats(score.time_signature)))
     setChordConfig(current => resizeChordConfig(current, bars))
@@ -641,18 +650,26 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法导出移调 MIDI') }
   }
   const exportAudio = async () => {
-    const index = Number(audioExportTrack)
-    const selectedTrack = audioExportTrack !== 'all' && Number.isInteger(index) ? playbackScore.tracks[index] : undefined
-    const exportScore = selectedTrack ? { ...playbackScore, tracks: [selectedTrack] } : playbackScore
-    const exportMix = selectedTrack ? [trackMix[index]] : trackMix
     setAudioExporting(true)
     try {
+      const selectedIndex = audioExportTrack === 'all' ? undefined : Number(audioExportTrack)
+      const selectedTrack = selectedIndex === undefined ? undefined : playbackScore.tracks[selectedIndex]
+      const sourceScore = selectedTrack ? { ...playbackScore, tracks: [selectedTrack] } : playbackScore
+      const range = buildAudioPreviewScore(sourceScore, {
+        startSeconds: audioExportRange === 'range'
+          ? (audioExportStart.trim() ? Number(audioExportStart) : Number.NaN)
+          : undefined,
+        endSeconds: audioExportRange === 'range' && audioExportEnd.trim() ? Number(audioExportEnd) : undefined,
+        includeAccompaniment: selectedTrack ? true : includeAccompaniment,
+      })
+      const exportMix = selectedIndex === undefined
+        ? audioPreviewTrackMix(playbackScore, trackMix, includeAccompaniment)
+        : [trackMix[selectedIndex]]
       const blob = audioExportFormat === 'wav'
-        ? renderTrackMixWav(exportScore, exportMix)
-        : await renderTrackMixMp3(exportScore, exportMix)
-      saveBlob(blob, `${filename(score.title)}.${audioExportFormat}`)
-      setAudioExportOpen(false)
-      notify(`已导出 ${audioExportFormat.toUpperCase()}`)
+        ? renderTrackMixWav(range, exportMix)
+        : await renderTrackMixMp3(range, exportMix)
+      setAudioPreview({ url: URL.createObjectURL(blob), name: `${filename(score.title)}.${audioExportFormat}` })
+      notify(`${audioExportFormat.toUpperCase()} 预览已生成`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `无法导出 ${audioExportFormat.toUpperCase()}`)
     } finally {
@@ -705,18 +722,46 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-xs font-medium text-slate-600">文件格式
-            <select aria-label="文件格式" data-testid="audio-export-format" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={audioExportFormat} onChange={event => setAudioExportFormat(event.target.value as AudioFormat)}>
+            <select aria-label="文件格式" data-testid="audio-export-format" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={audioExportFormat} onChange={event => { setAudioExportFormat(event.target.value as AudioFormat); setAudioPreview(null) }}>
               <option value="wav">WAV</option><option value="mp3">MP3</option>
             </select>
           </label>
           <label className="grid gap-1 text-xs font-medium text-slate-600">导出轨道
-            <select aria-label="导出轨道" data-testid="audio-export-track" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={audioExportTrack} onChange={event => setAudioExportTrack(event.target.value)}>
+            <select aria-label="导出轨道" data-testid="audio-export-track" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={audioExportTrack} onChange={event => { setAudioExportTrack(event.target.value); setAudioPreview(null) }}>
               <option value="all">全部轨道</option>
               {playbackScore.tracks.map((track, index) => <option key={`${index}-${track.name}`} value={index}>{track.name}</option>)}
             </select>
           </label>
         </div>
-        <p data-testid="audio-export-summary" className="mt-4 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900">时长：{playbackScore.duration_seconds.toFixed(1)} 秒 · 格式：{audioExportFormat.toUpperCase()}</p>
+        <label className="mt-4 grid max-w-xs gap-1 text-xs font-medium text-slate-600">导出范围
+          <select aria-label="导出范围" data-testid="audio-export-range" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={audioExportRange} onChange={event => { setAudioExportRange(event.target.value as 'all' | 'range'); setAudioPreview(null) }}>
+            <option value="all">全部作品</option><option value="range">指定时间范围</option>
+          </select>
+        </label>
+        {audioExportRange === 'range' && <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-xs font-medium text-slate-600">起始时间（秒）
+            <input aria-label="起始时间（秒）" data-testid="audio-export-start" type="number" min="0" max={playbackScore.duration_seconds} step="0.1" value={audioExportStart} onChange={event => { setAudioExportStart(event.target.value); setAudioPreview(null) }} className="rounded-lg border border-slate-200 px-3 py-2" />
+          </label>
+          <label className="grid gap-1 text-xs font-medium text-slate-600">结束时间（秒）
+            <input aria-label="结束时间（秒）" data-testid="audio-export-end" type="number" min="0" max={playbackScore.duration_seconds} step="0.1" placeholder={playbackScore.duration_seconds.toFixed(1)} value={audioExportEnd} onChange={event => { setAudioExportEnd(event.target.value); setAudioPreview(null) }} className="rounded-lg border border-slate-200 px-3 py-2" />
+          </label>
+          <p className="sm:col-span-2 text-[11px] text-slate-500">结束时间留空时导出至作品结尾，范围需在 0 至 {playbackScore.duration_seconds.toFixed(1)} 秒之间。</p>
+        </div>}
+        {audioExportTrack === 'all' && <label className="mt-3 inline-flex items-center gap-2 text-xs text-slate-700">
+          <input type="checkbox" data-testid="audio-export-accompaniment" aria-label="包含伴奏轨" checked={includeAccompaniment} onChange={event => { setIncludeAccompaniment(event.target.checked); setAudioPreview(null) }} className="accent-violet-600" />
+          包含伴奏轨
+        </label>}
+        <p data-testid="audio-export-summary" className="mt-4 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900">时长：{audioExportRange === 'range' && audioExportStart.trim() && audioExportEnd.trim()
+          ? Math.max(0, Number(audioExportEnd) - Number(audioExportStart)).toFixed(1)
+          : audioExportRange === 'range' && audioExportStart.trim()
+            ? Math.max(0, playbackScore.duration_seconds - Number(audioExportStart)).toFixed(1)
+            : playbackScore.duration_seconds.toFixed(1)} 秒 · 格式：{audioExportFormat.toUpperCase()}</p>
+        {audioPreview && <div className="mt-4 rounded-xl border border-slate-200 p-3">
+          <audio data-testid="audio-preview-player" aria-label="音频预览" controls src={audioPreview.url} className="w-full" />
+          <a data-testid="audio-preview-download" href={audioPreview.url} download={audioPreview.name} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700">
+            <Download size={14} />下载 {audioPreview.name}
+          </a>
+        </div>}
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" className="tool" disabled={audioExporting} onClick={() => setAudioExportOpen(false)}>取消</button>
           <button type="button" data-testid="audio-export-confirm" className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-wait disabled:opacity-60" disabled={audioExporting} onClick={() => void exportAudio()}>{audioExporting ? '正在导出…' : `导出 ${audioExportFormat.toUpperCase()}`}</button>

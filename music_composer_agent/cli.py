@@ -61,6 +61,11 @@ def main(argv: list[str] | None = None) -> None:
 
         practice_excerpt_main(argv[1:])
         return
+    if argv and argv[0] == "audio-preview-export":
+        from .audio_preview_export.cli import main as audio_preview_export_main
+
+        audio_preview_export_main(argv[1:])
+        return
     parser = ChineseArgumentParser(prog="music-composer", description="离线音乐创作工具。")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser(
@@ -116,6 +121,7 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("drum-accompaniment", help="为已有旋律添加、保存并导出鼓组伴奏")
     commands.add_parser("range-transpose", help="分析 MIDI 旋律音域并另存移调版本")
     commands.add_parser("practice-excerpt", help="截取 MIDI 小节并重复编排为练习片段")
+    commands.add_parser("audio-preview-export", help="将 music.json 作品渲染为 WAV 音频预览")
     args = parser.parse_args(argv)
     try:
         if args.command == "export-numbered-score":
