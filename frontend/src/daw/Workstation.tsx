@@ -219,7 +219,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const stop = () => { playbackRequest.current++; playbackPending.current = false; synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
   const playScore = async (target: Score, from: number, settings = trackMix,
-    clicks: MetronomeSettings | undefined = metronomeEnabled ? metronomeSettings : undefined) => {
+    clicks: MetronomeSettings | null = metronomeEnabled ? metronomeSettings : undefined) => {
     stop()
     const request = playbackRequest.current
     playbackPending.current = true
@@ -228,7 +228,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     try {
       const instance = new Synth(); synth.current = instance
       const controls = normalizeTrackMixSettings(target, settings)
-      await instance.play(target, from, mutedFor(target, controls), volumesFor(target, controls), clicks)
+      await instance.play(target, from, mutedFor(target, controls), volumesFor(target, controls), clicks ?? undefined)
       if (request !== playbackRequest.current) return
       playbackPending.current = false
       setPlaying(true)
@@ -296,7 +296,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     const target = playbackTarget.current
     const beat = currentPlaybackBeat(target)
     setPosition(beat * 60 / target.tempo_bpm)
-    void playScore(target, beat, trackMix, enabled ? settings : undefined)
+    void playScore(target, beat, trackMix, enabled ? settings : null)
   }
   const changeMetronomeSettings = (settings: MetronomeSettings) => {
     setMetronomeSettings(settings)
