@@ -16,6 +16,19 @@ export interface PitchRangeAnalysis {
   candidates: PitchRangeCandidate[]
 }
 
+export interface MidiPitchViolation {
+  trackIndex: number
+  trackName: string
+  noteIndex: number
+  originalPitch: number
+  transposedPitch: number
+}
+
+export interface TransposeResult {
+  score: Score | null
+  outOfRange: MidiPitchViolation[]
+}
+
 /** 分析所选轨道音符，并列出可让整段旋律落入目标音域的半音偏移。 */
 export function analyzePitchRange(notes: Note[], targetMin: number, targetMax: number): PitchRangeAnalysis {
   const pitches = notes.map(note => note.pitch)
@@ -66,5 +79,45 @@ export function transposeTrack(
     tracks: score.tracks.map((value, index) => index === trackIndex
       ? { ...value, notes: value.notes.map(note => ({ ...note, pitch: note.pitch + semitones })) }
       : value),
+  }
+}
+
+/** 移调指定旋律轨或全部非鼓轨，越界时返回完整清单且不产生截断后的乐谱。 */
+export function transposeScore(
+  score: Score,
+  semitones: number,
+  trackIndex?: number | null,
+): TransposeResult {
+  if (!Number.isInteger(semitones)) throw new Error('移调偏移量必须是整数半音。')
+
+  let selectedIndexes: number[]
+  if (trackIndex == null) {
+    selectedIndexes = score.tracks.flatMap((track, index) => track.is_drum ? [] : [index])
+  } else {
+    const track = score.tracks[trackIndex]
+    if (!Number.isInteger(trackIndex) || !track) throw new Error('找不到要移调的轨道。')
+    if (track.is_drum) throw new Error('鼓轨不参与移调，请选择旋律轨道。')
+    selectedIndexes = [trackIndex]
+  }
+
+  const selected = new Set(selectedIndexes)
+  const outOfRange = score.tracks.flatMap((track, index) => selected.has(index)
+    ? track.notes.flatMap((note, noteIndex) => {
+      const transposedPitch = note.pitch + semitones
+      return transposedPitch < 0 || transposedPitch > 127
+        ? [{ trackIndex: index, trackName: track.name, noteIndex, originalPitch: note.pitch, transposedPitch }]
+        : []
+    })
+    : [])
+  if (outOfRange.length) return { score: null, outOfRange }
+
+  return {
+    score: {
+      ...score,
+      tracks: score.tracks.map((track, index) => selected.has(index)
+        ? { ...track, notes: track.notes.map(note => ({ ...note, pitch: note.pitch + semitones })) }
+        : track),
+    },
+    outOfRange,
   }
 }

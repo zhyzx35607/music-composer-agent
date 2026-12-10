@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Download, Headphones, Save } from 'lucide-react'
-import { analyzePitchRange, transposeTrack } from './rangeTranspose'
+import { analyzePitchRange, transposeScore } from './rangeTranspose'
 import { pitchName, type Score } from './score'
 
 interface Props {
@@ -18,31 +18,44 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
   const [targetMin, setTargetMin] = useState(60)
   const [targetMax, setTargetMax] = useState(79)
   const [semitones, setSemitones] = useState(0)
+  const [allMelodyTracks, setAllMelodyTracks] = useState(false)
   const track = score.tracks[trackIndex]
   const validTarget = Number.isInteger(targetMin) && Number.isInteger(targetMax) && targetMin >= 0 && targetMax <= 127 && targetMin <= targetMax
+  const validSemitones = Number.isInteger(semitones) && semitones >= -127 && semitones <= 127
+  const selectedTracks = allMelodyTracks
+    ? score.tracks.filter(item => !item.is_drum)
+    : track && !track.is_drum ? [track] : []
+  const selectedNotes = selectedTracks.flatMap(item => item.notes)
   const analysis = useMemo(() => {
     if (!validTarget) return null
-    return analyzePitchRange(track?.notes ?? [], targetMin, targetMax)
-  }, [track, targetMin, targetMax, validTarget])
-  const transposed = useMemo(() => {
-    if (!track || track.is_drum) return null
-    try { return transposeTrack(score, trackIndex, semitones) }
-    catch { return null }
-  }, [score, trackIndex, semitones, track])
+    return analyzePitchRange(selectedNotes, targetMin, targetMax)
+  }, [selectedNotes, targetMin, targetMax, validTarget])
+  const transposeResult = useMemo(() => {
+    if (!selectedNotes.length || !validSemitones) return null
+    return transposeScore(score, semitones, allMelodyTracks ? null : trackIndex)
+  }, [score, trackIndex, semitones, allMelodyTracks, selectedNotes.length, validSemitones])
+  const transposed = transposeResult?.score ?? null
+  const outOfRange = transposeResult?.outOfRange ?? []
   const melodyTracks = score.tracks.flatMap((item, index) => item.is_drum ? [] : [{ item, index }])
   const selectedCandidate = analysis?.candidates.some(candidate => candidate.semitones === semitones) ?? false
   const inputClass = 'w-20 rounded-lg border border-slate-200 px-2 py-1.5 text-xs outline-none focus:border-violet-400'
+  const adjustSemitones = (amount: number) => setSemitones(value => Math.max(-127, Math.min(127, value + amount)))
+  const hasMelodyNotes = selectedNotes.length > 0
 
   return <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="range-transpose-title">
     <div className="mb-4">
-      <h2 id="range-transpose-title" className="text-sm font-semibold">按舒适音域移调</h2>
-      <p className="mt-1 text-[11px] text-slate-500">选择旋律轨，查看原曲音域与可行偏移；试听确认后另存新版本或导出 MIDI。</p>
+      <h2 id="range-transpose-title" className="text-sm font-semibold">旋律移调与对比试听</h2>
+      <p className="mt-1 text-[11px] text-slate-500">选择一条或全部旋律轨，按半音或八度调整，先试听原版与移调版，再另存为独立版本。</p>
     </div>
     <div className="grid gap-4 xl:grid-cols-[1fr_1fr_1.15fr]">
       <label className="block text-xs text-slate-600">旋律轨
-        <select className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs" aria-label="移调旋律轨" value={track?.is_drum ? '' : trackIndex}
-          onChange={event => onTrackChange(Number(event.target.value))}>
+        <select className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs" aria-label="移调旋律轨" value={allMelodyTracks ? 'all' : track?.is_drum ? '' : trackIndex}
+          onChange={event => {
+            if (event.target.value === 'all') setAllMelodyTracks(true)
+            else { setAllMelodyTracks(false); onTrackChange(Number(event.target.value)) }
+          }}>
           <option value="" disabled>{melodyTracks.length ? '请选择旋律轨' : '没有可移调的旋律轨'}</option>
+          {melodyTracks.length > 1 && <option value="all">全部旋律轨（鼓轨保持不变）</option>}
           {melodyTracks.map(({ item, index }) => <option key={index} value={index}>{item.name}</option>)}
         </select>
       </label>
@@ -60,11 +73,22 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
       </div>
     </div>
 
-    {!track ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">请选择一条旋律轨。</p>
-      : track.is_drum ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">鼓轨不参与移调，请选择旋律轨。</p>
-      : !track.notes.length ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">所选轨道没有音符，无法分析音域。</p>
+    {!selectedTracks.length ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">请选择一条旋律轨。</p>
+      : !allMelodyTracks && track?.is_drum ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">鼓轨不参与移调，请选择旋律轨。</p>
+      : !hasMelodyNotes ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">所选旋律轨没有音符，无法分析音域。</p>
       : !validTarget || !analysis ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">请输入有效的 MIDI 音高范围（0–127），且最低音不能高于最高音。</p>
       : <>
+        <div className="mt-3 rounded-xl border border-violet-100 bg-violet-50/50 p-3">
+          <label className="block text-xs font-medium text-slate-700">移调量（半音）
+            <input className={`${inputClass} ml-2 bg-white`} aria-label="自选移调半音数" type="number" min="-127" max="127" step="1" value={semitones} onChange={event => setSemitones(Number(event.target.value))} />
+          </label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" className="tool" disabled={!hasMelodyNotes || !validSemitones || semitones < -115} aria-label="降低一个八度" onClick={() => adjustSemitones(-12)}>−12 半音</button>
+            <button type="button" className="tool" disabled={!hasMelodyNotes || !validSemitones || semitones <= -127} aria-label="降低一个半音" onClick={() => adjustSemitones(-1)}>−1 半音</button>
+            <button type="button" className="tool" disabled={!hasMelodyNotes || !validSemitones || semitones >= 127} aria-label="升高一个半音" onClick={() => adjustSemitones(1)}>+1 半音</button>
+            <button type="button" className="tool" disabled={!hasMelodyNotes || !validSemitones || semitones > 115} aria-label="升高一个八度" onClick={() => adjustSemitones(12)}>+12 半音</button>
+          </div>
+        </div>
         {analysis.canFitByTransposition
           ? <div className="mt-3 rounded-lg bg-emerald-50 p-3">
             <p className="text-xs font-medium text-emerald-800">可整体移调到目标音域。候选偏移量：</p>
@@ -79,10 +103,7 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
           : <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">旋律跨度为 {analysis.pitchSpan} 半音，目标音域跨度为 {analysis.targetSpan} 半音。跨度超过目标音域，无法仅靠整体移调让所有音符落入其中；你仍可自行填写偏移量试听。</p>}
         <div className="mt-3 flex flex-wrap items-end justify-between gap-3 border-t border-slate-100 pt-3">
           <div>
-            <label className="block text-xs text-slate-600">自选移调量（半音）
-              <input className={`${inputClass} ml-2`} aria-label="自选移调半音数" type="number" min="-127" max="127" step="1" value={semitones} onChange={event => setSemitones(Number(event.target.value))} />
-            </label>
-            {semitones !== 0 && <p className="mt-1 text-[10px] text-slate-400">只改变所选旋律轨的音高；节奏、力度和其他轨道保持不变，鼓轨默认不移调。</p>}
+            {semitones !== 0 && <p className="text-[10px] text-slate-500">仅调整{allMelodyTracks ? '全部旋律轨' : '所选旋律轨'}的音高，节奏、力度和其他轨道保持不变。鼓轨不会移调。</p>}
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="tool" onClick={onPreviewOriginal}><Headphones size={14} />试听原版</button>
@@ -92,7 +113,16 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
           </div>
         </div>
         <p className="mt-2 text-[10px] text-slate-400">另存的版本会出现在下方版本树中；原作品保持不变，可在版本树恢复后导出 MIDI。</p>
-        {!transposed && <p role="alert" className="mt-2 text-xs text-red-600">此偏移会使音符超出 MIDI 0–127 范围，请调整偏移量。</p>}
+        {!validSemitones && <p role="alert" className="mt-2 text-xs text-red-600">请输入 -127 至 127 之间的整数半音。</p>}
+        {outOfRange.length > 0 && <div role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-xs text-red-700">
+          <p>移调后有 {outOfRange.length} 个音符超出 MIDI 音高范围 0–127，已阻止试听和保存。</p>
+          <details className="mt-1">
+            <summary className="cursor-pointer">查看越界音符</summary>
+            <ul className="mt-1 max-h-32 overflow-y-auto pl-4">
+              {outOfRange.map(note => <li key={`${note.trackIndex}-${note.noteIndex}`}>{note.trackName} · 第 {note.noteIndex + 1} 个音符：{note.originalPitch} → {note.transposedPitch}</li>)}
+            </ul>
+          </details>
+        </div>}
         {selectedCandidate && semitones !== 0 && <p className="mt-1 text-[10px] text-emerald-700">该候选可将整条旋律移入目标音域。</p>}
       </>}
   </section>

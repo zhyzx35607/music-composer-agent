@@ -1,4 +1,4 @@
-"""分析 MIDI 旋律的音域，并可另存指定半音偏移后的新文件。"""
+"""分析 MIDI 旋律音域，或将所选旋律轨按半音移调后另存为新 MIDI。"""
 
 from __future__ import annotations
 
@@ -10,11 +10,20 @@ from .core import analyze_track, pitch_name, transpose_track
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = ChineseArgumentParser(prog="music-composer range-transpose", description=__doc__)
+    parser = ChineseArgumentParser(
+        prog="music-composer range-transpose",
+        description=__doc__,
+        epilog=(
+            "示例：先分析目标音域，再把第 0 轨升高两个半音并另存。\n"
+            "  music-composer range-transpose 原曲.mid --track 0 "
+            "--target-low 48 --target-high 84 --semitones 2 --out 新版本.mid\n"
+            "只会移调所选轨道，其他轨道（包括鼓轨）保持原样；超出 MIDI 音高范围时会报错。"
+        ),
+    )
     parser.add_argument("input", metavar="输入文件", type=Path, help="输入的标准 MIDI 文件")
     parser.add_argument(
         "--track", metavar="轨道编号", type=int, required=True,
-        help="旋律 MIDI 轨编号，从 0 开始",
+        help="旋律 MIDI 轨编号，从 0 开始；只移调所选轨道",
     )
     parser.add_argument(
         "--target-low", metavar="最低音高编号", type=int, required=True,
@@ -26,11 +35,11 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument(
         "--semitones", metavar="半音数", type=int,
-        help="手动指定移调半音数；设置后会导出新文件",
+        help="指定移调半音数；正数升高、负数降低，设置后另存新文件",
     )
     parser.add_argument(
         "--out", metavar="输出文件", type=Path,
-        help="导出路径；与 --semitones 同时使用",
+        help="新 MIDI 输出路径；与 --semitones 同时使用，不能覆盖输入文件",
     )
     args = parser.parse_args(argv)
 

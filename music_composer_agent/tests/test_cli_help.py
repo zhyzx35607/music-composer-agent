@@ -38,6 +38,9 @@ def test_range_transpose_help_uses_chinese_argument_labels(capsys):
     assert "输入文件" in output
     assert "轨道编号" in output
     assert "最低音高编号" in output
+    assert "正数升高、负数降低" in output
+    assert "包括鼓轨" in output
+    assert "超出 MIDI 音高范围时会报错" in output
     assert "TARGET_LOW" not in output
 
 
