@@ -24,6 +24,7 @@ def test_chord_spelling_defaults_and_rhythm_alignment() -> None:
     broken = generate_notes(["C", "Am"], style="broken", meter="3/4", octave=4)
     assert [(note.pitch, note.start) for note in block] == [(60, 0), (64, 0), (67, 0), (69, 3), (72, 3), (76, 3)]
     assert [note.start for note in broken] == [0, .5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5]
+    assert {note.pitch % 12 for note in generate_notes("G7", style="broken")} == {2, 5, 7, 11}
 
 
 def test_default_progression_accepts_common_sharp_flat_and_chinese_key_names() -> None:

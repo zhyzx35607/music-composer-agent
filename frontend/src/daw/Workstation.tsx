@@ -401,9 +401,13 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     const tracks = score.tracks.filter(track => track.name !== CHORD_TRACK_NAME)
     const next = withTiming({ ...copy(score), tracks })
     commit(next)
-    setTrackMix(normalizeTrackMixSettings(next, trackMix))
+    const remainingMix = normalizeTrackMixSettings(score, trackMix)
+      .filter((_, index) => score.tracks[index].name !== CHORD_TRACK_NAME)
+    setTrackMix(normalizeTrackMixSettings(next, remainingMix))
     const removedBeforeSelection = score.tracks.slice(0, trackIndex).filter(track => track.name === CHORD_TRACK_NAME).length
+    const removedBeforeSource = score.tracks.slice(0, chordSourceTrackIndex).filter(track => track.name === CHORD_TRACK_NAME).length
     setTrackIndex(Math.max(0, Math.min(trackIndex - removedBeforeSelection, tracks.length - 1)))
+    setChordSourceTrackIndex(Math.max(0, Math.min(chordSourceTrackIndex - removedBeforeSource, tracks.length - 1)))
     setPosition(0)
     notify('和弦伴奏轨已删除')
   }
@@ -511,7 +515,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       if (file.name.toLowerCase().includes('lineage')) { setImported(parseLineage(parsed)); notify('版本记录已载入') }
       else {
         const loaded = parseScore(parsed)
-        commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); notify('作品已载入')
+        commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); setChordSourceTrackIndex(firstMelodyTrack(loaded)); notify('作品已载入')
       }
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法载入 JSON 文件。') }
@@ -540,6 +544,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setArrangement(emptyArrangement())
     setPosition(0)
     setTrackIndex(pendingMidiTrack)
+    setChordSourceTrackIndex(pendingMidiTrack)
     setReport(null)
     setPendingMidiScore(null)
     setMidiImportError('')
@@ -590,6 +595,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       setArrangement(nextArrangement)
       setChordConfig(nextChordConfig)
       setTrackIndex(track)
+      setChordSourceTrackIndex(firstMelodyTrack(next))
       setPosition(0)
       setReport(null)
       setSelection(null)
@@ -853,7 +859,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       </section>}
       <div ref={variationsRef}>
         <VariationsPanel ref={variationsImportRef} initialScore={score} onImported={(loaded, index) => {
-          stop(); commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setReport(null); notify('MIDI 旋律已载入')
+          stop(); commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setChordSourceTrackIndex(index); setReport(null); notify('MIDI 旋律已载入')
         }} />
       </div>
       <LeadSheetPanel score={score} onPlaybackStart={stop} />

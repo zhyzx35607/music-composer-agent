@@ -59,3 +59,4 @@ Thumbs.db
 !examples/melody.mid
 !examples/drum_accompaniment/*.mid
 *.egg-info/
+.chord-smoke-cache/

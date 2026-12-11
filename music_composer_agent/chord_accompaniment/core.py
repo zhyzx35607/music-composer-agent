@@ -135,7 +135,7 @@ def generate_notes(
         else:
             events = max(1, round(bar_beats * 2))
             step = bar_beats / events
-            pattern = (0, 1, 2, 1, 2, 1, 0, 1)
+            pattern = (0, 1, 2, 3, 2, 1, 2, 1) if len(tones) >= 4 else (0, 1, 2, 1, 2, 1, 0, 1)
             notes.extend(Note(tones[pattern[index % len(pattern)] % len(tones)], start + index * step,
                               max(0.12, step * 0.82), 80 if index % 4 == 0 else 67)
                          for index in range(events))

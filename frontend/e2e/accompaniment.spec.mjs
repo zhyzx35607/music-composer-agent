@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
+
+const examplePath = resolve(import.meta.dirname, '../../examples/track_mix/after-rain.music.json')
 
 function variableLength(bytes, cursor) {
   let value = 0
@@ -90,18 +93,22 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   })
 
   await page.goto('/#/workstation')
+  await page.getByLabel('打开乐谱或版本记录').setInputFiles(examplePath)
+  const melodyName = '旋律一 · 雨滴'
+  await expect(page.getByRole('button', { name: `为旋律「${melodyName}」生成和弦伴奏` })).toBeVisible()
+  await page.getByRole('button', { name: `为旋律「${melodyName}」生成和弦伴奏` }).click()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const original = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
-  const originalLead = original.tracks.find(track => track.name === 'Lead')
-  const originalKit = original.tracks.find(track => track.name === 'Kit')
-  assert.equal(original.total_beats, 32, 'the original Afterglow melody has eight bars in 4/4')
+  const originalLead = original.tracks.find(track => track.name === melodyName)
+  assert.ok(originalLead?.notes.length)
+  assert.equal(original.total_beats, 16, 'the repository example melody has four bars in 4/4')
 
   const panel = page.getByRole('region', { name: '和弦伴奏' })
   await expect(panel).toBeVisible()
   await panel.getByLabel('和弦伴奏调性').selectOption('C major')
-  const progression = ['C', 'Am', 'F', 'G', 'C', 'Am', 'F', 'G']
+  const progression = ['C', 'G', 'Am', 'F']
   for (let index = 0; index < progression.length; index++) {
-    await panel.getByLabel(`第 ${index + 1} 小节和弦`).fill(progression[index])
+    await expect(panel.getByLabel(`第 ${index + 1} 小节和弦`)).toHaveValue(progression[index])
   }
 
   let scheduled = await page.evaluate(() => window.__chordAudioStarts)
@@ -113,37 +120,42 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   let project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
   const block = project.score.tracks.find(track => track.name === '钢琴和弦伴奏')
-  assert.equal(block.notes.length, 24)
+  assert.equal(block.notes.length, 12)
   assert.deepEqual(block.notes.filter(note => note.start === 0).map(note => note.pitch), [60, 64, 67])
-  assert.deepEqual(new Set(block.notes.map(note => note.start)), new Set(Array.from({ length: 8 }, (_, bar) => bar * 4)))
-  const roll = page.getByLabel('Selected track piano roll')
-  await roll.scrollIntoViewIfNeeded()
-  await roll.click({ position: { x: 63, y: 471 } })
-  await expect(page.getByLabel('Note duration')).toBeVisible()
-  await roll.press('ArrowRight')
-  await page.getByRole('button', { name: '保存作品', exact: true }).click()
-  project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
-  assert.equal(project.score.tracks.find(track => track.name === '钢琴和弦伴奏').notes.find(note => note.pitch === 60).start, .25,
-    'generated chord notes remain editable in the piano roll')
+  assert.deepEqual(new Set(block.notes.map(note => note.start)), new Set([0, 4, 8, 12]))
 
   await panel.getByLabel('分解和弦').check()
-  progression[7] = 'Dm'
-  await panel.getByLabel('第 8 小节和弦').fill(progression[7])
+  progression[3] = 'Dm'
+  await panel.getByLabel('第 4 小节和弦').fill(progression[3])
   scheduled = await page.evaluate(() => window.__chordAudioStarts)
   await panel.getByRole('button', { name: '生成并试听' }).click()
   await expect.poll(() => page.evaluate(() => window.__chordAudioStarts)).toBeGreaterThan(scheduled)
   await page.getByRole('button', { name: '暂停播放' }).click()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
-  const broken = project.score.tracks.filter(track => track.name === '钢琴和弦伴奏')
+  let broken = project.score.tracks.filter(track => track.name === '钢琴和弦伴奏')
   assert.equal(broken.length, 1, 'regeneration updates the one generated track')
-  assert.equal(broken[0].notes.length, 64)
+  assert.equal(broken[0].notes.length, 32)
   assert.deepEqual(broken[0].notes.slice(0, 8).map(note => note.start), [0, .5, 1, 1.5, 2, 2.5, 3, 3.5])
   assert.deepEqual(broken[0].notes.slice(-8).map(note => note.pitch), [62, 65, 69, 65, 69, 65, 62, 65],
-    'changing the eighth-bar chord regenerates the accompaniment notes')
+    'changing the fourth-bar chord regenerates the accompaniment notes')
   assert.deepEqual(project.chord_accompaniment, { key: 'C major', chords: progression, style: 'broken', octave: 4 })
-  assert.deepEqual(project.score.tracks.find(track => track.name === 'Lead').notes, originalLead.notes)
-  assert.deepEqual(project.score.tracks.find(track => track.name === 'Kit').notes, originalKit.notes)
+
+  const roll = page.getByLabel('所选轨道钢琴卷帘')
+  await roll.scrollIntoViewIfNeeded()
+  await roll.click({ position: { x: 63, y: 471 } })
+  await expect(page.getByLabel('音符时值')).toBeVisible()
+  await roll.press('ArrowRight')
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
+  project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
+  broken = project.score.tracks.filter(track => track.name === '钢琴和弦伴奏')
+  assert.equal(broken[0].notes.find(note => note.pitch === 60).start, .25,
+    'generated chord notes remain editable in the piano roll')
+  assert.deepEqual(project.score.tracks.find(track => track.name === melodyName).notes, originalLead.notes)
+  const originalOtherTracks = original.tracks.filter(track => track.name !== melodyName)
+  for (const track of originalOtherTracks) {
+    assert.deepEqual(project.score.tracks.find(value => value.name === track.name).notes, track.notes)
+  }
 
   await page.getByRole('button', { name: '静音 钢琴和弦伴奏' }).click()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
@@ -151,7 +163,7 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   await page.reload()
   await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
   await expect(panel.getByLabel('和弦伴奏调性')).toHaveValue('C major')
-  await expect(panel.getByLabel('第 8 小节和弦')).toHaveValue('Dm')
+  await expect(panel.getByLabel('第 4 小节和弦')).toHaveValue('Dm')
   await expect(panel.getByLabel('分解和弦')).toBeChecked()
   await expect(page.getByRole('button', { name: '取消静音 钢琴和弦伴奏' })).toBeVisible()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
@@ -166,12 +178,14 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   const exported = inspectMidi(await readFile(await download.path()))
   assert.equal(exported.division, 480)
   const chordTrack = exported.tracks.find(track => track.name === '钢琴和弦伴奏')
-  const melodyTrack = exported.tracks.find(track => track.name === 'Lead')
-  const kitTrack = exported.tracks.find(track => track.name === 'Kit')
+  const melodyTrack = exported.tracks.find(track => track.name === melodyName)
   assert.ok(chordTrack?.notes.length)
-  assert.equal(chordTrack.notes.length, 64)
-  assert.deepEqual(new Set(chordTrack.notes.map(note => note.tick)), new Set(Array.from({ length: 64 }, (_, event) => event * 240)))
+  assert.equal(chordTrack.notes.length, 32)
+  assert.deepEqual(midiNotes(chordTrack), expectedNotes(reopened.score.tracks.find(track => track.name === '钢琴和弦伴奏'), exported.division))
   assert.deepEqual(midiNotes(melodyTrack), expectedNotes(originalLead, exported.division), 'the original melody remains intact')
-  assert.deepEqual(midiNotes(kitTrack), expectedNotes(originalKit, exported.division), 'the original drum track remains intact')
+  for (const track of originalOtherTracks) {
+    assert.deepEqual(midiNotes(exported.tracks.find(value => value.name === track.name)), expectedNotes(track, exported.division),
+      `the original ${track.name} track remains intact`)
+  }
   if (process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT)
 })

@@ -1,9 +1,9 @@
-"""Run the browser accompaniment flow and independently parse its MIDI export."""
+"""Run the real-editor chord flow and check its exported MIDI against an example."""
 
 from __future__ import annotations
 
+import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,84 +11,104 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
-CACHE = ROOT / ".factory-cache"
-sys.path.insert(0, str(ROOT))
+EXAMPLE = ROOT / "examples" / "track_mix" / "after-rain.music.json"
 sys.path.insert(0, str(ROOT / "music_backend" / "midi_timeline"))
-
-from midi_timeline import read_smf  # noqa: E402
-from music_composer_agent.accompaniment import generate_accompaniment, parse_chord  # noqa: E402
+from midi_timeline import read_smf
 
 
-def midi_track_name(track) -> str:
+def track_name(track) -> str:
     for event in track.events:
         if event.kind == "meta" and event.meta_type == 0x03:
             return event.payload.decode("utf-8")
     return ""
 
 
-def note_ons(track):
-    return [
-        (event.tick, event.data[0], event.data[1])
-        for event in track.events
-        if event.kind == "midi" and event.status >> 4 == 0x09 and len(event.data) == 2 and event.data[1]
-    ]
+def note_events(track):
+    active = {}
+    notes = []
+    for event in track.events:
+        if event.kind != "midi" or event.status >> 4 not in (0x08, 0x09):
+            continue
+        pitch, velocity = event.data
+        key = (event.status & 0x0F, pitch)
+        if event.status >> 4 == 0x09 and velocity:
+            active.setdefault(key, []).append((event.tick, velocity))
+        elif active.get(key):
+            start, started_velocity = active[key].pop(0)
+            notes.append((start, pitch, started_velocity, event.tick - start, key[0]))
+    return sorted(notes)
 
 
-def run_browser_smoke(output: Path) -> None:
-    CACHE.mkdir(exist_ok=True)
-    temp = CACHE / "tmp"
-    temp.mkdir(exist_ok=True)
+def expected_notes(source_track, division):
+    return sorted(
+        (
+            round(note["start"] * division),
+            note["pitch"],
+            note["velocity"],
+            max(1, round(note["duration"] * division)),
+            source_track["channel"],
+        )
+        for note in source_track["notes"]
+    )
+
+
+def run_editor_smoke(output: Path, temporary: Path) -> None:
     environment = dict(os.environ)
-    environment.update({
-        "TMPDIR": str(temp),
-        "PLAYWRIGHT_BROWSERS_PATH": str(CACHE / "playwright-browsers"),
-        "ACCOMPANIMENT_MIDI_OUTPUT": str(output),
-        "CI": "1",
-        "npm_config_cache": str(CACHE / "npm-cache"),
-    })
+    environment.update(
+        {
+            "CI": "1",
+            "TMPDIR": str(temporary / "tmp"),
+            "CHORD_ACCOMPANIMENT_MIDI_OUTPUT": str(output),
+            "npm_config_cache": str(temporary / "npm-cache"),
+        }
+    )
+    environment.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(temporary / "browsers"))
+    Path(environment["TMPDIR"]).mkdir()
     playwright = FRONTEND / "node_modules" / ".bin" / "playwright"
     if not playwright.exists():
-        subprocess.run(["npm", "ci", "--cache", str(CACHE / "npm-cache")], cwd=FRONTEND,
-                       env=environment, check=True)
+        subprocess.run(
+            ["npm", "ci", "--cache", environment["npm_config_cache"]],
+            cwd=FRONTEND,
+            env=environment,
+            check=True,
+        )
     subprocess.run(
-        [str(playwright), "install", "chromium", "--only-shell"],
-        cwd=FRONTEND, env=environment, check=True,
+        ["npx", "playwright", "install", "chromium", "--only-shell"],
+        cwd=FRONTEND,
+        env=environment,
+        check=True,
     )
     subprocess.run(
         ["npm", "run", "test:e2e", "--", "e2e/accompaniment.spec.mjs"],
-        cwd=FRONTEND, env=environment, check=True,
+        cwd=FRONTEND,
+        env=environment,
+        check=True,
     )
 
 
 def main() -> None:
-    assert parse_chord("Bb7").intervals == (0, 4, 7, 10)
-    for style in ("block", "broken", "bass"):
-        part = generate_accompaniment("Bb | Gm | Eb | F7", style, meter="3/4", bars_per_chord=2)
-        assert part.total_beats == 24
-        assert part.notes and all(0 <= note.pitch <= 127 for note in part.notes)
-        assert all(note.start + note.duration <= part.total_beats for note in part.notes)
-
-    with tempfile.TemporaryDirectory(prefix="accompaniment-smoke-", dir=ROOT) as temp_dir:
-        output = Path(temp_dir) / "accompaniment.mid"
-        run_browser_smoke(output)
+    source = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(prefix="chord-accompaniment-smoke-", dir=ROOT) as directory:
+        temporary = Path(directory)
+        output = temporary / "after-rain-with-chords.mid"
+        run_editor_smoke(output, temporary)
         midi = read_smf(output.read_bytes())
 
-    assert midi.format == 1 and midi.division == 480
-    tracks = {midi_track_name(track): track for track in midi.tracks}
-    for name in ("Lead", "Keys", "Bass", "Kit", "Block Chords", "Accompaniment Bass"):
-        assert name in tracks, f"missing MIDI track {name!r}"
-        assert note_ons(tracks[name]), f"MIDI track {name!r} has no notes"
-    for name in ("Block Chords", "Accompaniment Bass"):
-        events = note_ons(tracks[name])
-        assert all(0 <= pitch <= 127 for _, pitch, _ in events)
-        assert max(tick for tick, _, _ in events) < 32 * midi.division
-    assert any(event.kind == "meta" and event.meta_type == 0x58 and event.payload[:2] == bytes((4, 2))
-               for event in midi.tracks[0].events), "expected the exported 4/4 meter"
-    print(f"Browser playback, piano-roll edit, save/reopen, and {len(midi.tracks)}-track MIDI export passed")
-    print("Independent MIDI parser: music_backend.midi_timeline.read_smf")
+    assert midi.format == 1 and midi.division == source["ticks_per_beat"]
+    exported = {track_name(track): track for track in midi.tracks}
+    for source_track in source["tracks"]:
+        assert source_track["name"] in exported, f"missing original track {source_track['name']!r}"
+        assert note_events(exported[source_track["name"]]) == expected_notes(source_track, midi.division), (
+            f"original notes changed in {source_track['name']!r}"
+        )
 
-    if CACHE.exists():
-        shutil.rmtree(CACHE)
+    accompaniment = exported.get("钢琴和弦伴奏")
+    assert accompaniment is not None, "missing generated chord accompaniment track"
+    accompaniment_notes = note_events(accompaniment)
+    assert accompaniment_notes, "generated accompaniment track has no notes"
+    assert max(note[0] for note in accompaniment_notes) < source["total_beats"] * midi.division
+    print("真实示例载入、和弦修改、试听、保存重开及 MIDI 导出验证通过。")
+    print(f"已保留 {len(source['tracks'])} 条原轨道，并生成 {len(accompaniment_notes)} 个伴奏音符。")
 
 
 if __name__ == "__main__":

@@ -73,8 +73,8 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
       </div>
     </div>
 
-    {!selectedTracks.length ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">请选择一条旋律轨。</p>
-      : !allMelodyTracks && track?.is_drum ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">鼓轨不参与移调，请选择旋律轨。</p>
+    {!allMelodyTracks && track?.is_drum ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">鼓轨不参与移调，请选择旋律轨。</p>
+      : !selectedTracks.length ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">请选择一条旋律轨。</p>
       : !hasMelodyNotes ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">所选旋律轨没有音符，无法分析音域。</p>
       : !validTarget || !analysis ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">请输入有效的 MIDI 音高范围（0–127），且最低音不能高于最高音。</p>
       : <>
