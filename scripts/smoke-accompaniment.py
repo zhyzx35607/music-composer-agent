@@ -57,6 +57,7 @@ def run_editor_smoke(output: Path, temporary: Path) -> None:
     environment.update(
         {
             "CI": "1",
+            "NODE_DISABLE_COMPILE_CACHE": "1",
             "TMPDIR": str(temporary / "tmp"),
             "CHORD_ACCOMPANIMENT_MIDI_OUTPUT": str(output),
             "npm_config_cache": str(temporary / "npm-cache"),
