@@ -44,6 +44,7 @@ test('从三轨作品批量导出同格式、同长度且包含音频的 WAV', a
 
   const files = page.getByTestId('audio-stem-files')
   await expect(files).toContainText('已生成 3 条独立音轨')
+  await expect(files.locator('[data-testid^="audio-stem-"][data-testid$="-download"]')).toHaveCount(3)
   const expectedNames = [
     '雨后小径-旋律一-雨滴.wav',
     '雨后小径-旋律二-远山回声.wav',
@@ -73,4 +74,10 @@ test('从三轨作品批量导出同格式、同长度且包含音频的 WAV', a
     expect(audio.frameCount).toBe(inspected[0].frameCount)
     expect(audio.duration).toBeCloseTo(inspected[0].duration, 5)
   }
+
+  console.info('STEM_EXPORT_RESULT', JSON.stringify({
+    count: inspected.length,
+    format: 'WAV PCM mono 22050 Hz 16-bit',
+    files: expectedNames.map((filename, index) => ({ filename, trackName: trackNames[index], durationSeconds: inspected[index].duration })),
+  }))
 })
