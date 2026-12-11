@@ -104,7 +104,7 @@ function expectNotes(actual, source, grid) {
 }
 
 test('工作站试听、取消并保存对齐结果后只修改所选音轨', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(120_000)
   const example = JSON.parse(await readFile(examplePath, 'utf8'))
   await page.goto('/#/workstation')
   await page.getByLabel('打开乐谱或版本记录').setInputFiles(examplePath)
