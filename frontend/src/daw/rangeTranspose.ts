@@ -1,5 +1,8 @@
 import type { Note, Score } from './score'
 
+/** MIDI 通道 10（零基通道 9）始终是鼓组，即使调用方的 is_drum 标记不规范。 */
+export const isDrumTrack = (track: Pick<Score['tracks'][number], 'is_drum' | 'channel'>) => track.is_drum || track.channel === 9
+
 export interface PitchRangeCandidate {
   semitones: number
   minimumPitch: number
@@ -70,7 +73,7 @@ export function transposeTrack(
   const track = score.tracks[trackIndex]
   if (!track) throw new Error('找不到要移调的音符轨。')
   if (!Number.isInteger(semitones)) throw new Error('移调偏移量必须是整数半音。')
-  if (track.is_drum && !options.moveDrums) return score
+  if (isDrumTrack(track) && !options.moveDrums) return score
   if (track.notes.some(note => note.pitch + semitones < 0 || note.pitch + semitones > 127)) {
     throw new Error('移调后音高超出 MIDI 音高范围（0–127）。')
   }
@@ -92,11 +95,11 @@ export function transposeScore(
 
   let selectedIndexes: number[]
   if (trackIndex == null) {
-    selectedIndexes = score.tracks.flatMap((track, index) => track.is_drum ? [] : [index])
+    selectedIndexes = score.tracks.flatMap((track, index) => isDrumTrack(track) ? [] : [index])
   } else {
     const track = score.tracks[trackIndex]
     if (!Number.isInteger(trackIndex) || !track) throw new Error('找不到要移调的轨道。')
-    if (track.is_drum) throw new Error('鼓轨不参与移调，请选择旋律轨道。')
+    if (isDrumTrack(track)) throw new Error('鼓轨不参与移调，请选择旋律轨道。')
     selectedIndexes = [trackIndex]
   }
 

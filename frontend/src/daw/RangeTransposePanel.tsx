@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Download, Headphones, Save } from 'lucide-react'
-import { analyzePitchRange, transposeScore } from './rangeTranspose'
+import { analyzePitchRange, isDrumTrack, transposeScore } from './rangeTranspose'
 import { pitchName, type Score } from './score'
 
 interface Props {
@@ -23,8 +23,8 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
   const validTarget = Number.isInteger(targetMin) && Number.isInteger(targetMax) && targetMin >= 0 && targetMax <= 127 && targetMin <= targetMax
   const validSemitones = Number.isInteger(semitones) && semitones >= -127 && semitones <= 127
   const selectedTracks = allMelodyTracks
-    ? score.tracks.filter(item => !item.is_drum)
-    : track && !track.is_drum ? [track] : []
+    ? score.tracks.filter(item => !isDrumTrack(item))
+    : track && !isDrumTrack(track) ? [track] : []
   const selectedNotes = selectedTracks.flatMap(item => item.notes)
   const analysis = useMemo(() => {
     if (!validTarget) return null
@@ -36,7 +36,9 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
   }, [score, trackIndex, semitones, allMelodyTracks, selectedNotes.length, validSemitones])
   const transposed = transposeResult?.score ?? null
   const outOfRange = transposeResult?.outOfRange ?? []
-  const melodyTracks = score.tracks.flatMap((item, index) => item.is_drum ? [] : [{ item, index }])
+  const transposedMinimum = transposed && analysis?.minimumPitch != null ? analysis.minimumPitch + semitones : null
+  const transposedMaximum = transposed && analysis?.maximumPitch != null ? analysis.maximumPitch + semitones : null
+  const melodyTracks = score.tracks.flatMap((item, index) => isDrumTrack(item) ? [] : [{ item, index }])
   const selectedCandidate = analysis?.candidates.some(candidate => candidate.semitones === semitones) ?? false
   const inputClass = 'w-20 rounded-lg border border-slate-200 px-2 py-1.5 text-xs outline-none focus:border-violet-400'
   const adjustSemitones = (amount: number) => setSemitones(value => Math.max(-127, Math.min(127, value + amount)))
@@ -49,7 +51,7 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
     </div>
     <div className="grid gap-4 xl:grid-cols-[1fr_1fr_1.15fr]">
       <label className="block text-xs text-slate-600">旋律轨
-        <select className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs" aria-label="移调旋律轨" value={allMelodyTracks ? 'all' : track?.is_drum ? '' : trackIndex}
+        <select className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs" aria-label="移调旋律轨" value={allMelodyTracks ? 'all' : track && isDrumTrack(track) ? '' : trackIndex}
           onChange={event => {
             if (event.target.value === 'all') setAllMelodyTracks(true)
             else { setAllMelodyTracks(false); onTrackChange(Number(event.target.value)) }
@@ -66,14 +68,16 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
           <label className="text-[10px] text-slate-500">最高音 <input className={inputClass} aria-label="目标音域最高音" type="number" min="0" max="127" value={targetMax} onChange={event => setTargetMax(Number(event.target.value))} /></label>
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center">
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-3 text-center sm:grid-cols-5">
         <div><span className="block text-[10px] text-slate-400">原曲最低音</span><b className="text-sm">{analysis?.minimumPitch == null ? '—' : pitchName(analysis.minimumPitch)}</b></div>
         <div><span className="block text-[10px] text-slate-400">原曲最高音</span><b className="text-sm">{analysis?.maximumPitch == null ? '—' : pitchName(analysis.maximumPitch)}</b></div>
+        <div><span className="block text-[10px] text-slate-400">移调后最低音</span><b className="text-sm">{transposedMinimum == null ? '—' : pitchName(transposedMinimum)}</b></div>
+        <div><span className="block text-[10px] text-slate-400">移调后最高音</span><b className="text-sm">{transposedMaximum == null ? '—' : pitchName(transposedMaximum)}</b></div>
         <div><span className="block text-[10px] text-slate-400">超出目标音域</span><b className="text-sm">{analysis?.outsideTargetCount ?? '—'}{analysis ? ' 个音符' : ''}</b></div>
       </div>
     </div>
 
-    {!allMelodyTracks && track?.is_drum ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">鼓轨不参与移调，请选择旋律轨。</p>
+    {!allMelodyTracks && track && isDrumTrack(track) ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">鼓轨不参与移调，请选择旋律轨。</p>
       : !selectedTracks.length ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">请选择一条旋律轨。</p>
       : !hasMelodyNotes ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">所选旋律轨没有音符，无法分析音域。</p>
       : !validTarget || !analysis ? <p className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">请输入有效的 MIDI 音高范围（0–127），且最低音不能高于最高音。</p>
@@ -115,7 +119,7 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
         <p className="mt-2 text-[10px] text-slate-400">另存的版本会出现在下方版本树中；原作品保持不变，可在版本树恢复后导出 MIDI。</p>
         {!validSemitones && <p role="alert" className="mt-2 text-xs text-red-600">请输入 -127 至 127 之间的整数半音。</p>}
         {outOfRange.length > 0 && <div role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-xs text-red-700">
-          <p>移调后有 {outOfRange.length} 个音符超出 MIDI 音高范围 0–127，已阻止试听和保存。</p>
+          <p>移调后有 {outOfRange.length} 个音符超出 MIDI 音高范围 0–127，已阻止试听、另存和导出。请调整移调值。</p>
           <details className="mt-1">
             <summary className="cursor-pointer">查看越界音符</summary>
             <ul className="mt-1 max-h-32 overflow-y-auto pl-4">

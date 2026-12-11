@@ -7,6 +7,7 @@ describe('作品移调', () => {
     const source = demoScore()
     source.tracks[0].notes = [{ pitch: 60, start: 1.25, duration: 0.5, velocity: 93 }]
     source.tracks[3].notes = [{ pitch: 36, start: 0.5, duration: 0.25, velocity: 110 }]
+    source.tracks[3].is_drum = false
 
     const result = transposeScore(source, 2)
 

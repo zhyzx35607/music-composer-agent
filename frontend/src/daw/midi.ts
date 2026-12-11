@@ -33,8 +33,20 @@ function chunk(events: Event[]): number[] {
 
 export function encodeMidi(score: Score, arrangement?: SongArrangement): Uint8Array<ArrayBuffer> {
   if (arrangement?.instances.length) score = flattenArrangement(score, arrangement)
+  validateMidiPitches(score)
   if (score.midi_source) return encodeImportedMidi(score)
   return encodeNewMidi(score, score.ticks_per_beat)
+}
+
+function validateMidiPitches(score: Score) {
+  const invalid = score.tracks.flatMap(track => track.notes.flatMap((note, noteIndex) =>
+    Number.isInteger(note.pitch) && note.pitch >= 0 && note.pitch <= 127
+      ? []
+      : [`“${track.name}”第 ${noteIndex + 1} 个音符（音高 ${note.pitch}）`]))
+  if (!invalid.length) return
+  const shown = invalid.slice(0, 12).join('、')
+  const remaining = invalid.length > 12 ? `，另有 ${invalid.length - 12} 个音符` : ''
+  throw new Error(`MIDI 导出失败：${shown}${remaining}超出可导出音高范围 0–127。请调整移调值后重试。`)
 }
 
 function encodeNewMidi(score: Score, division: number): Uint8Array<ArrayBuffer> {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import RangeTransposePanel from '../../daw/RangeTransposePanel'
 import { demoScore, type Score } from '../../daw/score'
@@ -31,8 +31,8 @@ describe('音域移调面板', () => {
 
     fireEvent.change(screen.getByLabelText('目标音域最低音'), { target: { value: '62' } })
     fireEvent.change(screen.getByLabelText('目标音域最高音'), { target: { value: '74' } })
-    expect(screen.getByText('C4')).toBeInTheDocument()
-    expect(screen.getByText('C5')).toBeInTheDocument()
+    expect(within(screen.getByText('原曲最低音').parentElement!).getByText('C4')).toBeInTheDocument()
+    expect(within(screen.getByText('原曲最高音').parentElement!).getByText('C5')).toBeInTheDocument()
     expect(screen.getByText('1 个音符')).toBeInTheDocument()
 
     const candidate = screen.getByRole('button', { name: '+2 半音 · D4–D5' })

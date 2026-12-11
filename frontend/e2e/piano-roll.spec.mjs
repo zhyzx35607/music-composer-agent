@@ -277,12 +277,12 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   await page.getByLabel('移调旋律轨').selectOption({ label: '雨天散步 - 旋律' })
 
   const panel = page.locator('section[aria-labelledby="range-transpose-title"]')
-  const rangeFields = panel.locator('.grid.grid-cols-3 > div')
+  const rangeFields = panel.locator('div.grid.grid-cols-2').filter({ hasText: '原曲最低音' }).locator(':scope > div')
   await expect(rangeFields.nth(0).locator('b')).toHaveText('C4')
   await expect(rangeFields.nth(1).locator('b')).toHaveText('C5')
   await page.getByLabel('目标音域最低音').fill('62')
   await page.getByLabel('目标音域最高音').fill('74')
-  await expect(rangeFields.nth(2).locator('b')).toHaveText('3 个音符')
+  await expect(rangeFields.nth(4).locator('b')).toHaveText('3 个音符')
   await expect(panel.getByRole('button').filter({ hasText: /半音 ·/ })).toHaveCount(1)
   await expect(panel.getByRole('button', { name: /^\+2 半音/ })).toBeVisible()
 
@@ -339,7 +339,7 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   await importMidiViaEditor(page, await download.path())
   await expect(rangeFields.nth(0).locator('b')).toHaveText('D4')
   await expect(rangeFields.nth(1).locator('b')).toHaveText('D5')
-  await expect(rangeFields.nth(2).locator('b')).toHaveText('0 个音符')
+  await expect(rangeFields.nth(4).locator('b')).toHaveText('0 个音符')
   await expect(page.getByText(/原版 · 雨天散步 - 旋律 · \d+ 个音符/)).toBeVisible()
   await expect(page.getByRole('button', { name: sourceDrums.name, exact: true })).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
@@ -393,6 +393,102 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   expect(trackMetadata(roundTripMidi)).toEqual(trackMetadata(exportedMidi))
   expect(tempoEvents(roundTripMidi)).toEqual(tempoEvents(exportedMidi))
   expect(roundTripMidi.tracks.map(noteEvents)).toEqual(exportedMidi.tracks.map(noteEvents))
+  expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
+})
+
+test('全曲降调可试听、另存并在重新打开后导出，鼓轨与原作保持不变', async ({ page }) => {
+  test.setTimeout(180_000)
+  const sourceMidi = inspectMidi(await readFile(multiTrackMidiPath))
+  const sourceDrums = sourceMidi.tracks.find(track => track.name === '轻节奏鼓轨')
+  const sourcePitchTracks = sourceMidi.tracks.filter(track => track.notes.length && track.name !== sourceDrums?.name)
+  assert.equal(sourcePitchTracks.length, 2)
+  assert.ok(sourceDrums?.notes.length)
+
+  await page.addInitScript(() => {
+    localStorage.clear()
+    window.__scheduledAudioSources = 0
+    const start = AudioScheduledSourceNode.prototype.start
+    AudioScheduledSourceNode.prototype.start = function (...args) {
+      window.__scheduledAudioSources++
+      return Reflect.apply(start, this, args)
+    }
+  })
+  await page.goto('/#/workstation')
+  await importMidiViaEditor(page, multiTrackMidiPath)
+  const panel = page.locator('section[aria-labelledby="range-transpose-title"]')
+  await expect(panel).toBeVisible()
+  await page.getByLabel('移调旋律轨').selectOption('all')
+
+  // 极端偏移必须明确阻止试听、另存和导出，并列出具体越界音符。
+  await page.getByLabel('自选移调半音数').fill('127')
+  const overflowAlert = panel.getByRole('alert').filter({ hasText: '已阻止试听、另存和导出' })
+  await expect(overflowAlert).toContainText('请调整移调值')
+  await overflowAlert.getByText('查看越界音符').click()
+  await expect(overflowAlert).toContainText(sourcePitchTracks[0].name)
+  await expect(panel.getByRole('button', { name: '试听移调版' })).toBeDisabled()
+  await expect(panel.getByRole('button', { name: '另存为独立版本' })).toBeDisabled()
+  await expect(panel.getByRole('button', { name: '导出移调 MIDI' })).toBeDisabled()
+
+  await page.getByLabel('自选移调半音数').fill('-2')
+  await expect(overflowAlert).toBeHidden()
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
+  const originalProject = await page.evaluate(() => localStorage.getItem('composer-v2.project'))
+  const originalScore = JSON.parse(originalProject).score
+  expect(originalScore.tracks.map(track => track.name)).toEqual(sourcePitchTracks.concat(sourceDrums).map(track => track.name))
+
+  let audioSources = await page.evaluate(() => window.__scheduledAudioSources)
+  await panel.getByRole('button', { name: '试听原版' }).click()
+  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources), { timeout: 15_000 }).toBeGreaterThan(audioSources)
+  audioSources = await page.evaluate(() => window.__scheduledAudioSources)
+  await panel.getByRole('button', { name: '试听移调版' }).click()
+  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources), { timeout: 15_000 }).toBeGreaterThan(audioSources)
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
+
+  await panel.getByRole('button', { name: '另存为独立版本' }).click()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]').length)).toBe(1)
+  expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
+  const revision = (await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]')))[0]
+  expect(revision.title).toContain('移调版 -2 半音')
+  const summarize = track => ({
+    name: track.name,
+    is_drum: track.is_drum,
+    notes: track.notes.map(({ pitch, start, duration, velocity }) => ({ pitch, start, duration, velocity })),
+  })
+  const expectedSavedTracks = originalScore.tracks.map(track => ({
+    ...summarize(track),
+    notes: track.notes.map(({ pitch, start, duration, velocity }) => ({
+      pitch: track.is_drum ? pitch : pitch - 2, start, duration, velocity,
+    })),
+  }))
+  expect(revision.score.tracks.map(summarize)).toEqual(expectedSavedTracks)
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    panel.getByRole('button', { name: '导出移调 MIDI' }).click(),
+  ])
+  const exportedMidi = inspectMidi(await readFile(await download.path()))
+  expect(trackMetadata(exportedMidi)).toEqual(trackMetadata(sourceMidi))
+  expect(tempoEvents(exportedMidi)).toEqual(tempoEvents(sourceMidi))
+  for (const track of sourceMidi.tracks) {
+    const exportedTrack = exportedMidi.tracks.find(item => item.name === track.name)
+    assert.ok(exportedTrack)
+    const shift = track.notes.length && track.name !== sourceDrums.name ? -2 : 0
+    expect(noteEvents(exportedTrack)).toEqual(noteEvents(track).map(note => ({ ...note, pitch: note.pitch + shift })))
+  }
+
+  await page.reload()
+  await expect(page.getByRole('button', { name: '保存作品', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
+  const versionTree = page.locator('section').filter({ has: page.getByRole('heading', { name: '版本树' }) })
+  await versionTree.getByRole('button', { name: /移调版 -2 半音/ }).click()
+  await versionTree.getByRole('button', { name: '恢复到编辑器' }).click()
+  const [reopenedDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
+  ])
+  const reopenedMidi = inspectMidi(await readFile(await reopenedDownload.path()))
+  expect(trackMetadata(reopenedMidi)).toEqual(trackMetadata(exportedMidi))
+  expect(reopenedMidi.tracks.map(noteEvents)).toEqual(exportedMidi.tracks.map(noteEvents))
   expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
 })
 

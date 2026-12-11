@@ -14,7 +14,6 @@ import RangeTransposePanel from './RangeTransposePanel'
 import PracticeExcerptPanel from './PracticeExcerptPanel'
 import ChordSuggestionsPanel from './ChordSuggestionsPanel'
 import { buildSuggestedChordTrack, type ChordSuggestion } from './chordSuggestions'
-import { transposeTrack } from './rangeTranspose'
 import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
@@ -658,9 +657,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setQuantizeOpen(false)
     notify(`已将 ${quantizedNotes.movedCount} 个音符对齐到${quantizeGrid === 0.5 ? '八分' : '十六分'}音符网格；点击“保存作品”保存修改`)
   }
-  const previewTransposed = (_target: Score, semitones: number) => {
+  const previewTransposed = (target: Score, _semitones: number) => {
     try {
-      const target = transposeTrack(playbackScore, trackIndex, semitones)
       setPosition(0)
       void playScore(target, 0)
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法试听移调版') }
@@ -668,8 +666,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const saveTransposedAsNew = async (target: Score, semitones: number) => {
     try {
       const title = transpositionTitle(semitones)
-      const prepared = arrangement.instances.length ? transposeTrack(playbackScore, trackIndex, semitones) : target
-      const value = await captureRevision({ ...prepared, title }, null, title)
+      const value = await captureRevision({ ...target, title }, null, title)
       const next = [...revisions, value]
       setRevisions(next); storeRevisions(next); setSelectedRevision(value.id)
       notify(`已另存为“${title}”，原作品未更改`)
@@ -677,8 +674,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const exportTransposedMidi = (target: Score, semitones: number) => {
     try {
-      const prepared = arrangement.instances.length ? transposeTrack(playbackScore, trackIndex, semitones) : target
-      const titled = { ...prepared, title: transpositionTitle(semitones) }
+      const titled = { ...target, title: transpositionTitle(semitones) }
       saveBlob(new Blob([encodeMidi(titled)], { type: 'audio/midi' }), `${filename(titled.title)}.mid`)
       notify('移调 MIDI 已导出')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法导出移调 MIDI') }
