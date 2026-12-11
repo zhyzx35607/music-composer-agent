@@ -6,6 +6,7 @@
 
 # Local factory caches
 .factory-cache/
+.cache/
 
 # Python
 .venv/
