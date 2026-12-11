@@ -11,10 +11,11 @@ import SectionArrangerPanel from './SectionArrangerPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
 import RangeTransposePanel from './RangeTransposePanel'
+import WorkTransposePanel from './WorkTransposePanel'
 import PracticeExcerptPanel from './PracticeExcerptPanel'
 import ChordSuggestionsPanel from './ChordSuggestionsPanel'
 import { buildSuggestedChordTrack, type ChordSuggestion } from './chordSuggestions'
-import { transposeTrack } from './rangeTranspose'
+import { transposeChordConfig, transposeTrack } from './rangeTranspose'
 import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
@@ -59,6 +60,7 @@ const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSetti
   score.tracks.map(track => ({ volume: 1, muted: track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR && score.drum_accompaniment?.muted === true, solo: false })))
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || '作品'
 type AudioFormat = 'wav' | 'mp3'
+type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig }
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -104,8 +106,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   chordSuggestionScore.current = score
   const [chordConfig, setChordConfig] = useState<ChordAccompanimentConfig>(() => defaultChordAccompaniment(score))
   const [arrangement, setArrangement] = useState<SongArrangement>(emptyArrangement)
-  const [past, setPast] = useState<Score[]>([])
-  const [future, setFuture] = useState<Score[]>([])
+  const [past, setPast] = useState<WorkSnapshot[]>([])
+  const [future, setFuture] = useState<WorkSnapshot[]>([])
   const [trackIndex, setTrackIndex] = useState(() => firstMelodyTrack(score))
   const [chordSourceTrackIndex, setChordSourceTrackIndex] = useState(() => firstMelodyTrack(score))
   const [numberedScoreOpen, setNumberedScoreOpen] = useState(showNumberedScore)
@@ -152,7 +154,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const playbackPending = useRef(false)
   const playbackStartBeat = useRef(0)
   const auditionSynth = useRef<Synth | null>(null)
-  const editSession = useRef<Score | null>(null)
+  const editSession = useRef<WorkSnapshot | null>(null)
   const scoreFile = useRef<HTMLInputElement>(null)
   const midiFile = useRef<HTMLInputElement>(null)
   const reportFile = useRef<HTMLInputElement>(null)
@@ -207,15 +209,28 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const parent = revision?.parent_id ? revisions.find(entry => entry.id === revision.parent_id) : undefined
   const diff = parent && revision ? compareScores(parent.score, revision.score) : null
   const notify = (value: string) => { setMessage(value); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setMessage(''), 3000) }
-  const commit = (next: Score) => {
+  const applyWorkTranspose = (nextScore: Score, semitones: number) => {
+    try {
+      const nextChordConfig = transposeChordConfig(chordConfig, semitones)
+
+      stop()
+      commit(nextScore, nextChordConfig)
+      setPosition(0)
+      setError('')
+      notify(`转调已应用，作品已从 ${score.key} 转到 ${nextScore.key}`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法应用转调结果。')
+    }
+  }
+  const commit = (next: Score, nextChordConfig = chordConfig) => {
     if (editSession.current) {
-      setFuture([]); setScore(withTiming(next)); setSelection(null)
+      setFuture([]); setScore(withTiming(next)); setChordConfig(nextChordConfig); setSelection(null)
       return
     }
-    setPast(values => [...values.slice(-99), copy(score)])
-    setFuture([]); setScore(withTiming(next)); setSelection(null)
+    setPast(values => [...values.slice(-99), { score: copy(score), chordConfig: copy(chordConfig) }])
+    setFuture([]); setScore(withTiming(next)); setChordConfig(nextChordConfig); setSelection(null)
   }
-  const beginEdit = () => { editSession.current ??= copy(score) }
+  const beginEdit = () => { editSession.current ??= { score: copy(score), chordConfig: copy(chordConfig) } }
   const endEdit = () => {
     const initial = editSession.current
     if (!initial) return
@@ -511,8 +526,24 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     const next = editNote(score, selected, note); commit(next)
     if (note) setSelection(selected)
   }
-  const undo = () => { const value = past.at(-1); if (!value) return; setFuture(current => [copy(score), ...current]); setScore(copy(value)); setPast(current => current.slice(0, -1)); setSelection(null) }
-  const redo = () => { const value = future[0]; if (!value) return; setPast(current => [...current, copy(score)]); setScore(copy(value)); setFuture(current => current.slice(1)); setSelection(null) }
+  const undo = () => {
+    const value = past.at(-1)
+    if (!value) return
+    setFuture(current => [{ score: copy(score), chordConfig: copy(chordConfig) }, ...current])
+    setScore(copy(value.score))
+    setChordConfig(copy(value.chordConfig))
+    setPast(current => current.slice(0, -1))
+    setSelection(null)
+  }
+  const redo = () => {
+    const value = future[0]
+    if (!value) return
+    setPast(current => [...current, { score: copy(score), chordConfig: copy(chordConfig) }])
+    setScore(copy(value.score))
+    setChordConfig(copy(value.chordConfig))
+    setFuture(current => current.slice(1))
+    setSelection(null)
+  }
   const importJson = async (file?: File) => {
     if (!file) return
     try {
@@ -894,6 +925,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       <div ref={chordSheetRef}>
         <ChordSheetPanel key={score.title.trim().toLocaleLowerCase()} score={score} />
       </div>
+      <WorkTransposePanel score={score}
+        onPreview={target => { setPosition(0); void playScore(target, 0, trackMix) }}
+        onCancelPreview={() => { stop(); setPosition(0) }}
+        onApply={applyWorkTranspose} />
       <div ref={accompanimentRef}>
         <AccompanimentPanel score={score} sourceTrackName={score.tracks[chordSourceTrackIndex]?.role === 'melody' ? score.tracks[chordSourceTrackIndex].name : undefined}
           config={chordConfig} onChange={setChordConfig} onGenerate={generateChordTrack} onDelete={deleteChordTrack} />

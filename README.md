@@ -51,6 +51,20 @@ python3 scripts/smoke_range_transpose.py
 
 如需检查速度变化的 MIDI 往返，可另打开 [examples/piano_roll/short-melody.mid](examples/piano_roll/short-melody.mid)。
 
+## 整首作品或指定轨道整体转调
+
+整体转调适合直接改变作品调性，或让指定旋律与已有和弦伴奏一起升降音高。在工作站打开作品后，使用整体转调工具选择整首作品或一条旋律轨，再按半音调整，或选择目标调。操作前会显示原调和目标调。点击“试听转调结果”检查效果；点击“撤销预览”会停止试听并恢复原作。确认后应用转调并点击“保存作品”，之后可重新打开、继续编辑或导出 MIDI。移调保留音符的时值和力度，鼓轨不受影响。
+
+可用原创作品[《雨后小径》](examples/track_mix/after-rain.music.json)试用。示例为 C 大调并带有 `C`、`Am`、`F`、`G` 和弦进行。先在“和弦伴奏”面板生成“钢琴和弦伴奏”轨并保存，再选择整首作品，以 `+2` 半音预览并应用；作品调性会变为 D 大调，和弦进行会同步变为 `D`、`Bm`、`G`、`A`。再次打开原始示例后，也可改用目标调操作，例如转到 E 大调，再试听、保存并导出 MIDI。
+
+真实工作站的 Chromium 冒烟测试会使用该示例，检查升半音与目标调操作、试听和取消预览、确认保存、重新打开作品以及 MIDI 导出：
+
+```sh
+cd frontend
+npm run e2e:install
+npm run test:e2e -- e2e/work-transpose.spec.mjs
+```
+
 ## 工作站功能
 
 ### 跟拍节拍器
