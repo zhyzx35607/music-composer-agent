@@ -111,15 +111,16 @@ test('整部作品升半音与目标调转调可试听、撤销、保存、重�
   await panel.getByLabel('转调方式').selectOption({ label: '按半音调整' })
   const keySummary = panel.getByTestId('transpose-key-summary')
 
+  await panel.getByLabel('转调半音数').fill('0')
   await panel.getByRole('button', { name: '升高一个半音', exact: true }).click()
+  await expect(panel.getByLabel('转调半音数')).toHaveValue('1')
   await expect(keySummary).toContainText('原调：C 大调')
-  await expect(keySummary).not.toContainText('目标调：C 大调')
+  await expect(keySummary).toContainText('目标调：降 D 大调')
   await auditionTranspose(page)
   await panel.getByRole('button', { name: '撤销预览', exact: true }).click()
   const unchanged = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
   expect(unchanged.tracks).toEqual(original.tracks)
 
-  await panel.getByRole('button', { name: '升高一个半音', exact: true }).click()
   await auditionTranspose(page)
   await panel.getByRole('button', { name: '确认并应用转调', exact: true }).click()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
