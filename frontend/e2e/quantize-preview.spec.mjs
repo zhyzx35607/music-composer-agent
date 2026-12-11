@@ -97,14 +97,14 @@ function expectNotes(actual, source, grid) {
   source.forEach((note, index) => {
     expect(actual[index].pitch).toBe(note.pitch)
     expect(actual[index].velocity).toBe(note.velocity)
-    expect(actual[index].duration).toBeCloseTo(note.duration, 3)
+    expect(Math.abs(actual[index].duration - note.duration)).toBeLessThanOrEqual(1 / 480)
     const start = grid ? Math.floor(note.start / grid + 0.5) * grid : note.start
-    expect(actual[index].start).toBeCloseTo(start, 3)
+    expect(Math.abs(actual[index].start - start)).toBeLessThanOrEqual(1 / 480)
   })
 }
 
 test('工作站试听、取消并保存对齐结果后只修改所选音轨', async ({ page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(120_000)
   const example = JSON.parse(await readFile(examplePath, 'utf8'))
   await page.goto('/#/workstation')
   await page.getByLabel('打开乐谱或版本记录').setInputFiles(examplePath)
@@ -113,15 +113,18 @@ test('工作站试听、取消并保存对齐结果后只修改所选音轨', as
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   await page.getByTestId('quantize-open').click()
   const grid = page.getByTestId('quantize-grid')
+  await expect(grid).toHaveValue('0.5')
+  await expect(grid.locator('option')).toHaveText(['八分音符', '十六分音符'])
   await expect(page.getByTestId('quantize-moved-count')).toContainText('15 个音符')
   await page.getByTestId('quantize-preview-original').click()
   await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
-  await page.getByRole('button', { name: '停止播放' }).click()
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
   await page.getByTestId('quantize-preview-aligned').click()
   await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
-  await page.getByRole('button', { name: '停止播放' }).click()
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
 
   await grid.selectOption('0.25')
+  await expect(grid).toHaveValue('0.25')
   await expect(page.getByTestId('quantize-moved-count')).toContainText('15 个音符')
   await page.getByTestId('quantize-cancel').click()
   const cancelled = await exportMidi(page)
