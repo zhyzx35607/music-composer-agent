@@ -1,0 +1,1340 @@
+0 verbose cli /usr/bin/node /usr/bin/npm
+1 info using npm@10.9.8
+2 info using node@v22.23.1
+3 silly config load:file:/usr/lib/node_modules/npm/npmrc
+4 silly config load:file:/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/.npmrc
+5 silly config load:file:/root/.npmrc
+6 silly config load:file:/usr/etc/npmrc
+7 verbose title npm ci
+8 verbose argv "ci" "--cache" "../.cache/npm"
+9 verbose logfile logs-max:10 dir:/data/factory-workspaces/auto-20271221-music-quantize-preview/.cache/npm/_logs/2026-12-11T13_30_05_036Z-
+10 verbose logfile /data/factory-workspaces/auto-20271221-music-quantize-preview/.cache/npm/_logs/2026-12-11T13_30_05_036Z-debug-0.log
+11 silly logfile done cleaning log files
+12 silly packumentCache heap:452984832 maxSize:113246208 maxEntrySize:56623104
+13 silly idealTree buildDeps
+14 silly reify moves {}
+15 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-wasm32-wasi
+16 silly reify mark deleted [
+16 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-wasm32-wasi'
+16 silly reify ]
+17 silly audit bulk request {
+17 silly audit   '@acemir/cssom': [ '0.9.33' ],
+17 silly audit   '@adobe/css-tools': [ '4.5.0' ],
+17 silly audit   '@alloc/quick-lru': [ '5.2.0' ],
+17 silly audit   '@asamuzakjp/css-color': [ '4.1.2' ],
+17 silly audit   '@asamuzakjp/dom-selector': [ '6.8.1' ],
+17 silly audit   '@asamuzakjp/nwsapi': [ '2.3.9' ],
+17 silly audit   '@babel/code-frame': [ '7.29.7' ],
+17 silly audit   '@babel/helper-validator-identifier': [ '7.29.7' ],
+17 silly audit   '@babel/runtime': [ '7.29.16' ],
+17 silly audit   '@csstools/color-helpers': [ '6.1.3' ],
+17 silly audit   '@csstools/css-calc': [ '3.4.4' ],
+17 silly audit   '@csstools/css-color-parser': [ '4.2.8' ],
+17 silly audit   '@csstools/css-parser-algorithms': [ '4.0.3' ],
+17 silly audit   '@csstools/css-syntax-patches-for-csstree': [ '1.1.17' ],
+17 silly audit   '@csstools/css-tokenizer': [ '4.0.3' ],
+17 silly audit   '@emnapi/core': [ '1.11.3', '1.11.1' ],
+17 silly audit   '@emnapi/wasi-threads': [ '1.2.3', '1.2.2' ],
+17 silly audit   '@emnapi/runtime': [ '1.11.3', '1.11.1' ],
+17 silly audit   '@exodus/bytes': [ '1.16.0' ],
+17 silly audit   '@jridgewell/gen-mapping': [ '0.3.13' ],
+17 silly audit   '@jridgewell/remapping': [ '2.3.5' ],
+17 silly audit   '@jridgewell/resolve-uri': [ '3.1.2' ],
+17 silly audit   '@jridgewell/sourcemap-codec': [ '1.5.5' ],
+17 silly audit   '@jridgewell/trace-mapping': [ '0.3.31' ],
+17 silly audit   '@napi-rs/wasm-runtime': [ '1.1.6' ],
+17 silly audit   '@oxc-project/types': [ '0.139.0' ],
+17 silly audit   '@oxlint/binding-android-arm-eabi': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-android-arm64': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-darwin-arm64': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-darwin-x64': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-freebsd-x64': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-arm-gnueabihf': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-arm-musleabihf': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-arm64-gnu': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-arm64-musl': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-ppc64-gnu': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-riscv64-gnu': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-riscv64-musl': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-s390x-gnu': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-x64-gnu': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-linux-x64-musl': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-openharmony-arm64': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-win32-arm64-msvc': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-win32-ia32-msvc': [ '1.73.0' ],
+17 silly audit   '@oxlint/binding-win32-x64-msvc': [ '1.73.0' ],
+17 silly audit   '@playwright/test': [ '1.65.2' ],
+17 silly audit   '@rocket.chat/mp3-encoder': [ '0.32.0' ],
+17 silly audit   '@rolldown/binding-android-arm64': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-darwin-arm64': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-darwin-x64': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-freebsd-x64': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-linux-arm-gnueabihf': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-linux-arm64-gnu': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-linux-arm64-musl': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-linux-ppc64-gnu': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-linux-s390x-gnu': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-linux-x64-gnu': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-linux-x64-musl': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-openharmony-arm64': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-wasm32-wasi': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-win32-arm64-msvc': [ '1.1.5' ],
+17 silly audit   '@rolldown/binding-win32-x64-msvc': [ '1.1.5' ],
+17 silly audit   '@rolldown/pluginutils': [ '1.0.1' ],
+17 silly audit   '@standard-schema/spec': [ '1.1.0' ],
+17 silly audit   '@tailwindcss/node': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-android-arm64': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-darwin-arm64': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-darwin-x64': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-freebsd-x64': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-linux-arm-gnueabihf': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-linux-arm64-gnu': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-linux-arm64-musl': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-linux-x64-gnu': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-linux-x64-musl': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-win32-arm64-msvc': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/oxide-win32-x64-msvc': [ '4.3.2' ],
+17 silly audit   '@tailwindcss/postcss': [ '4.3.2' ],
+17 silly audit   '@testing-library/dom': [ '10.4.2' ],
+17 silly audit   '@testing-library/jest-dom': [ '6.9.1' ],
+17 silly audit   'dom-accessibility-api': [ '0.6.3', '0.5.16' ],
+17 silly audit   '@testing-library/react': [ '16.3.3' ],
+17 silly audit   '@testing-library/user-event': [ '14.6.13' ],
+17 silly audit   '@tybys/wasm-util': [ '0.10.3' ],
+17 silly audit   '@types/aria-query': [ '5.0.4' ],
+17 silly audit   '@types/chai': [ '5.2.3' ],
+17 silly audit   '@types/deep-eql': [ '4.0.2' ],
+17 silly audit   '@types/estree': [ '1.0.9' ],
+17 silly audit   '@types/node': [ '24.13.3' ],
+17 silly audit   '@types/react': [ '19.2.17' ],
+17 silly audit   '@types/react-dom': [ '19.2.3' ],
+17 silly audit   '@vitejs/plugin-react': [ '6.0.3' ],
+17 silly audit   '@vitest/expect': [ '4.1.10' ],
+17 silly audit   '@vitest/mocker': [ '4.1.10' ],
+17 silly audit   '@vitest/pretty-format': [ '4.1.10' ],
+17 silly audit   '@vitest/runner': [ '4.1.10' ],
+17 silly audit   '@vitest/snapshot': [ '4.1.10' ],
+17 silly audit   '@vitest/spy': [ '4.1.10' ],
+17 silly audit   '@vitest/utils': [ '4.1.10' ],
+17 silly audit   'agent-base': [ '6.0.2', '7.1.4' ],
+17 silly audit   'ansi-regex': [ '5.0.1' ],
+17 silly audit   'ansi-styles': [ '5.2.0' ],
+17 silly audit   'aria-query': [ '5.3.0' ],
+17 silly audit   'assertion-error': [ '2.0.1' ],
+17 silly audit   asynckit: [ '0.4.0' ],
+17 silly audit   autoprefixer: [ '10.5.2' ],
+17 silly audit   axios: [ '1.18.1' ],
+17 silly audit   'baseline-browser-mapping': [ '2.10.42' ],
+17 silly audit   'bidi-js': [ '1.1.0' ],
+17 silly audit   browserslist: [ '4.28.5' ],
+17 silly audit   'call-bind-apply-helpers': [ '1.0.2' ],
+17 silly audit   'caniuse-lite': [ '1.0.30001803' ],
+17 silly audit   chai: [ '6.2.2' ],
+17 silly audit   'combined-stream': [ '1.0.8' ],
+17 silly audit   'convert-source-map': [ '2.0.0' ],
+17 silly audit   cookie: [ '1.1.1' ],
+17 silly audit   'css-tree': [ '3.2.1' ],
+17 silly audit   'css.escape': [ '1.5.1' ],
+17 silly audit   cssstyle: [ '5.3.7' ],
+17 silly audit   csstype: [ '3.2.3' ],
+17 silly audit   'data-urls': [ '6.0.1' ],
+17 silly audit   'whatwg-mimetype': [ '5.0.0', '4.0.0' ],
+17 silly audit   debug: [ '4.4.3' ],
+17 silly audit   'decimal.js': [ '10.6.0' ],
+17 silly audit   'delayed-stream': [ '1.0.0' ],
+17 silly audit   dequal: [ '2.0.3' ],
+17 silly audit   'detect-libc': [ '2.1.2' ],
+17 silly audit   'dunder-proto': [ '1.0.1' ],
+17 silly audit   'electron-to-chromium': [ '1.5.389' ],
+17 silly audit   'enhanced-resolve': [ '5.21.6' ],
+17 silly audit   entities: [ '9.0.0' ],
+17 silly audit   'es-define-property': [ '1.0.1' ],
+17 silly audit   'es-errors': [ '1.3.0' ],
+17 silly audit   'es-module-lexer': [ '2.3.0' ],
+17 silly audit   'es-object-atoms': [ '1.1.2' ],
+17 silly audit   'es-set-tostringtag': [ '2.1.0' ],
+17 silly audit   escalade: [ '3.2.0' ],
+17 silly audit   'estree-walker': [ '3.0.3' ],
+17 silly audit   'expect-type': [ '1.4.0' ],
+17 silly audit   fdir: [ '6.5.0' ],
+17 silly audit   'follow-redirects': [ '1.16.0' ],
+17 silly audit   'form-data': [ '4.0.6' ],
+17 silly audit   'fraction.js': [ '5.3.4' ],
+17 silly audit   fsevents: [ '2.3.3' ],
+17 silly audit   'function-bind': [ '1.1.2' ],
+17 silly audit   'get-intrinsic': [ '1.3.0' ],
+17 silly audit   'get-proto': [ '1.0.1' ],
+17 silly audit   gopd: [ '1.2.0' ],
+17 silly audit   'graceful-fs': [ '4.2.11' ],
+17 silly audit   'has-symbols': [ '1.1.0' ],
+17 silly audit   'has-tostringtag': [ '1.0.2' ],
+17 silly audit   hasown: [ '2.0.4' ],
+17 silly audit   'html-encoding-sniffer': [ '6.0.0' ],
+17 silly audit   'http-proxy-agent': [ '7.0.2' ],
+17 silly audit   'https-proxy-agent': [ '5.0.1', '7.0.6' ],
+17 silly audit   'indent-string': [ '4.0.0' ],
+17 silly audit   'is-potential-custom-element-name': [ '1.0.1' ],
+17 silly audit   jiti: [ '2.7.0' ],
+17 silly audit   'js-tokens': [ '4.0.0' ],
+17 silly audit   jsdom: [ '27.4.0' ],
+17 silly audit   lightningcss: [ '1.32.0' ],
+17 silly audit   'lightningcss-android-arm64': [ '1.32.0' ],
+17 silly audit   'lightningcss-darwin-arm64': [ '1.32.0' ],
+17 silly audit   'lightningcss-darwin-x64': [ '1.32.0' ],
+17 silly audit   'lightningcss-freebsd-x64': [ '1.32.0' ],
+17 silly audit   'lightningcss-linux-arm-gnueabihf': [ '1.32.0' ],
+17 silly audit   'lightningcss-linux-arm64-gnu': [ '1.32.0' ],
+17 silly audit   'lightningcss-linux-arm64-musl': [ '1.32.0' ],
+17 silly audit   'lightningcss-linux-x64-gnu': [ '1.32.0' ],
+17 silly audit   'lightningcss-linux-x64-musl': [ '1.32.0' ],
+17 silly audit   'lightningcss-win32-arm64-msvc': [ '1.32.0' ],
+17 silly audit   'lightningcss-win32-x64-msvc': [ '1.32.0' ],
+17 silly audit   'lru-cache': [ '11.5.4' ],
+17 silly audit   'lucide-react': [ '1.23.0' ],
+17 silly audit   'lz-string': [ '1.5.0' ],
+17 silly audit   'magic-string': [ '0.30.21' ],
+17 silly audit   'math-intrinsics': [ '1.1.0' ],
+17 silly audit   'mdn-data': [ '2.27.1' ],
+17 silly audit   'mime-db': [ '1.52.0' ],
+17 silly audit   'mime-types': [ '2.1.35' ],
+17 silly audit   'min-indent': [ '1.0.1' ],
+17 silly audit   ms: [ '2.1.3' ],
+17 silly audit   nanoid: [ '3.3.15' ],
+17 silly audit   'node-releases': [ '2.0.51' ],
+17 silly audit   obug: [ '2.1.3' ],
+17 silly audit   oxlint: [ '1.73.0' ],
+17 silly audit   parse5: [ '8.1.1' ],
+17 silly audit   pathe: [ '2.0.3' ],
+17 silly audit   picocolors: [ '1.1.1' ],
+17 silly audit   picomatch: [ '4.0.5' ],
+17 silly audit   playwright: [ '1.65.2' ],
+17 silly audit   'playwright-core': [ '1.65.2' ],
+17 silly audit   postcss: [ '8.5.16' ],
+17 silly audit   'postcss-value-parser': [ '4.2.0' ],
+17 silly audit   'pretty-format': [ '27.5.1' ],
+17 silly audit   'proxy-from-env': [ '2.1.0' ],
+17 silly audit   punycode: [ '2.3.1' ],
+17 silly audit   react: [ '19.2.7' ],
+17 silly audit   'react-dom': [ '19.2.7' ],
+17 silly audit   'react-is': [ '17.0.2' ],
+17 silly audit   'react-router': [ '7.18.1' ],
+17 silly audit   'react-router-dom': [ '7.18.1' ],
+17 silly audit   redent: [ '3.0.0' ],
+17 silly audit   'require-from-string': [ '2.0.2' ],
+17 silly audit   rolldown: [ '1.1.5' ],
+17 silly audit   saxes: [ '6.0.0' ],
+17 silly audit   scheduler: [ '0.27.0' ],
+17 silly audit   'set-cookie-parser': [ '2.7.2' ],
+17 silly audit   siginfo: [ '2.0.0' ],
+17 silly audit   'source-map-js': [ '1.2.1' ],
+17 silly audit   stackback: [ '0.0.2' ],
+17 silly audit   'std-env': [ '4.2.0' ],
+17 silly audit   'strip-indent': [ '3.0.0' ],
+17 silly audit   'symbol-tree': [ '3.2.4' ],
+17 silly audit   tailwindcss: [ '4.3.2' ],
+17 silly audit   tapable: [ '2.3.3' ],
+17 silly audit   tinybench: [ '2.9.0' ],
+17 silly audit   tinyexec: [ '1.2.4' ],
+17 silly audit   tinyglobby: [ '0.2.17' ],
+17 silly audit   tinyrainbow: [ '3.1.0' ],
+17 silly audit   tldts: [ '7.6.3' ],
+17 silly audit   'tldts-core': [ '7.6.3' ],
+17 silly audit   'tough-cookie': [ '6.1.0' ],
+17 silly audit   tr46: [ '6.0.0' ],
+17 silly audit   tslib: [ '2.8.1' ],
+17 silly audit   typescript: [ '6.0.3' ],
+17 silly audit   'undici-types': [ '7.18.2' ],
+17 silly audit   'update-browserslist-db': [ '1.2.3' ],
+17 silly audit   vite: [ '8.1.4' ],
+17 silly audit   vitest: [ '4.1.10' ],
+17 silly audit   'w3c-xmlserializer': [ '5.0.0' ],
+17 silly audit   'webidl-conversions': [ '8.0.1' ],
+17 silly audit   'whatwg-url': [ '15.1.0' ],
+17 silly audit   'why-is-node-running': [ '2.3.0' ],
+17 silly audit   ws: [ '8.23.1' ],
+17 silly audit   'xml-name-validator': [ '5.0.0' ],
+17 silly audit   xmlchars: [ '2.2.0' ],
+17 silly audit   '@tailwindcss/oxide-wasm32-wasi': [ '4.3.2' ]
+17 silly audit }
+18 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-win32-x64-msvc
+19 silly reify mark deleted [
+19 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-win32-x64-msvc'
+19 silly reify ]
+20 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-win32-arm64-msvc
+21 silly reify mark deleted [
+21 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-win32-arm64-msvc'
+21 silly reify ]
+22 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-linux-arm64-musl
+23 silly reify mark deleted [
+23 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-linux-arm64-musl'
+23 silly reify ]
+24 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-linux-arm64-gnu
+25 silly reify mark deleted [
+25 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-linux-arm64-gnu'
+25 silly reify ]
+26 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-linux-arm-gnueabihf
+27 silly reify mark deleted [
+27 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-linux-arm-gnueabihf'
+27 silly reify ]
+28 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-freebsd-x64
+29 silly reify mark deleted [
+29 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-freebsd-x64'
+29 silly reify ]
+30 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-darwin-x64
+31 silly reify mark deleted [
+31 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-darwin-x64'
+31 silly reify ]
+32 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-darwin-arm64
+33 silly reify mark deleted [
+33 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-darwin-arm64'
+33 silly reify ]
+34 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-android-arm64
+35 silly reify mark deleted [
+35 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/lightningcss-android-arm64'
+35 silly reify ]
+36 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/fsevents
+37 silly reify mark deleted [
+37 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/fsevents'
+37 silly reify ]
+38 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-win32-x64-msvc
+39 silly reify mark deleted [
+39 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-win32-x64-msvc'
+39 silly reify ]
+40 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-win32-arm64-msvc
+41 silly reify mark deleted [
+41 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-win32-arm64-msvc'
+41 silly reify ]
+42 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-linux-arm64-musl
+43 silly reify mark deleted [
+43 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-linux-arm64-musl'
+43 silly reify ]
+44 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-linux-arm64-gnu
+45 silly reify mark deleted [
+45 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-linux-arm64-gnu'
+45 silly reify ]
+46 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-linux-arm-gnueabihf
+47 silly reify mark deleted [
+47 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-linux-arm-gnueabihf'
+47 silly reify ]
+48 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-freebsd-x64
+49 silly reify mark deleted [
+49 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-freebsd-x64'
+49 silly reify ]
+50 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-darwin-x64
+51 silly reify mark deleted [
+51 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-darwin-x64'
+51 silly reify ]
+52 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-darwin-arm64
+53 silly reify mark deleted [
+53 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-darwin-arm64'
+53 silly reify ]
+54 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-android-arm64
+55 silly reify mark deleted [
+55 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@tailwindcss/oxide-android-arm64'
+55 silly reify ]
+56 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-win32-x64-msvc
+57 silly reify mark deleted [
+57 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-win32-x64-msvc'
+57 silly reify ]
+58 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-win32-arm64-msvc
+59 silly reify mark deleted [
+59 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-win32-arm64-msvc'
+59 silly reify ]
+60 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-wasm32-wasi
+61 silly reify mark deleted [
+61 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-wasm32-wasi'
+61 silly reify ]
+62 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-wasm32-wasi/node_modules/@emnapi/core
+63 silly reify mark deleted [
+63 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-wasm32-wasi/node_modules/@emnapi/core'
+63 silly reify ]
+64 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-wasm32-wasi/node_modules/@emnapi/runtime
+65 silly reify mark deleted [
+65 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-wasm32-wasi/node_modules/@emnapi/runtime'
+65 silly reify ]
+66 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-openharmony-arm64
+67 silly reify mark deleted [
+67 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-openharmony-arm64'
+67 silly reify ]
+68 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-s390x-gnu
+69 silly reify mark deleted [
+69 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-s390x-gnu'
+69 silly reify ]
+70 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-ppc64-gnu
+71 silly reify mark deleted [
+71 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-ppc64-gnu'
+71 silly reify ]
+72 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-arm64-musl
+73 silly reify mark deleted [
+73 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-arm64-musl'
+73 silly reify ]
+74 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-arm64-gnu
+75 silly reify mark deleted [
+75 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-arm64-gnu'
+75 silly reify ]
+76 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-arm-gnueabihf
+77 silly reify mark deleted [
+77 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-linux-arm-gnueabihf'
+77 silly reify ]
+78 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-freebsd-x64
+79 silly reify mark deleted [
+79 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-freebsd-x64'
+79 silly reify ]
+80 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-darwin-x64
+81 silly reify mark deleted [
+81 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-darwin-x64'
+81 silly reify ]
+82 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-darwin-arm64
+83 silly reify mark deleted [
+83 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-darwin-arm64'
+83 silly reify ]
+84 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-android-arm64
+85 silly reify mark deleted [
+85 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@rolldown/binding-android-arm64'
+85 silly reify ]
+86 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-win32-x64-msvc
+87 silly reify mark deleted [
+87 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-win32-x64-msvc'
+87 silly reify ]
+88 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-win32-ia32-msvc
+89 silly reify mark deleted [
+89 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-win32-ia32-msvc'
+89 silly reify ]
+90 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-win32-arm64-msvc
+91 silly reify mark deleted [
+91 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-win32-arm64-msvc'
+91 silly reify ]
+92 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-openharmony-arm64
+93 silly reify mark deleted [
+93 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-openharmony-arm64'
+93 silly reify ]
+94 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-s390x-gnu
+95 silly reify mark deleted [
+95 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-s390x-gnu'
+95 silly reify ]
+96 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-riscv64-musl
+97 silly reify mark deleted [
+97 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-riscv64-musl'
+97 silly reify ]
+98 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-riscv64-gnu
+99 silly reify mark deleted [
+99 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-riscv64-gnu'
+99 silly reify ]
+100 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-ppc64-gnu
+101 silly reify mark deleted [
+101 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-ppc64-gnu'
+101 silly reify ]
+102 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-arm64-musl
+103 silly reify mark deleted [
+103 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-arm64-musl'
+103 silly reify ]
+104 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-arm64-gnu
+105 silly reify mark deleted [
+105 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-arm64-gnu'
+105 silly reify ]
+106 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-arm-musleabihf
+107 silly reify mark deleted [
+107 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-arm-musleabihf'
+107 silly reify ]
+108 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-arm-gnueabihf
+109 silly reify mark deleted [
+109 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-linux-arm-gnueabihf'
+109 silly reify ]
+110 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-freebsd-x64
+111 silly reify mark deleted [
+111 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-freebsd-x64'
+111 silly reify ]
+112 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-darwin-x64
+113 silly reify mark deleted [
+113 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-darwin-x64'
+113 silly reify ]
+114 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-darwin-arm64
+115 silly reify mark deleted [
+115 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-darwin-arm64'
+115 silly reify ]
+116 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-android-arm64
+117 silly reify mark deleted [
+117 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-android-arm64'
+117 silly reify ]
+118 verbose reify failed optional dependency /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-android-arm-eabi
+119 silly reify mark deleted [
+119 silly reify   '/data/factory-workspaces/auto-20271221-music-quantize-preview/frontend/node_modules/@oxlint/binding-android-arm-eabi'
+119 silly reify ]
+120 http cache xml-name-validator@https://registry.npmjs.org/xml-name-validator/-/xml-name-validator-5.0.0.tgz 1ms (cache hit)
+121 http cache xmlchars@https://registry.npmjs.org/xmlchars/-/xmlchars-2.2.0.tgz 0ms (cache hit)
+122 http cache ws@https://registry.npmjs.org/ws/-/ws-8.23.1.tgz 0ms (cache hit)
+123 http cache why-is-node-running@https://registry.npmjs.org/why-is-node-running/-/why-is-node-running-2.3.0.tgz 0ms (cache hit)
+124 http cache whatwg-url@https://registry.npmjs.org/whatwg-url/-/whatwg-url-15.1.0.tgz 0ms (cache hit)
+125 http cache whatwg-mimetype@https://registry.npmjs.org/whatwg-mimetype/-/whatwg-mimetype-4.0.0.tgz 0ms (cache hit)
+126 http cache webidl-conversions@https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-8.0.1.tgz 0ms (cache hit)
+127 http cache w3c-xmlserializer@https://registry.npmjs.org/w3c-xmlserializer/-/w3c-xmlserializer-5.0.0.tgz 0ms (cache hit)
+128 http cache vitest@https://registry.npmjs.org/vitest/-/vitest-4.1.10.tgz 0ms (cache hit)
+129 http cache vite@https://registry.npmmirror.com/vite/-/vite-8.1.4.tgz 0ms (cache hit)
+130 http cache update-browserslist-db@https://registry.npmmirror.com/update-browserslist-db/-/update-browserslist-db-1.2.3.tgz 0ms (cache hit)
+131 http cache undici-types@https://registry.npmmirror.com/undici-types/-/undici-types-7.18.2.tgz 0ms (cache hit)
+132 http cache tslib@https://registry.npmmirror.com/tslib/-/tslib-2.8.1.tgz 0ms (cache hit)
+133 http cache typescript@https://registry.npmmirror.com/typescript/-/typescript-6.0.3.tgz 0ms (cache hit)
+134 http cache tr46@https://registry.npmjs.org/tr46/-/tr46-6.0.0.tgz 1ms (cache hit)
+135 http cache tough-cookie@https://registry.npmjs.org/tough-cookie/-/tough-cookie-6.1.0.tgz 0ms (cache hit)
+136 http cache tldts@https://registry.npmjs.org/tldts/-/tldts-7.6.3.tgz 0ms (cache hit)
+137 http cache tinyrainbow@https://registry.npmjs.org/tinyrainbow/-/tinyrainbow-3.1.0.tgz 0ms (cache hit)
+138 http cache tinyglobby@https://registry.npmmirror.com/tinyglobby/-/tinyglobby-0.2.17.tgz 0ms (cache hit)
+139 http cache tldts-core@https://registry.npmjs.org/tldts-core/-/tldts-core-7.6.3.tgz 0ms (cache hit)
+140 http cache tinyexec@https://registry.npmjs.org/tinyexec/-/tinyexec-1.2.4.tgz 0ms (cache hit)
+141 http cache tinybench@https://registry.npmjs.org/tinybench/-/tinybench-2.9.0.tgz 0ms (cache hit)
+142 http cache tapable@https://registry.npmmirror.com/tapable/-/tapable-2.3.3.tgz 0ms (cache hit)
+143 http cache tailwindcss@https://registry.npmmirror.com/tailwindcss/-/tailwindcss-4.3.2.tgz 0ms (cache hit)
+144 http cache symbol-tree@https://registry.npmjs.org/symbol-tree/-/symbol-tree-3.2.4.tgz 0ms (cache hit)
+145 http cache strip-indent@https://registry.npmjs.org/strip-indent/-/strip-indent-3.0.0.tgz 0ms (cache hit)
+146 http cache std-env@https://registry.npmjs.org/std-env/-/std-env-4.2.0.tgz 0ms (cache hit)
+147 http cache stackback@https://registry.npmjs.org/stackback/-/stackback-0.0.2.tgz 0ms (cache hit)
+148 http cache source-map-js@https://registry.npmmirror.com/source-map-js/-/source-map-js-1.2.1.tgz 0ms (cache hit)
+149 http cache siginfo@https://registry.npmjs.org/siginfo/-/siginfo-2.0.0.tgz 0ms (cache hit)
+150 http cache set-cookie-parser@https://registry.npmmirror.com/set-cookie-parser/-/set-cookie-parser-2.7.2.tgz 0ms (cache hit)
+151 http cache scheduler@https://registry.npmmirror.com/scheduler/-/scheduler-0.27.0.tgz 0ms (cache hit)
+152 http cache saxes@https://registry.npmjs.org/saxes/-/saxes-6.0.0.tgz 0ms (cache hit)
+153 http cache rolldown@https://registry.npmmirror.com/rolldown/-/rolldown-1.1.5.tgz 0ms (cache hit)
+154 http cache require-from-string@https://registry.npmjs.org/require-from-string/-/require-from-string-2.0.2.tgz 0ms (cache hit)
+155 http cache redent@https://registry.npmjs.org/redent/-/redent-3.0.0.tgz 0ms (cache hit)
+156 http cache react-router-dom@https://registry.npmmirror.com/react-router-dom/-/react-router-dom-7.18.1.tgz 0ms (cache hit)
+157 http cache react-router@https://registry.npmmirror.com/react-router/-/react-router-7.18.1.tgz 0ms (cache hit)
+158 http cache react-is@https://registry.npmjs.org/react-is/-/react-is-17.0.2.tgz 0ms (cache hit)
+159 http cache react-dom@https://registry.npmmirror.com/react-dom/-/react-dom-19.2.7.tgz 0ms (cache hit)
+160 http cache react@https://registry.npmmirror.com/react/-/react-19.2.7.tgz 0ms (cache hit)
+161 http cache punycode@https://registry.npmjs.org/punycode/-/punycode-2.3.1.tgz 0ms (cache hit)
+162 http cache proxy-from-env@https://registry.npmmirror.com/proxy-from-env/-/proxy-from-env-2.1.0.tgz 0ms (cache hit)
+163 http cache pretty-format@https://registry.npmjs.org/pretty-format/-/pretty-format-27.5.1.tgz 0ms (cache hit)
+164 http cache postcss-value-parser@https://registry.npmmirror.com/postcss-value-parser/-/postcss-value-parser-4.2.0.tgz 0ms (cache hit)
+165 http cache postcss@https://registry.npmmirror.com/postcss/-/postcss-8.5.16.tgz 0ms (cache hit)
+166 http cache playwright-core@https://registry.npmjs.org/playwright-core/-/playwright-core-1.65.2.tgz 0ms (cache hit)
+167 http cache playwright@https://registry.npmjs.org/playwright/-/playwright-1.65.2.tgz 0ms (cache hit)
+168 http cache picomatch@https://registry.npmmirror.com/picomatch/-/picomatch-4.0.5.tgz 0ms (cache hit)
+169 http cache picocolors@https://registry.npmmirror.com/picocolors/-/picocolors-1.1.1.tgz 0ms (cache hit)
+170 http cache pathe@https://registry.npmjs.org/pathe/-/pathe-2.0.3.tgz 0ms (cache hit)
+171 http cache parse5@https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz 0ms (cache hit)
+172 http cache oxlint@https://registry.npmmirror.com/oxlint/-/oxlint-1.73.0.tgz 0ms (cache hit)
+173 http cache obug@https://registry.npmjs.org/obug/-/obug-2.1.3.tgz 0ms (cache hit)
+174 http cache node-releases@https://registry.npmmirror.com/node-releases/-/node-releases-2.0.51.tgz 0ms (cache hit)
+175 http cache nanoid@https://registry.npmmirror.com/nanoid/-/nanoid-3.3.15.tgz 0ms (cache hit)
+176 http cache ms@https://registry.npmmirror.com/ms/-/ms-2.1.3.tgz 0ms (cache hit)
+177 http cache min-indent@https://registry.npmjs.org/min-indent/-/min-indent-1.0.1.tgz 0ms (cache hit)
+178 http cache mime-types@https://registry.npmmirror.com/mime-types/-/mime-types-2.1.35.tgz 0ms (cache hit)
+179 http cache mime-db@https://registry.npmmirror.com/mime-db/-/mime-db-1.52.0.tgz 0ms (cache hit)
+180 http cache mdn-data@https://registry.npmjs.org/mdn-data/-/mdn-data-2.27.1.tgz 0ms (cache hit)
+181 http cache math-intrinsics@https://registry.npmmirror.com/math-intrinsics/-/math-intrinsics-1.1.0.tgz 0ms (cache hit)
+182 http cache magic-string@https://registry.npmmirror.com/magic-string/-/magic-string-0.30.21.tgz 0ms (cache hit)
+183 http cache lz-string@https://registry.npmjs.org/lz-string/-/lz-string-1.5.0.tgz 0ms (cache hit)
+184 http cache lucide-react@https://registry.npmmirror.com/lucide-react/-/lucide-react-1.23.0.tgz 0ms (cache hit)
+185 http cache lru-cache@https://registry.npmjs.org/lru-cache/-/lru-cache-11.5.4.tgz 0ms (cache hit)
+186 http cache lightningcss-linux-x64-musl@https://registry.npmmirror.com/lightningcss-linux-x64-musl/-/lightningcss-linux-x64-musl-1.32.0.tgz 0ms (cache hit)
+187 http cache lightningcss-linux-x64-gnu@https://registry.npmmirror.com/lightningcss-linux-x64-gnu/-/lightningcss-linux-x64-gnu-1.32.0.tgz 0ms (cache hit)
+188 http cache lightningcss@https://registry.npmmirror.com/lightningcss/-/lightningcss-1.32.0.tgz 0ms (cache hit)
+189 http cache jsdom@https://registry.npmjs.org/jsdom/-/jsdom-27.4.0.tgz 0ms (cache hit)
+190 http cache js-tokens@https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz 0ms (cache hit)
+191 http cache is-potential-custom-element-name@https://registry.npmjs.org/is-potential-custom-element-name/-/is-potential-custom-element-name-1.0.1.tgz 0ms (cache hit)
+192 http cache indent-string@https://registry.npmjs.org/indent-string/-/indent-string-4.0.0.tgz 0ms (cache hit)
+193 http cache https-proxy-agent@https://registry.npmmirror.com/https-proxy-agent/-/https-proxy-agent-5.0.1.tgz 0ms (cache hit)
+194 http cache http-proxy-agent@https://registry.npmjs.org/http-proxy-agent/-/http-proxy-agent-7.0.2.tgz 0ms (cache hit)
+195 http cache jiti@https://registry.npmmirror.com/jiti/-/jiti-2.7.0.tgz 0ms (cache hit)
+196 http cache html-encoding-sniffer@https://registry.npmjs.org/html-encoding-sniffer/-/html-encoding-sniffer-6.0.0.tgz 0ms (cache hit)
+197 http cache hasown@https://registry.npmmirror.com/hasown/-/hasown-2.0.4.tgz 0ms (cache hit)
+198 http cache has-tostringtag@https://registry.npmmirror.com/has-tostringtag/-/has-tostringtag-1.0.2.tgz 0ms (cache hit)
+199 http cache has-symbols@https://registry.npmmirror.com/has-symbols/-/has-symbols-1.1.0.tgz 0ms (cache hit)
+200 http cache graceful-fs@https://registry.npmmirror.com/graceful-fs/-/graceful-fs-4.2.11.tgz 0ms (cache hit)
+201 http cache gopd@https://registry.npmmirror.com/gopd/-/gopd-1.2.0.tgz 0ms (cache hit)
+202 http cache get-proto@https://registry.npmmirror.com/get-proto/-/get-proto-1.0.1.tgz 0ms (cache hit)
+203 http cache get-intrinsic@https://registry.npmmirror.com/get-intrinsic/-/get-intrinsic-1.3.0.tgz 0ms (cache hit)
+204 http cache function-bind@https://registry.npmmirror.com/function-bind/-/function-bind-1.1.2.tgz 0ms (cache hit)
+205 http cache fraction.js@https://registry.npmmirror.com/fraction.js/-/fraction.js-5.3.4.tgz 0ms (cache hit)
+206 http cache form-data@https://registry.npmmirror.com/form-data/-/form-data-4.0.6.tgz 0ms (cache hit)
+207 http cache follow-redirects@https://registry.npmmirror.com/follow-redirects/-/follow-redirects-1.16.0.tgz 0ms (cache hit)
+208 http cache fdir@https://registry.npmmirror.com/fdir/-/fdir-6.5.0.tgz 0ms (cache hit)
+209 http cache expect-type@https://registry.npmjs.org/expect-type/-/expect-type-1.4.0.tgz 0ms (cache hit)
+210 http cache estree-walker@https://registry.npmjs.org/estree-walker/-/estree-walker-3.0.3.tgz 0ms (cache hit)
+211 http cache escalade@https://registry.npmmirror.com/escalade/-/escalade-3.2.0.tgz 0ms (cache hit)
+212 http cache es-set-tostringtag@https://registry.npmmirror.com/es-set-tostringtag/-/es-set-tostringtag-2.1.0.tgz 0ms (cache hit)
+213 http cache es-object-atoms@https://registry.npmmirror.com/es-object-atoms/-/es-object-atoms-1.1.2.tgz 0ms (cache hit)
+214 http cache es-module-lexer@https://registry.npmjs.org/es-module-lexer/-/es-module-lexer-2.3.0.tgz 0ms (cache hit)
+215 http cache es-errors@https://registry.npmmirror.com/es-errors/-/es-errors-1.3.0.tgz 0ms (cache hit)
+216 http cache es-define-property@https://registry.npmmirror.com/es-define-property/-/es-define-property-1.0.1.tgz 0ms (cache hit)
+217 http cache entities@https://registry.npmjs.org/entities/-/entities-9.0.0.tgz 0ms (cache hit)
+218 http cache enhanced-resolve@https://registry.npmmirror.com/enhanced-resolve/-/enhanced-resolve-5.21.6.tgz 0ms (cache hit)
+219 http cache electron-to-chromium@https://registry.npmmirror.com/electron-to-chromium/-/electron-to-chromium-1.5.389.tgz 0ms (cache hit)
+220 http cache dunder-proto@https://registry.npmmirror.com/dunder-proto/-/dunder-proto-1.0.1.tgz 0ms (cache hit)
+221 http cache dom-accessibility-api@https://registry.npmjs.org/dom-accessibility-api/-/dom-accessibility-api-0.5.16.tgz 0ms (cache hit)
+222 http cache detect-libc@https://registry.npmmirror.com/detect-libc/-/detect-libc-2.1.2.tgz 0ms (cache hit)
+223 http cache dequal@https://registry.npmjs.org/dequal/-/dequal-2.0.3.tgz 0ms (cache hit)
+224 http cache delayed-stream@https://registry.npmmirror.com/delayed-stream/-/delayed-stream-1.0.0.tgz 0ms (cache hit)
+225 http cache decimal.js@https://registry.npmjs.org/decimal.js/-/decimal.js-10.6.0.tgz 0ms (cache hit)
+226 http cache debug@https://registry.npmmirror.com/debug/-/debug-4.4.3.tgz 0ms (cache hit)
+227 http cache data-urls@https://registry.npmjs.org/data-urls/-/data-urls-6.0.1.tgz 0ms (cache hit)
+228 http cache csstype@https://registry.npmmirror.com/csstype/-/csstype-3.2.3.tgz 0ms (cache hit)
+229 http cache cssstyle@https://registry.npmjs.org/cssstyle/-/cssstyle-5.3.7.tgz 0ms (cache hit)
+230 http cache css.escape@https://registry.npmjs.org/css.escape/-/css.escape-1.5.1.tgz 2ms (cache hit)
+231 http cache css-tree@https://registry.npmjs.org/css-tree/-/css-tree-3.2.1.tgz 0ms (cache hit)
+232 http cache cookie@https://registry.npmmirror.com/cookie/-/cookie-1.1.1.tgz 0ms (cache hit)
+233 http cache convert-source-map@https://registry.npmjs.org/convert-source-map/-/convert-source-map-2.0.0.tgz 0ms (cache hit)
+234 http cache combined-stream@https://registry.npmmirror.com/combined-stream/-/combined-stream-1.0.8.tgz 0ms (cache hit)
+235 http cache chai@https://registry.npmjs.org/chai/-/chai-6.2.2.tgz 0ms (cache hit)
+236 http cache caniuse-lite@https://registry.npmmirror.com/caniuse-lite/-/caniuse-lite-1.0.30001803.tgz 0ms (cache hit)
+237 http cache call-bind-apply-helpers@https://registry.npmmirror.com/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz 0ms (cache hit)
+238 http cache browserslist@https://registry.npmmirror.com/browserslist/-/browserslist-4.28.5.tgz 0ms (cache hit)
+239 http cache bidi-js@https://registry.npmjs.org/bidi-js/-/bidi-js-1.1.0.tgz 0ms (cache hit)
+240 http cache baseline-browser-mapping@https://registry.npmmirror.com/baseline-browser-mapping/-/baseline-browser-mapping-2.10.42.tgz 0ms (cache hit)
+241 http cache axios@https://registry.npmmirror.com/axios/-/axios-1.18.1.tgz 0ms (cache hit)
+242 http cache autoprefixer@https://registry.npmmirror.com/autoprefixer/-/autoprefixer-10.5.2.tgz 0ms (cache hit)
+243 http cache asynckit@https://registry.npmmirror.com/asynckit/-/asynckit-0.4.0.tgz 0ms (cache hit)
+244 http cache assertion-error@https://registry.npmjs.org/assertion-error/-/assertion-error-2.0.1.tgz 0ms (cache hit)
+245 http cache aria-query@https://registry.npmjs.org/aria-query/-/aria-query-5.3.0.tgz 0ms (cache hit)
+246 http cache ansi-styles@https://registry.npmjs.org/ansi-styles/-/ansi-styles-5.2.0.tgz 0ms (cache hit)
+247 http cache ansi-regex@https://registry.npmjs.org/ansi-regex/-/ansi-regex-5.0.1.tgz 0ms (cache hit)
+248 http cache agent-base@https://registry.npmmirror.com/agent-base/-/agent-base-6.0.2.tgz 0ms (cache hit)
+249 http cache @vitest/utils@https://registry.npmjs.org/@vitest/utils/-/utils-4.1.10.tgz 0ms (cache hit)
+250 http cache @vitest/spy@https://registry.npmjs.org/@vitest/spy/-/spy-4.1.10.tgz 0ms (cache hit)
+251 http cache @vitest/snapshot@https://registry.npmjs.org/@vitest/snapshot/-/snapshot-4.1.10.tgz 0ms (cache hit)
+252 http cache @vitest/runner@https://registry.npmjs.org/@vitest/runner/-/runner-4.1.10.tgz 0ms (cache hit)
+253 http cache @vitest/pretty-format@https://registry.npmjs.org/@vitest/pretty-format/-/pretty-format-4.1.10.tgz 0ms (cache hit)
+254 http cache @vitest/mocker@https://registry.npmjs.org/@vitest/mocker/-/mocker-4.1.10.tgz 0ms (cache hit)
+255 http cache @vitest/expect@https://registry.npmjs.org/@vitest/expect/-/expect-4.1.10.tgz 0ms (cache hit)
+256 http cache @vitejs/plugin-react@https://registry.npmmirror.com/@vitejs/plugin-react/-/plugin-react-6.0.3.tgz 0ms (cache hit)
+257 http cache @types/react-dom@https://registry.npmmirror.com/@types/react-dom/-/react-dom-19.2.3.tgz 0ms (cache hit)
+258 http cache @types/react@https://registry.npmmirror.com/@types/react/-/react-19.2.17.tgz 0ms (cache hit)
+259 http cache @types/node@https://registry.npmmirror.com/@types/node/-/node-24.13.3.tgz 0ms (cache hit)
+260 http cache @types/estree@https://registry.npmjs.org/@types/estree/-/estree-1.0.9.tgz 0ms (cache hit)
+261 http cache @types/deep-eql@https://registry.npmjs.org/@types/deep-eql/-/deep-eql-4.0.2.tgz 0ms (cache hit)
+262 http cache @types/chai@https://registry.npmjs.org/@types/chai/-/chai-5.2.3.tgz 1ms (cache hit)
+263 http cache @types/aria-query@https://registry.npmjs.org/@types/aria-query/-/aria-query-5.0.4.tgz 0ms (cache hit)
+264 http cache @tybys/wasm-util@https://registry.npmmirror.com/@tybys/wasm-util/-/wasm-util-0.10.3.tgz 0ms (cache hit)
+265 http cache @testing-library/user-event@https://registry.npmjs.org/@testing-library/user-event/-/user-event-14.6.13.tgz 0ms (cache hit)
+266 http cache @testing-library/react@https://registry.npmjs.org/@testing-library/react/-/react-16.3.3.tgz 0ms (cache hit)
+267 http cache @testing-library/jest-dom@https://registry.npmjs.org/@testing-library/jest-dom/-/jest-dom-6.9.1.tgz 0ms (cache hit)
+268 http cache @testing-library/dom@https://registry.npmjs.org/@testing-library/dom/-/dom-10.4.2.tgz 0ms (cache hit)
+269 http cache @tailwindcss/postcss@https://registry.npmmirror.com/@tailwindcss/postcss/-/postcss-4.3.2.tgz 0ms (cache hit)
+270 http cache @tailwindcss/oxide-linux-x64-musl@https://registry.npmmirror.com/@tailwindcss/oxide-linux-x64-musl/-/oxide-linux-x64-musl-4.3.2.tgz 0ms (cache hit)
+271 http cache @tailwindcss/oxide-linux-x64-gnu@https://registry.npmmirror.com/@tailwindcss/oxide-linux-x64-gnu/-/oxide-linux-x64-gnu-4.3.2.tgz 0ms (cache hit)
+272 http cache @tailwindcss/oxide@https://registry.npmmirror.com/@tailwindcss/oxide/-/oxide-4.3.2.tgz 0ms (cache hit)
+273 http cache @tailwindcss/node@https://registry.npmmirror.com/@tailwindcss/node/-/node-4.3.2.tgz 0ms (cache hit)
+274 http cache @standard-schema/spec@https://registry.npmjs.org/@standard-schema/spec/-/spec-1.1.0.tgz 0ms (cache hit)
+275 http cache @rolldown/pluginutils@https://registry.npmmirror.com/@rolldown/pluginutils/-/pluginutils-1.0.1.tgz 0ms (cache hit)
+276 http cache @rolldown/binding-linux-x64-musl@https://registry.npmmirror.com/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.1.5.tgz 0ms (cache hit)
+277 http cache @rolldown/binding-linux-x64-gnu@https://registry.npmmirror.com/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.1.5.tgz 0ms (cache hit)
+278 http cache @rocket.chat/mp3-encoder@https://registry.npmjs.org/@rocket.chat/mp3-encoder/-/mp3-encoder-0.32.0.tgz 0ms (cache hit)
+279 http cache @playwright/test@https://registry.npmjs.org/@playwright/test/-/test-1.65.2.tgz 0ms (cache hit)
+280 http cache @oxlint/binding-linux-x64-musl@https://registry.npmmirror.com/@oxlint/binding-linux-x64-musl/-/binding-linux-x64-musl-1.73.0.tgz 0ms (cache hit)
+281 http cache @oxlint/binding-linux-x64-gnu@https://registry.npmmirror.com/@oxlint/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.73.0.tgz 0ms (cache hit)
+282 http cache @oxc-project/types@https://registry.npmmirror.com/@oxc-project/types/-/types-0.139.0.tgz 0ms (cache hit)
+283 http cache @napi-rs/wasm-runtime@https://registry.npmmirror.com/@napi-rs/wasm-runtime/-/wasm-runtime-1.1.6.tgz 0ms (cache hit)
+284 http cache @jridgewell/trace-mapping@https://registry.npmmirror.com/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz 0ms (cache hit)
+285 http cache @jridgewell/sourcemap-codec@https://registry.npmmirror.com/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.5.5.tgz 0ms (cache hit)
+286 http cache @jridgewell/resolve-uri@https://registry.npmmirror.com/@jridgewell/resolve-uri/-/resolve-uri-3.1.2.tgz 0ms (cache hit)
+287 http cache @jridgewell/gen-mapping@https://registry.npmmirror.com/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz 0ms (cache hit)
+288 http cache @jridgewell/remapping@https://registry.npmmirror.com/@jridgewell/remapping/-/remapping-2.3.5.tgz 0ms (cache hit)
+289 http cache @exodus/bytes@https://registry.npmjs.org/@exodus/bytes/-/bytes-1.16.0.tgz 0ms (cache hit)
+290 http cache @emnapi/wasi-threads@https://registry.npmmirror.com/@emnapi/wasi-threads/-/wasi-threads-1.2.2.tgz 0ms (cache hit)
+291 http cache @emnapi/runtime@https://registry.npmjs.org/@emnapi/runtime/-/runtime-1.11.3.tgz 0ms (cache hit)
+292 http cache @emnapi/core@https://registry.npmjs.org/@emnapi/core/-/core-1.11.3.tgz 0ms (cache hit)
+293 http cache @csstools/css-tokenizer@https://registry.npmjs.org/@csstools/css-tokenizer/-/css-tokenizer-4.0.3.tgz 0ms (cache hit)
+294 http cache @csstools/css-syntax-patches-for-csstree@https://registry.npmjs.org/@csstools/css-syntax-patches-for-csstree/-/css-syntax-patches-for-csstree-1.1.17.tgz 0ms (cache hit)
+295 http cache @csstools/css-parser-algorithms@https://registry.npmjs.org/@csstools/css-parser-algorithms/-/css-parser-algorithms-4.0.3.tgz 0ms (cache hit)
+296 http cache @csstools/css-color-parser@https://registry.npmjs.org/@csstools/css-color-parser/-/css-color-parser-4.2.8.tgz 0ms (cache hit)
+297 http cache @csstools/css-calc@https://registry.npmjs.org/@csstools/css-calc/-/css-calc-3.4.4.tgz 0ms (cache hit)
+298 http cache @csstools/color-helpers@https://registry.npmjs.org/@csstools/color-helpers/-/color-helpers-6.1.3.tgz 0ms (cache hit)
+299 http cache @babel/runtime@https://registry.npmjs.org/@babel/runtime/-/runtime-7.29.16.tgz 0ms (cache hit)
+300 http cache @babel/helper-validator-identifier@https://registry.npmjs.org/@babel/helper-validator-identifier/-/helper-validator-identifier-7.29.7.tgz 0ms (cache hit)
+301 http cache @babel/code-frame@https://registry.npmjs.org/@babel/code-frame/-/code-frame-7.29.7.tgz 0ms (cache hit)
+302 http cache @asamuzakjp/nwsapi@https://registry.npmjs.org/@asamuzakjp/nwsapi/-/nwsapi-2.3.9.tgz 0ms (cache hit)
+303 http cache @asamuzakjp/dom-selector@https://registry.npmjs.org/@asamuzakjp/dom-selector/-/dom-selector-6.8.1.tgz 0ms (cache hit)
+304 http cache @asamuzakjp/css-color@https://registry.npmjs.org/@asamuzakjp/css-color/-/css-color-4.1.2.tgz 0ms (cache hit)
+305 http cache @alloc/quick-lru@https://registry.npmmirror.com/@alloc/quick-lru/-/quick-lru-5.2.0.tgz 0ms (cache hit)
+306 http cache @adobe/css-tools@https://registry.npmjs.org/@adobe/css-tools/-/css-tools-4.5.0.tgz 0ms (cache hit)
+307 http cache @acemir/cssom@https://registry.npmjs.org/@acemir/cssom/-/cssom-0.9.33.tgz 0ms (cache hit)
+308 http cache https-proxy-agent@https://registry.npmjs.org/https-proxy-agent/-/https-proxy-agent-7.0.6.tgz 0ms (cache hit)
+309 http cache agent-base@https://registry.npmjs.org/agent-base/-/agent-base-7.1.4.tgz 0ms (cache hit)
+310 http cache agent-base@https://registry.npmjs.org/agent-base/-/agent-base-7.1.4.tgz 0ms (cache hit)
+311 http cache whatwg-mimetype@https://registry.npmjs.org/whatwg-mimetype/-/whatwg-mimetype-5.0.0.tgz 0ms (cache hit)
+312 http cache dom-accessibility-api@https://registry.npmjs.org/dom-accessibility-api/-/dom-accessibility-api-0.6.3.tgz 0ms (cache hit)
+313 http cache @emnapi/runtime@https://registry.npmjs.org/@emnapi/runtime/-/runtime-1.11.1.tgz 0ms (cache hit)
+314 http cache @emnapi/core@https://registry.npmjs.org/@emnapi/core/-/core-1.11.1.tgz 1ms (cache hit)
+315 http cache @emnapi/wasi-threads@https://registry.npmjs.org/@emnapi/wasi-threads/-/wasi-threads-1.2.3.tgz 0ms (cache hit)
+316 silly tarball no local data for playwright@https://registry.npmjs.org/playwright/-/playwright-1.65.2.tgz. Extracting by manifest.
+317 silly tarball no local data for jsdom@https://registry.npmjs.org/jsdom/-/jsdom-27.4.0.tgz. Extracting by manifest.
+318 silly tarball no local data for is-potential-custom-element-name@https://registry.npmjs.org/is-potential-custom-element-name/-/is-potential-custom-element-name-1.0.1.tgz. Extracting by manifest.
+319 silly tarball no local data for dom-accessibility-api@https://registry.npmjs.org/dom-accessibility-api/-/dom-accessibility-api-0.5.16.tgz. Extracting by manifest.
+320 http fetch POST 200 https://registry.npmjs.org/-/npm/v1/security/advisories/bulk 22184ms
+321 silly audit report {
+321 silly audit report   '@vitest/mocker': [
+321 silly audit report     {
+321 silly audit report       id: 1193684,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-82fw-gwwq-j7x9',
+321 silly audit report       title: 'Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=2.1.0 <4.1.11',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1242767,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-qxg6-89mg-rqv8',
+321 silly audit report       title: 'Vitest: Code injection via unauthenticated manual mock registration',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=2.1.0-beta.7 <4.1.12',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   axios: [
+321 silly audit report     {
+321 silly audit report       id: 1240628,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-m8m8-qj5v-23w3',
+321 silly audit report       title: 'Axios: Node HTTP adapter prototype-pollution gadget allows request socket hijack via inherited createConnection',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.15.2 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240629,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-44g4-m2mj-wpvx',
+321 silly audit report       title: 'Axios: CIDR-form NO_PROXY entries are ignored, causing proxy exclusion bypass for internal IP ranges',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=1.15.0 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240600,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-vh66-26gq-q6x8',
+321 silly audit report       title: 'Axios: Prototype pollution gadget in fetch adapter can alter outbound requests',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=1.7.0 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240601,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-9fr6-4gfg-395g',
+321 silly audit report       title: 'Axios: Prototype-Pollution Gadget in the Default Instance Allows Inherited Object.prototype.method to Override HTTP Method',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=1.0.0 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240603,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-c29m-xwm3-cm6r',
+321 silly audit report       title: 'Axios: ReDoS in fromDataURI data: URL parser freezes the Node event loop (DoS)',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.16.1 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240604,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-mghh-pgcx-3jjj',
+321 silly audit report       title: 'Axios: ReDoS (O(N²)) in shouldBypassProxy host normalization, reachable via untrusted redirect Location',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.15.0 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240605,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-x97p-jq2g-jp4f',
+321 silly audit report       title: 'Axios: Prototype Pollution Gadget in axios toFormData Options',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.15.1 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240607,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-3pq3-5fj3-cg6v',
+321 silly audit report       title: 'Axios: HTTP/2 adapter bypasses configured DNS lookup and proxy controls',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.13.0 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240608,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-542g-h47m-68v8',
+321 silly audit report       title: "Axios: Denial of Service via Unhandled 'error' Event in HTTP/2 ClientHttp2Session Initialization",
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.13.0 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240626,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-j8rh-479h-cp32',
+321 silly audit report       title: 'Axios: Header Injection via Inherited headers After Minimal Interceptor',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=1.0.0 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240627,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-4hqw-qxg8-jxx2',
+321 silly audit report       title: 'Axios: Fetch Adapter Header Injection via Inherited FormData getHeaders',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=1.12.0 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1240634,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-r4gj-5m52-g5wh',
+321 silly audit report       title: 'Axios: maxRedirects: 0 is not enforced by the fetch adapter, allowing redirect-based SSRF',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.17.0 <1.20.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   'baseline-browser-mapping': [
+321 silly audit report     {
+321 silly audit report       id: 1193686,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-w5vr-8v7q-w6rv',
+321 silly audit report       title: 'baseline-browser-mapping process termination on invalid input causes denial of service',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=2.0.0 <2.11.0',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   browserslist: [
+321 silly audit report     {
+321 silly audit report       id: 1153171,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-c83g-rgw3-j3cx',
+321 silly audit report       title: 'Browserslist: Unbounded memory growth (no cache eviction) via distinct query results, leading to eventual OOM',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '<=4.28.6',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1153172,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-73wf-gq98-2v4g',
+321 silly audit report       title: 'Browserslist: Uncaught crash / prototype write via untrusted browserslist-stats.json custom stats (normalizeStats)',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '<=4.28.6',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   'follow-redirects': [
+321 silly audit report     {
+321 silly audit report       id: 1244003,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-mrwp-f3q8-3g9p',
+321 silly audit report       title: 'follow-redirects: Cross-realm sensitiveHeaders arrays are discarded and custom credentials can follow redirects',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.16.0 <=1.16.1',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1242604,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-q3jh-wrc6-jgq8',
+321 silly audit report       title: 'follow-redirects array-form headers bypass cross-origin credential stripping',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.16.0 <1.16.1',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1242605,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-8r9p-f939-6h3c',
+321 silly audit report       title: 'follow-redirects sensitiveHeaders regex escaping can expose credential headers',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.16.0 <1.16.1',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   nanoid: [
+321 silly audit report     {
+321 silly audit report       id: 1138811,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-28wg-ghj8-5hjv',
+321 silly audit report       title: 'nanoid: non-secure generators can loop indefinitely with negative size',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '<3.3.16',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1139427,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-2v37-7h3g-55p8',
+321 silly audit report       title: 'nanoid: custom generators can loop indefinitely when size is zero',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '<3.3.18',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   postcss: [
+321 silly audit report     {
+321 silly audit report       id: 1130709,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-fxqj-rqcc-2cmp',
+321 silly audit report       title: 'PostCSS: incomplete fix of GHSA-6g55-p6wh-862q — attacker-controlled sourceMappingURL reads arbitrary .map files when `from` is unset',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '<=8.5.22',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1139510,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-r28c-9q8g-f849',
+321 silly audit report       title: 'PostCSS: Path Traversal in Previous Source Map Auto-Loading (sourceMappingURL) leads to Arbitrary .map File Disclosure',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '<=8.5.17',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   'react-router': [
+321 silly audit report     {
+321 silly audit report       id: 1138769,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-qwww-vcr4-c8h2',
+321 silly audit report       title: 'React Router: RSC Mode CSRF Bypass Allows Action Execution Before 400 Response',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=7.12.0 <7.18.2',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1250829,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-mjj8-rxh9-q8f5',
+321 silly audit report       title: 'React Router: Cross-site Scripting due to escapeHtml use in meta refresh HTML attributes',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=7.11.0 <7.18.4',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1250826,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-2rq8-3rm6-2w8f',
+321 silly audit report       title: 'React Router: Unauthenticated denial of service via unbounded route-manifest path expansion during SSR document rendering',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=7.0.0 <7.18.5',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1250828,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-qhgm-jj2j-75wj',
+321 silly audit report       title: 'React Router: Prototype Pollution via Vendored turbo-stream Deserializer',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=7.0.0 <7.18.5',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1251023,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-7m2v-44vx-v55w',
+321 silly audit report       title: 'React Router: Open redirect via tab character in redirect() paths — bypass of the CVE-2026-53669 / CVE-2026-40181 normalization',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=6.4.0 <7.18.3',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1251043,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-x8j4-g9rr-8j87',
+321 silly audit report       title: 'React Router: Polynomial-time ReDoS in matchPath and matchRoutes trailing-slash handling',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=6.0.0 <7.18.3',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1251045,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-8wpx-2pj4-ggvx',
+321 silly audit report       title: 'React Router: Cross-scheme CSRF bypass in Origin validation',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=7.12.0 <7.18.3',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   'source-map-js': [
+321 silly audit report     {
+321 silly audit report       id: 1241209,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-68fv-2mgg-jv7q',
+321 silly audit report       title: 'source-map-js allows event-loop denial of service through indexed source-map section offsets',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=1.0.0 <1.2.2',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   vite: [
+321 silly audit report     {
+321 silly audit report       id: 1242726,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-9jrq-w75r-8gcw',
+321 silly audit report       title: 'Vite: Cross origin script execution through Vite custom middleware',
+321 silly audit report       severity: 'low',
+321 silly audit report       vulnerable_versions: '>=8.0.0 <=8.1.5',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1242732,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-rq7h-c2jc-7f22',
+321 silly audit report       title: 'Vite: Files outside `server.fs.allow` could be served when project paths match system paths on non-Windows machine',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=8.0.0 <=8.1.5',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1242624,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-698v-4r3x-3vcv',
+321 silly audit report       title: 'launch-editor: escapeCmdArgs() omits % escaping on Windows',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=8.0.0 <=8.1.5',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1242653,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-r825-w8mm-5pxw',
+321 silly audit report       title: 'launch-editor: Editor CLI flag misinterpretation causing arbitrary command execution for some editors',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=8.0.0 <=8.1.5',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     },
+321 silly audit report     {
+321 silly audit report       id: 1242660,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-587h-7wmj-h5pm',
+321 silly audit report       title: 'launch-editor: `fs.existsSync()` existence check can be bypassed on Windows',
+321 silly audit report       severity: 'high',
+321 silly audit report       vulnerable_versions: '>=8.0.0 <=8.1.5',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ],
+321 silly audit report   vitest: [
+321 silly audit report     {
+321 silly audit report       id: 1193683,
+321 silly audit report       url: 'https://github.com/advisories/GHSA-82fw-gwwq-j7x9',
+321 silly audit report       title: 'Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock',
+321 silly audit report       severity: 'moderate',
+321 silly audit report       vulnerable_versions: '>=2.1.0 <4.1.11',
+321 silly audit report       cwe: [Array],
+321 silly audit report       cvss: [Object]
+321 silly audit report     }
+321 silly audit report   ]
+321 silly audit report }
+322 silly packumentCache corgi:https://registry.npmjs.org/@vitest%2fmocker cache-miss
+323 silly packumentCache corgi:https://registry.npmjs.org/axios cache-miss
+324 silly packumentCache corgi:https://registry.npmjs.org/baseline-browser-mapping cache-miss
+325 silly packumentCache corgi:https://registry.npmjs.org/browserslist cache-miss
+326 silly packumentCache corgi:https://registry.npmjs.org/follow-redirects cache-miss
+327 silly packumentCache corgi:https://registry.npmjs.org/nanoid cache-miss
+328 silly packumentCache corgi:https://registry.npmjs.org/postcss cache-miss
+329 silly packumentCache corgi:https://registry.npmjs.org/react-router cache-miss
+330 silly packumentCache corgi:https://registry.npmjs.org/source-map-js cache-miss
+331 silly packumentCache corgi:https://registry.npmjs.org/vite cache-miss
+332 silly packumentCache corgi:https://registry.npmjs.org/vitest cache-miss
+333 http fetch GET 200 https://registry.npmjs.org/is-potential-custom-element-name/-/is-potential-custom-element-name-1.0.1.tgz 23212ms (cache miss)
+334 http fetch GET 200 https://registry.npmjs.org/react-router 5709ms (cache revalidated)
+335 silly packumentCache corgi:https://registry.npmjs.org/react-router set size:1378209 disposed:false
+336 http fetch GET 200 https://registry.npmjs.org/@vitest%2fmocker 6678ms (cache revalidated)
+337 silly packumentCache corgi:https://registry.npmjs.org/@vitest%2fmocker set size:144841 disposed:false
+338 http fetch GET 200 https://registry.npmjs.org/follow-redirects 7094ms (cache revalidated)
+339 silly packumentCache corgi:https://registry.npmjs.org/follow-redirects set size:91464 disposed:false
+340 http fetch GET 200 https://registry.npmjs.org/baseline-browser-mapping 7163ms (cache revalidated)
+341 silly packumentCache corgi:https://registry.npmjs.org/baseline-browser-mapping set size:222969 disposed:false
+342 http fetch GET 200 https://registry.npmjs.org/axios 7177ms (cache revalidated)
+343 silly packumentCache corgi:https://registry.npmjs.org/axios set size:312818 disposed:false
+344 http fetch GET 200 https://registry.npmjs.org/source-map-js 7756ms (cache revalidated)
+345 silly packumentCache corgi:https://registry.npmjs.org/source-map-js set size:11006 disposed:false
+346 http fetch GET 200 https://registry.npmjs.org/vitest 7794ms (cache revalidated)
+347 silly packumentCache corgi:https://registry.npmjs.org/vitest set size:1315291 disposed:false
+348 http fetch GET 200 https://registry.npmjs.org/vite 7905ms (cache revalidated)
+349 silly packumentCache corgi:https://registry.npmjs.org/vite set size:2378132 disposed:false
+350 http fetch GET 200 https://registry.npmjs.org/nanoid 9603ms (cache revalidated)
+351 silly packumentCache corgi:https://registry.npmjs.org/nanoid set size:160846 disposed:false
+352 http fetch GET 200 https://registry.npmjs.org/postcss 10095ms (cache revalidated)
+353 silly packumentCache corgi:https://registry.npmjs.org/postcss set size:363656 disposed:false
+354 http fetch GET 200 https://registry.npmjs.org/browserslist 10273ms (cache revalidated)
+355 silly packumentCache corgi:https://registry.npmjs.org/browserslist set size:286696 disposed:false
+356 silly packumentCache corgi:https://registry.npmjs.org/autoprefixer cache-miss
+357 silly packumentCache corgi:https://registry.npmjs.org/update-browserslist-db cache-miss
+358 http fetch GET 200 https://registry.npmjs.org/autoprefixer 1591ms (cache revalidated)
+359 silly packumentCache corgi:https://registry.npmjs.org/autoprefixer set size:311426 disposed:false
+360 http fetch GET 200 https://registry.npmjs.org/update-browserslist-db 1615ms (cache revalidated)
+361 silly packumentCache corgi:https://registry.npmjs.org/update-browserslist-db set size:41360 disposed:false
+362 silly packumentCache corgi:https://registry.npmjs.org/@tailwindcss%2fpostcss cache-miss
+363 http fetch GET 200 https://registry.npmjs.org/@tailwindcss%2fpostcss 1101ms (cache revalidated)
+364 silly packumentCache corgi:https://registry.npmjs.org/@tailwindcss%2fpostcss set size:1137189 disposed:false
+365 silly packumentCache corgi:https://registry.npmjs.org/react-router-dom cache-miss
+366 http fetch GET 200 https://registry.npmjs.org/react-router-dom 1447ms (cache revalidated)
+367 silly packumentCache corgi:https://registry.npmjs.org/react-router-dom set size:1070364 disposed:false
+368 silly packumentCache corgi:https://registry.npmjs.org/@tailwindcss%2fnode cache-miss
+369 silly packumentCache corgi:https://registry.npmjs.org/css-tree cache-miss
+370 http fetch GET 200 https://registry.npmjs.org/@tailwindcss%2fnode 1603ms (cache revalidated)
+371 silly packumentCache corgi:https://registry.npmjs.org/@tailwindcss%2fnode set size:921807 disposed:false
+372 http fetch GET 200 https://registry.npmjs.org/css-tree 1720ms (cache revalidated)
+373 silly packumentCache corgi:https://registry.npmjs.org/css-tree set size:71902 disposed:false
+374 silly packumentCache corgi:https://registry.npmjs.org/@vitejs%2fplugin-react cache-miss
+375 http fetch GET 200 https://registry.npmjs.org/@vitejs%2fplugin-react 1415ms (cache revalidated)
+376 silly packumentCache corgi:https://registry.npmjs.org/@vitejs%2fplugin-react set size:128572 disposed:false
+377 http fetch GET 200 https://registry.npmjs.org/dom-accessibility-api/-/dom-accessibility-api-0.5.16.tgz 40092ms (cache miss)
+378 http fetch GET 200 https://registry.npmjs.org/playwright/-/playwright-1.65.2.tgz 49484ms (cache miss)
+379 http fetch GET 200 https://registry.npmjs.org/jsdom/-/jsdom-27.4.0.tgz 74586ms (cache miss)
+380 silly ADD node_modules/xmlchars
+381 silly ADD node_modules/xml-name-validator
+382 silly ADD node_modules/ws
+383 silly ADD node_modules/why-is-node-running
+384 silly ADD node_modules/whatwg-url
+385 silly ADD node_modules/whatwg-mimetype
+386 silly ADD node_modules/webidl-conversions
+387 silly ADD node_modules/w3c-xmlserializer
+388 silly ADD node_modules/vitest
+389 silly ADD node_modules/vite
+390 silly ADD node_modules/update-browserslist-db
+391 silly ADD node_modules/undici-types
+392 silly ADD node_modules/typescript
+393 silly ADD node_modules/tslib
+394 silly ADD node_modules/tr46
+395 silly ADD node_modules/tough-cookie
+396 silly ADD node_modules/tldts-core
+397 silly ADD node_modules/tldts
+398 silly ADD node_modules/tinyrainbow
+399 silly ADD node_modules/tinyglobby
+400 silly ADD node_modules/tinyexec
+401 silly ADD node_modules/tinybench
+402 silly ADD node_modules/tapable
+403 silly ADD node_modules/tailwindcss
+404 silly ADD node_modules/symbol-tree
+405 silly ADD node_modules/strip-indent
+406 silly ADD node_modules/std-env
+407 silly ADD node_modules/stackback
+408 silly ADD node_modules/source-map-js
+409 silly ADD node_modules/siginfo
+410 silly ADD node_modules/set-cookie-parser
+411 silly ADD node_modules/scheduler
+412 silly ADD node_modules/saxes
+413 silly ADD node_modules/rolldown
+414 silly ADD node_modules/require-from-string
+415 silly ADD node_modules/redent
+416 silly ADD node_modules/react-router-dom
+417 silly ADD node_modules/react-router
+418 silly ADD node_modules/react-is
+419 silly ADD node_modules/react-dom
+420 silly ADD node_modules/react
+421 silly ADD node_modules/punycode
+422 silly ADD node_modules/proxy-from-env
+423 silly ADD node_modules/pretty-format
+424 silly ADD node_modules/postcss-value-parser
+425 silly ADD node_modules/postcss
+426 silly ADD node_modules/playwright-core
+427 silly ADD node_modules/playwright
+428 silly ADD node_modules/picomatch
+429 silly ADD node_modules/picocolors
+430 silly ADD node_modules/pathe
+431 silly ADD node_modules/parse5
+432 silly ADD node_modules/oxlint
+433 silly ADD node_modules/obug
+434 silly ADD node_modules/node-releases
+435 silly ADD node_modules/nanoid
+436 silly ADD node_modules/ms
+437 silly ADD node_modules/min-indent
+438 silly ADD node_modules/mime-types
+439 silly ADD node_modules/mime-db
+440 silly ADD node_modules/mdn-data
+441 silly ADD node_modules/math-intrinsics
+442 silly ADD node_modules/magic-string
+443 silly ADD node_modules/lz-string
+444 silly ADD node_modules/lucide-react
+445 silly ADD node_modules/lru-cache
+446 silly ADD
+447 silly ADD
+448 silly ADD node_modules/lightningcss-linux-x64-musl
+449 silly ADD node_modules/lightningcss-linux-x64-gnu
+450 silly ADD
+451 silly ADD
+452 silly ADD
+453 silly ADD
+454 silly ADD
+455 silly ADD
+456 silly ADD
+457 silly ADD node_modules/lightningcss
+458 silly ADD node_modules/jsdom
+459 silly ADD node_modules/jsdom/node_modules/https-proxy-agent
+460 silly ADD node_modules/jsdom/node_modules/agent-base
+461 silly ADD node_modules/js-tokens
+462 silly ADD node_modules/jiti
+463 silly ADD node_modules/is-potential-custom-element-name
+464 silly ADD node_modules/indent-string
+465 silly ADD node_modules/https-proxy-agent
+466 silly ADD node_modules/http-proxy-agent
+467 silly ADD node_modules/http-proxy-agent/node_modules/agent-base
+468 silly ADD node_modules/html-encoding-sniffer
+469 silly ADD node_modules/hasown
+470 silly ADD node_modules/has-tostringtag
+471 silly ADD node_modules/has-symbols
+472 silly ADD node_modules/graceful-fs
+473 silly ADD node_modules/gopd
+474 silly ADD node_modules/get-proto
+475 silly ADD node_modules/get-intrinsic
+476 silly ADD node_modules/function-bind
+477 silly ADD
+478 silly ADD node_modules/fraction.js
+479 silly ADD node_modules/form-data
+480 silly ADD node_modules/follow-redirects
+481 silly ADD node_modules/fdir
+482 silly ADD node_modules/expect-type
+483 silly ADD node_modules/estree-walker
+484 silly ADD node_modules/escalade
+485 silly ADD node_modules/es-set-tostringtag
+486 silly ADD node_modules/es-object-atoms
+487 silly ADD node_modules/es-module-lexer
+488 silly ADD node_modules/es-errors
+489 silly ADD node_modules/es-define-property
+490 silly ADD node_modules/entities
+491 silly ADD node_modules/enhanced-resolve
+492 silly ADD node_modules/electron-to-chromium
+493 silly ADD node_modules/dunder-proto
+494 silly ADD node_modules/dom-accessibility-api
+495 silly ADD node_modules/detect-libc
+496 silly ADD node_modules/dequal
+497 silly ADD node_modules/delayed-stream
+498 silly ADD node_modules/decimal.js
+499 silly ADD node_modules/debug
+500 silly ADD node_modules/data-urls
+501 silly ADD node_modules/data-urls/node_modules/whatwg-mimetype
+502 silly ADD node_modules/csstype
+503 silly ADD node_modules/cssstyle
+504 silly ADD node_modules/css.escape
+505 silly ADD node_modules/css-tree
+506 silly ADD node_modules/cookie
+507 silly ADD node_modules/convert-source-map
+508 silly ADD node_modules/combined-stream
+509 silly ADD node_modules/chai
+510 silly ADD node_modules/caniuse-lite
+511 silly ADD node_modules/call-bind-apply-helpers
+512 silly ADD node_modules/browserslist
+513 silly ADD node_modules/bidi-js
+514 silly ADD node_modules/baseline-browser-mapping
+515 silly ADD node_modules/axios
+516 silly ADD node_modules/autoprefixer
+517 silly ADD node_modules/asynckit
+518 silly ADD node_modules/assertion-error
+519 silly ADD node_modules/aria-query
+520 silly ADD node_modules/ansi-styles
+521 silly ADD node_modules/ansi-regex
+522 silly ADD node_modules/agent-base
+523 silly ADD node_modules/@vitest/utils
+524 silly ADD node_modules/@vitest/spy
+525 silly ADD node_modules/@vitest/snapshot
+526 silly ADD node_modules/@vitest/runner
+527 silly ADD node_modules/@vitest/pretty-format
+528 silly ADD node_modules/@vitest/mocker
+529 silly ADD node_modules/@vitest/expect
+530 silly ADD node_modules/@vitejs/plugin-react
+531 silly ADD node_modules/@types/react-dom
+532 silly ADD node_modules/@types/react
+533 silly ADD node_modules/@types/node
+534 silly ADD node_modules/@types/estree
+535 silly ADD node_modules/@types/deep-eql
+536 silly ADD node_modules/@types/chai
+537 silly ADD node_modules/@types/aria-query
+538 silly ADD node_modules/@tybys/wasm-util
+539 silly ADD node_modules/@testing-library/user-event
+540 silly ADD node_modules/@testing-library/react
+541 silly ADD node_modules/@testing-library/jest-dom
+542 silly ADD node_modules/@testing-library/jest-dom/node_modules/dom-accessibility-api
+543 silly ADD node_modules/@testing-library/dom
+544 silly ADD node_modules/@tailwindcss/postcss
+545 silly ADD
+546 silly ADD
+547 silly ADD
+548 silly ADD node_modules/@tailwindcss/oxide-linux-x64-musl
+549 silly ADD node_modules/@tailwindcss/oxide-linux-x64-gnu
+550 silly ADD
+551 silly ADD
+552 silly ADD
+553 silly ADD
+554 silly ADD
+555 silly ADD
+556 silly ADD
+557 silly ADD node_modules/@tailwindcss/oxide
+558 silly ADD node_modules/@tailwindcss/node
+559 silly ADD node_modules/@standard-schema/spec
+560 silly ADD node_modules/@rolldown/pluginutils
+561 silly ADD
+562 silly ADD
+563 silly ADD
+564 silly ADD node_modules/@emnapi/runtime
+565 silly ADD node_modules/@emnapi/core
+566 silly ADD
+567 silly ADD node_modules/@rolldown/binding-linux-x64-musl
+568 silly ADD node_modules/@rolldown/binding-linux-x64-gnu
+569 silly ADD
+570 silly ADD
+571 silly ADD
+572 silly ADD
+573 silly ADD
+574 silly ADD
+575 silly ADD
+576 silly ADD
+577 silly ADD
+578 silly ADD node_modules/@rocket.chat/mp3-encoder
+579 silly ADD node_modules/@playwright/test
+580 silly ADD
+581 silly ADD
+582 silly ADD
+583 silly ADD
+584 silly ADD node_modules/@oxlint/binding-linux-x64-musl
+585 silly ADD node_modules/@oxlint/binding-linux-x64-gnu
+586 silly ADD
+587 silly ADD
+588 silly ADD
+589 silly ADD
+590 silly ADD
+591 silly ADD
+592 silly ADD
+593 silly ADD
+594 silly ADD
+595 silly ADD
+596 silly ADD
+597 silly ADD
+598 silly ADD
+599 silly ADD node_modules/@oxc-project/types
+600 silly ADD node_modules/@napi-rs/wasm-runtime
+601 silly ADD node_modules/@jridgewell/trace-mapping
+602 silly ADD node_modules/@jridgewell/sourcemap-codec
+603 silly ADD node_modules/@jridgewell/resolve-uri
+604 silly ADD node_modules/@jridgewell/remapping
+605 silly ADD node_modules/@jridgewell/gen-mapping
+606 silly ADD node_modules/@exodus/bytes
+607 silly ADD node_modules/@emnapi/wasi-threads
+608 silly ADD node_modules/@emnapi/runtime
+609 silly ADD node_modules/@emnapi/core
+610 silly ADD node_modules/@emnapi/core/node_modules/@emnapi/wasi-threads
+611 silly ADD node_modules/@csstools/css-tokenizer
+612 silly ADD node_modules/@csstools/css-syntax-patches-for-csstree
+613 silly ADD node_modules/@csstools/css-parser-algorithms
+614 silly ADD node_modules/@csstools/css-color-parser
+615 silly ADD node_modules/@csstools/css-calc
+616 silly ADD node_modules/@csstools/color-helpers
+617 silly ADD node_modules/@babel/runtime
+618 silly ADD node_modules/@babel/helper-validator-identifier
+619 silly ADD node_modules/@babel/code-frame
+620 silly ADD node_modules/@asamuzakjp/nwsapi
+621 silly ADD node_modules/@asamuzakjp/dom-selector
+622 silly ADD node_modules/@asamuzakjp/css-color
+623 silly ADD node_modules/@alloc/quick-lru
+624 silly ADD node_modules/@adobe/css-tools
+625 silly ADD node_modules/@acemir/cssom
+626 verbose cwd /data/factory-workspaces/auto-20271221-music-quantize-preview/frontend
+627 verbose os Linux 6.8.0-155-generic
+628 verbose node v22.23.1
+629 verbose npm  v10.9.8
+630 verbose exit 0
+631 info ok

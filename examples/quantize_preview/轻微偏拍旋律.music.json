@@ -1,0 +1,56 @@
+{
+  "version": "1.0",
+  "title": "轻微偏拍旋律",
+  "description": "两小节试听样例。旋律轨包含轻微提前或滞后的起点，和弦伴奏轨用于确认对齐时其他轨道保持不变。",
+  "tempo_bpm": 100,
+  "duration_seconds": 4.8,
+  "key": "C major",
+  "time_signature": "4/4",
+  "ticks_per_beat": 480,
+  "total_beats": 8,
+  "style": "钢琴练习",
+  "mood": ["轻快", "练习"],
+  "chord_progression": ["C", "F"],
+  "tracks": [
+    {
+      "name": "旋律 · 轻微偏拍",
+      "role": "melody",
+      "instrument": "acoustic_grand_piano",
+      "channel": 0,
+      "program": 0,
+      "is_drum": false,
+      "notes": [
+        { "pitch": 72, "start": 0.06, "duration": 0.42, "velocity": 88 },
+        { "pitch": 74, "start": 0.54, "duration": 0.4, "velocity": 80 },
+        { "pitch": 76, "start": 1.07, "duration": 0.14, "velocity": 84 },
+        { "pitch": 79, "start": 1.23, "duration": 0.34, "velocity": 90 },
+        { "pitch": 76, "start": 2.04, "duration": 0.42, "velocity": 82 },
+        { "pitch": 74, "start": 2.57, "duration": 0.4, "velocity": 76 },
+        { "pitch": 72, "start": 3, "duration": 0.5, "velocity": 86 },
+        { "pitch": 69, "start": 3.54, "duration": 0.4, "velocity": 72 },
+        { "pitch": 72, "start": 4.06, "duration": 0.42, "velocity": 80 },
+        { "pitch": 74, "start": 4.48, "duration": 0.4, "velocity": 78 },
+        { "pitch": 76, "start": 5.09, "duration": 0.4, "velocity": 84 },
+        { "pitch": 79, "start": 5.73, "duration": 0.4, "velocity": 88 },
+        { "pitch": 76, "start": 6.05, "duration": 0.4, "velocity": 82 },
+        { "pitch": 74, "start": 6.47, "duration": 0.4, "velocity": 74 },
+        { "pitch": 71, "start": 7.02, "duration": 0.4, "velocity": 78 },
+        { "pitch": 72, "start": 7.51, "duration": 0.42, "velocity": 88 }
+      ]
+    },
+    {
+      "name": "和弦伴奏 · 对照",
+      "role": "accompaniment",
+      "instrument": "string_ensemble_1",
+      "channel": 1,
+      "program": 48,
+      "is_drum": false,
+      "notes": [
+        { "pitch": 48, "start": 0, "duration": 2, "velocity": 54 },
+        { "pitch": 52, "start": 2, "duration": 2, "velocity": 52 },
+        { "pitch": 53, "start": 4, "duration": 2, "velocity": 54 },
+        { "pitch": 55, "start": 6, "duration": 2, "velocity": 52 }
+      ]
+    }
+  ]
+}

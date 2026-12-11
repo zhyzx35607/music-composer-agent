@@ -15,6 +15,7 @@ import PracticeExcerptPanel from './PracticeExcerptPanel'
 import ChordSuggestionsPanel from './ChordSuggestionsPanel'
 import { buildSuggestedChordTrack, type ChordSuggestion } from './chordSuggestions'
 import { transposeTrack } from './rangeTranspose'
+import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
@@ -116,6 +117,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [trackMix, setTrackMix] = useState<TrackMixSettings>(() => normalizeTrackMixSettings(score, emptyTrackMixSettings()))
   const [selection, setSelection] = useState<Selection | null>(null)
   const [snap, setSnap] = useState(.25)
+  const [quantizeOpen, setQuantizeOpen] = useState(false)
+  const [quantizeGrid, setQuantizeGrid] = useState<QuantizeGrid>(0.5)
   const [zoom, setZoom] = useState(30)
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -176,6 +179,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     [score, arrangement])
   const metrics = report ?? analysis.metrics
   const chosen = selection && score.tracks[selection.track]?.notes[selection.note]
+  const quantizeTrack = score.tracks[trackIndex]
+  const quantizedNotes = useMemo(() => quantizeTrackNotes(quantizeTrack?.notes ?? [], quantizeGrid),
+    [quantizeTrack, quantizeGrid])
   const duration = playbackScore.duration_seconds
   useEffect(() => () => {
     if (audioPreview) URL.revokeObjectURL(audioPreview.url)
@@ -630,6 +636,28 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const transpositionTitle = (semitones: number) => `${score.title}（移调版 ${semitones > 0 ? '+' : ''}${semitones} 半音）`
   const previewOriginal = () => { setPosition(0); void playScore(playbackScore, 0) }
+  const previewQuantizedTrack = (notes: Note[]) => {
+    const selectedTrack = score.tracks[trackIndex]
+    if (!selectedTrack) return
+    const target = copy(score)
+    target.tracks = [{ ...selectedTrack, notes: copy(notes) }]
+    delete target.midi_source
+    setPosition(0)
+    void playScore(withTiming(target), 0, defaultMixFor(target), null)
+  }
+  const cancelQuantization = () => {
+    stop()
+    setQuantizeOpen(false)
+  }
+  const applyQuantization = () => {
+    if (!quantizeTrack || quantizedNotes.movedCount === 0) return
+    const next = copy(score)
+    next.tracks[trackIndex].notes = copy(quantizedNotes.notes)
+    stop()
+    commit(next)
+    setQuantizeOpen(false)
+    notify(`已将 ${quantizedNotes.movedCount} 个音符对齐到${quantizeGrid === 0.5 ? '八分' : '十六分'}音符网格；点击“保存作品”保存修改`)
+  }
   const previewTransposed = (_target: Score, semitones: number) => {
     try {
       const target = transposeTrack(playbackScore, trackIndex, semitones)
@@ -906,9 +934,33 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
                 {['4/4', '3/4', '6/8', '5/4'].map(value => <option key={value}>{value}</option>)}
               </select>
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><SlidersHorizontal size={13} />吸附<select aria-label="网格吸附" className="bg-transparent" value={snap} onChange={event => setSnap(Number(event.target.value))}>{snapOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+              <button type="button" data-testid="quantize-open" aria-expanded={quantizeOpen} disabled={!quantizeTrack || quantizeTrack.is_drum || quantizeTrack.notes.length === 0}
+                className="tool !py-1.5" onClick={() => {
+                  if (quantizeOpen) cancelQuantization()
+                  else { stop(); setQuantizeOpen(true) }
+                }}>节拍对齐</button>
               <button aria-label="缩小" className="tool !p-1.5" onClick={() => setZoom(value => Math.max(16, value - 3))}>−</button><span className="text-slate-500">{Math.round(zoom / 30 * 100)}%</span><button aria-label="放大" className="tool !p-1.5" onClick={() => setZoom(value => Math.min(76, value + 3))}><Plus size={13} /></button>
             </div>
           </div>
+          {quantizeOpen && <section aria-label="节拍对齐工具" data-testid="quantize-panel" className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100 bg-violet-50/70 px-4 py-3">
+            <div className="min-w-48 flex-1">
+              <h3 className="text-xs font-semibold text-slate-800">节拍对齐 · {quantizeTrack?.name ?? '未选择音轨'}</h3>
+              <p role="status" data-testid="quantize-moved-count" className="mt-1 text-[10px] text-slate-600">将移动 {quantizedNotes.movedCount} 个音符，音高、力度和时值保持不变</p>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-600">对齐网格
+              <select aria-label="节拍对齐网格" data-testid="quantize-grid" className="rounded-lg border border-slate-200 bg-white px-2 py-1.5" value={quantizeGrid}
+                onChange={event => setQuantizeGrid(Number(event.target.value) as QuantizeGrid)}>
+                <option value={0.5}>八分音符</option><option value={0.25}>十六分音符</option>
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" data-testid="quantize-preview-original" className="tool" onClick={() => previewQuantizedTrack(quantizeTrack?.notes ?? [])}>试听原版</button>
+              <button type="button" data-testid="quantize-preview-aligned" className="tool" onClick={() => previewQuantizedTrack(quantizedNotes.notes)}>试听对齐版</button>
+              <button type="button" data-testid="quantize-cancel" className="tool" onClick={cancelQuantization}>取消</button>
+              <button type="button" data-testid="quantize-apply" className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={quantizedNotes.movedCount === 0} onClick={applyQuantization}>应用对齐</button>
+            </div>
+          </section>}
           <div className="flex overflow-x-auto bg-[#171b25]">
             <div className="sticky left-0 z-10 shrink-0 bg-[#171b25]">
               <div className="flex h-[30px] items-center px-3 text-[10px] font-semibold tracking-widest text-slate-500">音轨</div>
