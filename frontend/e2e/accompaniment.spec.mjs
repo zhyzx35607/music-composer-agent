@@ -143,6 +143,11 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
 
   const roll = page.getByLabel('所选轨道钢琴卷帘')
   await roll.scrollIntoViewIfNeeded()
+  await roll.evaluate(canvas => {
+    for (let element = canvas.parentElement; element; element = element.parentElement) {
+      if (element.scrollWidth > element.clientWidth) element.scrollLeft = 0
+    }
+  })
   await roll.click({ position: { x: 63, y: 471 } })
   await expect(page.getByLabel('音符时值')).toBeVisible()
   await roll.press('ArrowRight')
