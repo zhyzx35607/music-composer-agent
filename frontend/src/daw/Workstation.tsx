@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Download, FileJson, FileMusic, GitBranch, Gauge, Headphones, Pause, Play, Plus, RotateCcw, Save, SlidersHorizontal, Sparkles, Upload } from 'lucide-react'
 import PianoRoll from './PianoRoll'
+import BarLoopControls from './BarLoopControls'
 import AccompanimentPanel from './AccompanimentPanel'
 import BackingBandPanel from './BackingBandPanel'
 import TapRhythmPanel from './TapRhythmPanel'
@@ -25,6 +26,7 @@ import { transposeChordConfig } from './rangeTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
 import { Synth, type MetronomeSettings } from './synth'
+import { barRangeToBeats, normalizeBarRange, totalBarsFor, type BarRange } from './barLoop'
 import { emptyTrackMixSettings, normalizeTrackMixSettings, type TrackMixSettings } from './trackMix'
 import { renderTrackMixWav } from './trackMixWav'
 import { renderTrackMixMp3 } from './trackMixMp3'
@@ -124,6 +126,12 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [zoom, setZoom] = useState(30)
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [barLoopRange, setBarLoopRange] = useState<BarRange>(() => ({
+    startBar: 1,
+    endBar: totalBarsFor(score.total_beats, measureBeats(score.time_signature)),
+  }))
+  const [barLoopEnabled, setBarLoopEnabled] = useState(false)
+  const [barLoopWraps, setBarLoopWraps] = useState(0)
   const [metronomeEnabled, setMetronomeEnabled] = useState(false)
   const [metronomeSettings, setMetronomeSettings] = useState<MetronomeSettings>(() => ({
     beatsPerMeasure: measureBeats(score.time_signature), accentSound: 'high',
@@ -180,6 +188,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }), [numberedResult, numberedTitleValue, numberedTonic, numberedTrackName, numberedPageSize])
   const playbackScore = useMemo(() => arrangement.instances.length ? flattenArrangement(score, arrangement) : score,
     [score, arrangement])
+  const playbackScoreRef = useRef(playbackScore)
+  playbackScoreRef.current = playbackScore
+  const barLoopTotalBars = totalBarsFor(playbackScore.total_beats, measureBeats(playbackScore.time_signature))
+  const boundedBarLoop = normalizeBarRange(barLoopRange.startBar, barLoopRange.endBar, barLoopTotalBars)
   const metrics = report ?? analysis.metrics
   const chosen = selection && score.tracks[selection.track]?.notes[selection.note]
   const quantizeTrack = score.tracks[trackIndex]
@@ -205,6 +217,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setMetronomeSettings(current => current.beatsPerMeasure === beatsPerMeasure
       ? current : { ...current, beatsPerMeasure })
   }, [score.time_signature])
+  useEffect(() => {
+    setBarLoopRange(current => normalizeBarRange(current.startBar, current.endBar,
+      totalBarsFor(playbackScore.total_beats, measureBeats(playbackScore.time_signature))))
+  }, [playbackScore.total_beats, playbackScore.time_signature])
   const drumTrackIndex = score.tracks.findIndex(track => track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR)
   const drumPanelScore = useMemo(() => {
     const control = trackMix[drumTrackIndex]
@@ -259,16 +275,28 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const stop = () => { playbackRequest.current++; playbackPending.current = false; synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
   const playScore = async (target: Score, from: number, settings = trackMix,
-    clicks: MetronomeSettings | null | undefined = metronomeEnabled ? metronomeSettings : undefined) => {
+    clicks: MetronomeSettings | null | undefined = metronomeEnabled ? metronomeSettings : undefined,
+    loopOverride?: boolean, rangeOverride?: BarRange) => {
     stop()
     const request = playbackRequest.current
     playbackPending.current = true
-    playbackStartBeat.current = from
+    const range = normalizeBarRange((rangeOverride ?? barLoopRange).startBar, (rangeOverride ?? barLoopRange).endBar,
+      totalBarsFor(target.total_beats, measureBeats(target.time_signature)))
+    const loopBeats = barRangeToBeats(range, measureBeats(target.time_signature), target.total_beats)
+    const loopRequested = loopOverride ?? barLoopEnabled
+    const loop = loopRequested && loopBeats.endBeat > loopBeats.startBeat
+      ? { startBeat: loopBeats.startBeat, endBeat: loopBeats.endBeat,
+        getScore: () => playbackScoreRef.current,
+        onLoop: () => setBarLoopWraps(count => count + 1) }
+      : undefined
+    const startBeat = loop && (from < loop.startBeat || from >= loop.endBeat) ? loop.startBeat : from
+    if (loopRequested) setBarLoopWraps(0)
+    playbackStartBeat.current = startBeat
     playbackTarget.current = target
     try {
       const instance = new Synth(); synth.current = instance
       const controls = normalizeTrackMixSettings(target, settings)
-      await instance.play(target, from, mutedFor(target, controls), volumesFor(target, controls), clicks ?? undefined)
+      await instance.play(target, startBeat, mutedFor(target, controls), volumesFor(target, controls), clicks ?? undefined, loop)
       if (request !== playbackRequest.current) return
       playbackPending.current = false
       setPlaying(true)
@@ -282,7 +310,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const currentPlaybackBeat = (target: Score) => playbackPending.current
     ? playbackStartBeat.current
     : synth.current?.position() ?? position * target.tempo_bpm / 60
-  const play = async () => playScore(playbackScore, position * playbackScore.tempo_bpm / 60)
+  const play = async () => playScore(playbackScore, position * playbackScore.tempo_bpm / 60, trackMix,
+    metronomeEnabled ? metronomeSettings : undefined)
   const pause = () => {
     const target = playbackTarget.current
     const beat = currentPlaybackBeat(target)
@@ -318,12 +347,39 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       playbackTarget.current = playbackScore
       playbackStartBeat.current = beat
       if (playbackPending.current) {
-        void playScore(playbackScore, beat, trackMix)
+        void playScore(playbackScore, beat, trackMix, metronomeEnabled ? metronomeSettings : undefined)
       } else {
-        void synth.current?.play(playbackScore, beat, silent, volumesFor(playbackScore, trackMix),
-          metronomeEnabled ? metronomeSettings : undefined)
+        const range = normalizeBarRange(barLoopRange.startBar, barLoopRange.endBar, barLoopTotalBars)
+        const loop = barLoopEnabled ? { ...barRangeToBeats(range, measureBeats(playbackScore.time_signature), playbackScore.total_beats),
+          getScore: () => playbackScoreRef.current, onLoop: () => setBarLoopWraps(count => count + 1) } : undefined
+        const loopStart = loop && (beat < loop.startBeat || beat >= loop.endBeat) ? loop.startBeat : beat
+        playbackStartBeat.current = loopStart
+        void synth.current?.play(playbackScore, loopStart, silent, volumesFor(playbackScore, trackMix),
+          metronomeEnabled ? metronomeSettings : undefined, loop)
       }
     }
+  }
+  const changeBarLoopRange = (startBar: number, endBar: number) => {
+    const next = normalizeBarRange(startBar, endBar, barLoopTotalBars)
+    setBarLoopRange(next)
+    if (barLoopEnabled && (playing || playbackPending.current)) {
+      const beat = currentPlaybackBeat(playbackTarget.current)
+      void playScore(playbackScore, beat, trackMix, metronomeEnabled ? metronomeSettings : undefined, true, next)
+    }
+  }
+  const toggleBarLoop = (enabled: boolean) => {
+    setBarLoopEnabled(enabled)
+    setBarLoopWraps(0)
+    if (playing || playbackPending.current) {
+      const beat = currentPlaybackBeat(playbackTarget.current)
+      void playScore(playbackScore, beat, trackMix, metronomeEnabled ? metronomeSettings : undefined, enabled)
+    }
+  }
+  const restoreWholeSongPlayback = () => {
+    setBarLoopEnabled(false)
+    setBarLoopWraps(0)
+    setPosition(0)
+    void playScore(playbackScore, 0, trackMix, metronomeEnabled ? metronomeSettings : undefined, false)
   }
   const updateTrackMix = (settings: TrackMixSettings) => {
     const next = normalizeTrackMixSettings(score, settings)
@@ -336,7 +392,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     const target = playbackTarget.current
     const beat = currentPlaybackBeat(target)
     setPosition(beat * 60 / target.tempo_bpm)
-    void playScore(target, beat, trackMix, enabled ? settings : null)
+      void playScore(target, beat, trackMix, enabled ? settings : null, barLoopEnabled)
   }
   const changeMetronomeSettings = (settings: MetronomeSettings) => {
     setMetronomeSettings(settings)
@@ -344,7 +400,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       const target = playbackTarget.current
       const beat = currentPlaybackBeat(target)
       setPosition(beat * 60 / target.tempo_bpm)
-      void playScore(target, beat, trackMix, settings)
+      void playScore(target, beat, trackMix, settings, barLoopEnabled)
     }
   }
   const changeTempo = (bpm: number) => {
@@ -356,7 +412,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       const beat = currentPlaybackBeat(playbackTarget.current)
       const target = arrangement.instances.length ? flattenArrangement(next, arrangement) : next
       setPosition(beat * 60 / bpm)
-      void playScore(target, beat)
+      void playScore(target, beat, trackMix, metronomeEnabled ? metronomeSettings : undefined, barLoopEnabled)
     }
   }
   const changeTimeSignature = (meter: string) => {
@@ -370,7 +426,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       const beat = currentPlaybackBeat(playbackTarget.current)
       const target = arrangement.instances.length ? flattenArrangement(next, arrangement) : next
       setPosition(beat * 60 / target.tempo_bpm)
-      void playScore(target, beat, trackMix, metronomeEnabled ? nextMetronomeSettings : undefined)
+      void playScore(target, beat, trackMix, metronomeEnabled ? nextMetronomeSettings : undefined, barLoopEnabled)
     }
   }
   const add = (track: number, note: Note) => {
@@ -1050,6 +1106,14 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
                 disabled={quantizedNotes.movedCount === 0} onClick={applyQuantization}>应用对齐</button>
             </div>
           </section>}
+          <div className="border-b border-slate-200 p-3">
+            <BarLoopControls totalBars={barLoopTotalBars} startBar={boundedBarLoop.startBar} endBar={boundedBarLoop.endBar}
+              enabled={barLoopEnabled} onRangeChange={changeBarLoopRange} onEnabledChange={toggleBarLoop}
+              onReset={restoreWholeSongPlayback} />
+            <output data-testid="bar-loop-wraps" aria-live="polite" className="mt-2 block text-right text-[10px] tabular-nums text-slate-500">
+              已循环 {barLoopWraps} 次
+            </output>
+          </div>
           <div className="flex overflow-x-auto bg-[#171b25]">
             <div className="sticky left-0 z-10 shrink-0 bg-[#171b25]">
               <div className="flex h-[30px] items-center px-3 text-[10px] font-semibold tracking-widest text-slate-500">音轨</div>

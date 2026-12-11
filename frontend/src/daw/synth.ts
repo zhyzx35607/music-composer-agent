@@ -6,6 +6,13 @@ export interface MetronomeSettings {
   accentSound: 'high' | 'woodblock'
 }
 
+export interface PlaybackLoop {
+  startBeat: number
+  endBeat: number
+  getScore: () => Score
+  onLoop?: (iteration: number) => void
+}
+
 export const midiFrequency = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12)
 export const secondsPerBeat = (tempo: number) => 60 / tempo
 
@@ -83,7 +90,7 @@ export class Synth {
   private trackBuses = new Map<number, GainNode>()
   private timer: number | undefined
   private startedAt = 0
-  private params: { from: number; scale: number; end: number } | null = null
+  private params: { from: number; scale: number; end: number; loopStart?: number } | null = null
   private generation = 0
 
   private async unlock() {
@@ -107,7 +114,7 @@ export class Synth {
     source.stop(stops)
   }
 
-  private voice(voice: Voice, note: Note, when: number, length: number, destination: AudioNode = this.bus!) {
+  private voice(voice: Voice, note: Note, when: number, length: number, destination: AudioNode = this.bus!, stopAt?: number) {
     const ctx = this.context!
     const volume = (note.velocity / 127) ** 1.45 * 0.18
 
@@ -120,7 +127,7 @@ export class Synth {
       const gain = ctx.createGain()
       gain.gain.value = volume
       source.connect(gain).connect(destination)
-      this.source(source, when, when + sample.length / ctx.sampleRate)
+      this.source(source, when, Math.min(when + sample.length / ctx.sampleRate, stopAt ?? Infinity))
       return
     }
 
@@ -153,7 +160,7 @@ export class Synth {
         filter.frequency.value = cutoff
         mix.connect(filter).connect(gain)
       } else mix.connect(gain)
-      this.source(wave, when, end)
+      this.source(wave, when, Math.min(end, stopAt ?? Infinity))
     }
     if (voice === 'piano') {
       oscillate('triangle', 1, 0, 0.76)
@@ -173,49 +180,104 @@ export class Synth {
     }
   }
 
-  async play(score: Score, from: number, muted: ReadonlySet<number>, volumes: ReadonlyMap<number, number> = new Map(), metronome?: MetronomeSettings) {
+  async play(score: Score, from: number, muted: ReadonlySet<number>, volumes: ReadonlyMap<number, number> = new Map(), metronome?: MetronomeSettings, loop?: PlaybackLoop) {
     this.stop()
     const generation = this.generation
     const context = await this.unlock()
     if (generation !== this.generation) return
     score.tracks.forEach((_, index) => this.trackBus(index))
     this.setTrackVolumes(muted, volumes)
-    const queue = arrange(score, from, new Set())
+    const loopStart = loop ? Math.max(0, Math.min(score.total_beats, loop.startBeat)) : undefined
+    const loopEnd = loop ? Math.max(0, Math.min(score.total_beats, loop.endBeat)) : undefined
+    const activeLoop = loop && loopStart !== undefined && loopEnd !== undefined && loopEnd > loopStart
+      ? { ...loop, startBeat: loopStart, endBeat: loopEnd }
+      : undefined
+    const playFrom = activeLoop ? activeLoop.startBeat : from
+    const playEnd = activeLoop ? activeLoop.endBeat : score.total_beats
+    const makeQueue = (currentScore: Score) => arrange(currentScore, playFrom, muted)
+      .filter(({ note }) => note.start < playEnd)
     this.startedAt = context.currentTime + 0.3
     const scale = secondsPerBeat(score.tempo_bpm)
-    this.params = { from, scale, end: score.total_beats }
+    this.params = { from: playFrom, scale, end: playEnd, ...(activeLoop ? { loopStart: activeLoop.startBeat } : {}) }
+    const loopLengthSeconds = activeLoop ? (activeLoop.endBeat - activeLoop.startBeat) * scale : 0
+    const lookaheadSeconds = 4.5
+    const loopPreloadSeconds = 0.06
+    let iterationStartedAt = this.startedAt
+    let iterationScore = score
+    let queue = makeQueue(iterationScore)
     let index = 0
-    let clickBeat = Math.ceil(from - 1e-8)
+    let clickBeat = Math.ceil(playFrom - 1e-8)
+    let notifiedIterations = 0
     const schedule = () => {
-      while (index < queue.length) {
-        const { note, voice, track } = queue[index]
-        const start = Math.max(note.start, from)
-        const when = this.startedAt + (start - from) * scale
-        // Queue ahead of UI stalls so overdue notes don't collapse into a burst.
-        if (when > context.currentTime + 4.5) break
-        this.voice(voice, note, Math.max(when, context.currentTime), (note.start + note.duration - start) * scale, this.trackBus(track))
-        index++
-      }
-      if (metronome) {
-        while (clickBeat < score.total_beats) {
-          const when = this.startedAt + (clickBeat - from) * scale
-          if (when > context.currentTime + 4.5) break
-          const click = scheduleMetronomeClick(context, Math.max(when, context.currentTime),
-            clickBeat % Math.max(1, metronome.beatsPerMeasure) === 0, metronome.accentSound, this.bus!,
-            () => this.sources.delete(click))
-          this.sources.add(click)
-          clickBeat++
+      const now = context.currentTime
+      if (activeLoop) {
+        const completed = Math.max(0, Math.floor((now - this.startedAt) / loopLengthSeconds))
+        while (notifiedIterations < completed) {
+          notifiedIterations++
+          activeLoop.onLoop?.(notifiedIterations)
+          if (generation !== this.generation) return
         }
+      }
+
+      while (true) {
+        const boundaryTime = activeLoop ? iterationStartedAt + loopLengthSeconds : Infinity
+        while (index < queue.length) {
+          const { note, voice, track } = queue[index]
+          const start = Math.max(note.start, playFrom)
+          const when = iterationStartedAt + (start - playFrom) * scale
+          if (when > now + lookaheadSeconds) break
+          if (activeLoop && now >= boundaryTime) {
+            index++
+            continue
+          }
+          const noteEnd = Math.min(note.start + note.duration, playEnd)
+          const soundingAt = Math.max(when, now)
+          const soundingLength = (noteEnd - start) * scale
+          if (soundingLength > 0 && soundingAt < boundaryTime) {
+            this.voice(voice, note, soundingAt, soundingLength, this.trackBus(track), activeLoop ? boundaryTime : undefined)
+          }
+          index++
+        }
+
+        if (metronome) {
+          while (clickBeat < playEnd) {
+            const when = iterationStartedAt + (clickBeat - playFrom) * scale
+            if (when > now + lookaheadSeconds) break
+            if (activeLoop && now >= boundaryTime) {
+              clickBeat++
+              continue
+            }
+            const soundingAt = Math.max(when, now)
+            if (soundingAt < boundaryTime) {
+              const click = scheduleMetronomeClick(context, soundingAt,
+                clickBeat % Math.max(1, metronome.beatsPerMeasure) === 0, metronome.accentSound, this.bus!,
+                () => this.sources.delete(click))
+              if (activeLoop) click.stop(boundaryTime)
+              this.sources.add(click)
+            }
+            clickBeat++
+          }
+        }
+
+        if (!activeLoop || boundaryTime > now + loopPreloadSeconds) break
+        iterationStartedAt = boundaryTime
+        iterationScore = activeLoop.getScore()
+        if (generation !== this.generation) return
+        queue = makeQueue(iterationScore)
+        index = 0
+        clickBeat = Math.ceil(playFrom - 1e-8)
       }
     }
     schedule()
-    this.timer = window.setInterval(schedule, 30)
+    this.timer = window.setInterval(schedule, activeLoop ? 10 : 30)
   }
 
   position() {
     if (!this.context || !this.params) return 0
-    const { from, scale, end } = this.params
-    return Math.min(end, from + Math.max(0, this.context.currentTime - this.startedAt) / scale)
+    const { from, scale, end, loopStart } = this.params
+    const elapsed = Math.max(0, this.context.currentTime - this.startedAt) / scale
+    if (loopStart !== undefined) return loopStart + elapsed % (end - loopStart)
+    return Math.min(end, from + elapsed)
   }
 
   async preview(voice: Voice, note: Note) {

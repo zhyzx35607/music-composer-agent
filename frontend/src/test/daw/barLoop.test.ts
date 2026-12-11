@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest'
+import { barRangeToBeats, normalizeBarRange, totalBarsFor, wrapBeatIntoRange } from '../../daw/barLoop'
+
+describe('小节循环换算', () => {
+  it('将包含首尾的小节选区换算为半开拍点范围，并循环折回起点', () => {
+    expect(totalBarsFor(32, 4)).toBe(8)
+    const range = normalizeBarRange(3, 4, 8)
+    const beats = barRangeToBeats(range, 4, 32)
+    expect(beats).toEqual({ startBeat: 8, endBeat: 16 })
+    expect(wrapBeatIntoRange(16, beats.startBeat, beats.endBeat)).toBe(8)
+    expect(wrapBeatIntoRange(19, beats.startBeat, beats.endBeat)).toBe(11)
+  })
+
+  it('将越界或倒序的手动输入整理到有效小节范围', () => {
+    expect(normalizeBarRange(10, 2, 8)).toEqual({ startBar: 2, endBar: 8 })
+    expect(barRangeToBeats({ startBar: 8, endBar: 9 }, 4, 30)).toEqual({ startBeat: 28, endBeat: 30 })
+  })
+})
