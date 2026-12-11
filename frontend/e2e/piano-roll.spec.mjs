@@ -273,11 +273,11 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   })
   await page.goto('/#/workstation')
   await importMidiViaEditor(page, rangeTransposeExamplePath)
-  await expect(page.getByLabel('移调旋律轨')).toBeVisible()
-  await page.getByLabel('移调旋律轨').selectOption({ label: '雨天散步 - 旋律' })
+  await expect(page.getByLabel('移调有音高轨道')).toBeVisible()
+  await page.getByLabel('移调有音高轨道').selectOption({ label: '雨天散步 - 旋律' })
 
   const panel = page.locator('section[aria-labelledby="range-transpose-title"]')
-  const rangeFields = panel.locator('div.grid.grid-cols-2').filter({ hasText: '原曲最低音' }).locator(':scope > div')
+  const rangeFields = panel.locator('div.grid.grid-cols-2').filter({ hasText: '移调前最低音' }).locator(':scope > div')
   await expect(rangeFields.nth(0).locator('b')).toHaveText('C4')
   await expect(rangeFields.nth(1).locator('b')).toHaveText('C5')
   await page.getByLabel('目标音域最低音').fill('62')
@@ -340,7 +340,7 @@ test('分析目标音域、试听并另存移调版，往返导出时保留节�
   await expect(rangeFields.nth(0).locator('b')).toHaveText('D4')
   await expect(rangeFields.nth(1).locator('b')).toHaveText('D5')
   await expect(rangeFields.nth(4).locator('b')).toHaveText('0 个音符')
-  await expect(page.getByText(/原版 · 雨天散步 - 旋律 · \d+ 个音符/)).toBeVisible()
+  await expect(page.getByRole('button', { name: sourceMelody.name, exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: sourceDrums.name, exact: true })).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
 
@@ -405,7 +405,6 @@ test('全曲降调可试听、另存并在重新打开后导出，鼓轨与原�
   assert.ok(sourceDrums?.notes.length)
 
   await page.addInitScript(() => {
-    localStorage.clear()
     window.__scheduledAudioSources = 0
     const start = AudioScheduledSourceNode.prototype.start
     AudioScheduledSourceNode.prototype.start = function (...args) {
@@ -414,10 +413,11 @@ test('全曲降调可试听、另存并在重新打开后导出，鼓轨与原�
     }
   })
   await page.goto('/#/workstation')
+  await page.evaluate(() => localStorage.clear())
   await importMidiViaEditor(page, multiTrackMidiPath)
   const panel = page.locator('section[aria-labelledby="range-transpose-title"]')
   await expect(panel).toBeVisible()
-  await page.getByLabel('移调旋律轨').selectOption('all')
+  await page.getByLabel('移调有音高轨道').selectOption('all')
 
   // 极端偏移必须明确阻止试听、另存和导出，并列出具体越界音符。
   await page.getByLabel('自选移调半音数').fill('127')

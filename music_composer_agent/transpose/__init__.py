@@ -1,4 +1,4 @@
-"""在作品音符模型中分析音域并移调旋律轨。"""
+"""在作品音符模型中分析音域并移调有音高轨道。"""
 
 from .core import (
     MidiPitchOverflowError,

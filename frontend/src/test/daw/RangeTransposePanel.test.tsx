@@ -24,15 +24,15 @@ const callbacks = () => ({
 })
 
 describe('音域移调面板', () => {
-  it('显示所选旋律音域和完整适配候选，并把新乐谱交给试听、另存和导出', () => {
+  it('显示所选有音高轨道音域和完整适配候选，并把新乐谱交给试听、另存和导出', () => {
     const score = scoreWithLead([60, 72])
     const actions = callbacks()
     render(<RangeTransposePanel score={score} trackIndex={0} {...actions} />)
 
     fireEvent.change(screen.getByLabelText('目标音域最低音'), { target: { value: '62' } })
     fireEvent.change(screen.getByLabelText('目标音域最高音'), { target: { value: '74' } })
-    expect(within(screen.getByText('原曲最低音').parentElement!).getByText('C4')).toBeInTheDocument()
-    expect(within(screen.getByText('原曲最高音').parentElement!).getByText('C5')).toBeInTheDocument()
+    expect(within(screen.getByText('移调前最低音').parentElement!).getByText('C4')).toBeInTheDocument()
+    expect(within(screen.getByText('移调前最高音').parentElement!).getByText('C5')).toBeInTheDocument()
     expect(screen.getByText('1 个音符')).toBeInTheDocument()
 
     const candidate = screen.getByRole('button', { name: '+2 半音 · D4–D5' })
@@ -63,7 +63,7 @@ describe('音域移调面板', () => {
 
     fireEvent.change(screen.getByLabelText('目标音域最低音'), { target: { value: '60' } })
     fireEvent.change(screen.getByLabelText('目标音域最高音'), { target: { value: '71' } })
-    expect(screen.getByText(/旋律跨度为 24 半音，目标音域跨度为 11 半音/)).toBeInTheDocument()
+    expect(screen.getByText(/所选轨道音域跨度为 24 半音，目标音域跨度为 11 半音/)).toBeInTheDocument()
     expect(screen.getByText(/无法仅靠整体移调让所有音符落入其中/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /半音 ·/ })).not.toBeInTheDocument()
 
@@ -73,16 +73,16 @@ describe('音域移调面板', () => {
     expect(actions.onPreviewTransposed.mock.calls[0][0].tracks[0].notes.map(note => note.pitch)).toEqual([60, 84])
   })
 
-  it('不提供鼓轨作为旋律候选，也不允许选择鼓轨移调', () => {
+  it('不提供鼓轨作为有音高轨道候选，也不允许选择鼓轨移调', () => {
     const score = scoreWithLead([60, 72])
     const actions = callbacks()
     const { rerender } = render(<RangeTransposePanel score={score} trackIndex={0} {...actions} />)
     expect(screen.queryByRole('option', { name: 'Kit' })).not.toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('移调旋律轨'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('移调有音高轨道'), { target: { value: '2' } })
     expect(actions.onTrackChange).toHaveBeenCalledWith(2)
 
     rerender(<RangeTransposePanel score={score} trackIndex={3} {...actions} />)
-    expect(screen.getByText('鼓轨不参与移调，请选择旋律轨。')).toBeInTheDocument()
+    expect(screen.getByText('鼓轨不参与移调，请选择有音高的轨道。')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '试听移调版' })).not.toBeInTheDocument()
     expect(actions.onTrackChange).toHaveBeenCalledOnce()
     expect(actions.onTrackChange).toHaveBeenCalledWith(2)

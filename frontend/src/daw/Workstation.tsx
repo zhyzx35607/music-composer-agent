@@ -21,6 +21,7 @@ import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentCon
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeMidi } from './midi'
 import { parseMidi } from './midiImport'
+import { transposeChordConfig } from './rangeTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
 import { Synth, type MetronomeSettings } from './synth'

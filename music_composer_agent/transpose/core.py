@@ -142,7 +142,7 @@ def transpose_score(
         raise MidiPitchOverflowError(offset, tuple(overflow))
 
     if not selected or not any(_notes(tracks[index], index) for index in selected):
-        raise ValueError("没有可移调的含音符旋律轨")
+        raise ValueError("没有可移调的有音高轨道音符")
 
     result = deepcopy(dict(score))
     result_tracks = result["tracks"]
