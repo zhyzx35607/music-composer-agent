@@ -62,6 +62,7 @@ const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSetti
   score.tracks.map(track => ({ volume: 1, muted: track.generated_by === DRUM_ACCOMPANIMENT_GENERATOR && score.drum_accompaniment?.muted === true, solo: false })))
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || '作品'
 type AudioFormat = 'wav' | 'mp3'
+type AudioExportRange = 'all' | 'range' | 'loop'
 type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig }
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
@@ -150,8 +151,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [midiImportError, setMidiImportError] = useState('')
   const [audioExportOpen, setAudioExportOpen] = useState(Boolean(initialAudioFormat))
   const [audioExportFormat, setAudioExportFormat] = useState<AudioFormat>(initialAudioFormat ?? 'wav')
+  const [audioExportFilename, setAudioExportFilename] = useState('')
   const [audioExportTrack, setAudioExportTrack] = useState('all')
-  const [audioExportRange, setAudioExportRange] = useState<'all' | 'range'>('all')
+  const [audioExportRange, setAudioExportRange] = useState<AudioExportRange>('all')
   const [audioExportStart, setAudioExportStart] = useState('0')
   const [audioExportEnd, setAudioExportEnd] = useState('')
   const [includeAccompaniment, setIncludeAccompaniment] = useState(true)
@@ -192,6 +194,23 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   playbackScoreRef.current = playbackScore
   const barLoopTotalBars = totalBarsFor(playbackScore.total_beats, measureBeats(playbackScore.time_signature))
   const boundedBarLoop = normalizeBarRange(barLoopRange.startBar, barLoopRange.endBar, barLoopTotalBars)
+  const audioExportLoopBeats = barRangeToBeats(boundedBarLoop, measureBeats(playbackScore.time_signature), playbackScore.total_beats)
+  const audioExportLoopStart = audioExportLoopBeats.startBeat * 60 / playbackScore.tempo_bpm
+  const audioExportLoopEnd = audioExportLoopBeats.endBeat * 60 / playbackScore.tempo_bpm
+  const audioExportBaseName = filename((audioExportFilename.trim() || score.title).replace(/\.(?:wav|mp3)$/i, ''))
+  const audioExportDuration = audioExportRange === 'loop'
+    ? audioExportLoopEnd - audioExportLoopStart
+    : audioExportRange === 'range'
+      ? audioExportEnd.trim()
+        ? Math.max(0, Number(audioExportEnd) - Number(audioExportStart))
+        : Math.max(0, playbackScore.duration_seconds - Number(audioExportStart))
+      : playbackScore.duration_seconds
+  const audioExportTimeRange = () => audioExportRange === 'all' ? {} : audioExportRange === 'loop'
+    ? { startSeconds: audioExportLoopStart, endSeconds: audioExportLoopEnd }
+    : {
+      startSeconds: audioExportStart.trim() ? Number(audioExportStart) : Number.NaN,
+      endSeconds: audioExportEnd.trim() ? Number(audioExportEnd) : undefined,
+    }
   const metrics = report ?? analysis.metrics
   const chosen = selection && score.tracks[selection.track]?.notes[selection.note]
   const quantizeTrack = score.tracks[trackIndex]
@@ -208,6 +227,11 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setAudioPreview(null)
     setAudioTrackExports(current => current.length ? [] : current)
   }, [playbackScore, score.title, trackMix])
+  useEffect(() => {
+    if (audioExportRange !== 'loop') return
+    setAudioPreview(null)
+    setAudioTrackExports(current => current.length ? [] : current)
+  }, [audioExportRange, boundedBarLoop.startBar, boundedBarLoop.endBar])
   useEffect(() => {
     const bars = Math.max(1, Math.ceil(score.total_beats / measureBeats(score.time_signature)))
     setChordConfig(current => resizeChordConfig(current, bars))
@@ -782,10 +806,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       const selectedTrack = selectedIndex === undefined ? undefined : playbackScore.tracks[selectedIndex]
       const sourceScore = selectedTrack ? { ...playbackScore, tracks: [selectedTrack] } : playbackScore
       const range = buildAudioPreviewScore(sourceScore, {
-        startSeconds: audioExportRange === 'range'
-          ? (audioExportStart.trim() ? Number(audioExportStart) : Number.NaN)
-          : undefined,
-        endSeconds: audioExportRange === 'range' && audioExportEnd.trim() ? Number(audioExportEnd) : undefined,
+        ...audioExportTimeRange(),
         includeAccompaniment: selectedTrack ? true : includeAccompaniment,
       })
       const exportMix = selectedIndex === undefined
@@ -794,7 +815,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       const blob = audioExportFormat === 'wav'
         ? renderTrackMixWav(range, exportMix)
         : await renderTrackMixMp3(range, exportMix)
-      setAudioPreview({ url: URL.createObjectURL(blob), name: `${filename(score.title)}.${audioExportFormat}` })
+      setAudioPreview({ url: URL.createObjectURL(blob), name: `${audioExportBaseName}.${audioExportFormat}` })
       setAudioTrackExports([])
       notify(`${audioExportFormat.toUpperCase()} 预览已生成`)
     } catch (cause) {
@@ -807,17 +828,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setAudioExporting(true)
     const generated: { url: string; name: string; trackName: string }[] = []
     try {
-      const startSeconds = audioExportRange === 'range'
-        ? (audioExportStart.trim() ? Number(audioExportStart) : Number.NaN)
-        : undefined
-      const endSeconds = audioExportRange === 'range' && audioExportEnd.trim()
-        ? Number(audioExportEnd)
-        : undefined
       const names = playbackScore.tracks.map(track => filename(track.name))
       const duplicateNames = new Set(names.filter((name, index) => names.indexOf(name) !== index))
       const range = buildAudioPreviewScore(playbackScore, {
-        startSeconds,
-        endSeconds,
+        ...audioExportTimeRange(),
         includeAccompaniment: true,
       })
       for (const [index, track] of range.tracks.entries()) {
@@ -827,7 +841,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
         const suffix = duplicateNames.has(names[index]) ? `-轨道${index + 1}` : ''
         generated.push({
           url: URL.createObjectURL(blob),
-          name: `${filename(score.title)}-${names[index]}${suffix}.${audioExportFormat}`,
+          name: `${audioExportBaseName}-${names[index]}${suffix}.${audioExportFormat}`,
           trackName: track.name,
         })
       }
@@ -899,9 +913,13 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           </label>
         </div>
         <label className="mt-4 grid max-w-xs gap-1 text-xs font-medium text-slate-600">导出范围
-          <select aria-label="导出范围" data-testid="audio-export-range" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={audioExportRange} onChange={event => { setAudioExportRange(event.target.value as 'all' | 'range'); setAudioPreview(null); setAudioTrackExports([]) }}>
-            <option value="all">全部作品</option><option value="range">指定时间范围</option>
+          <select aria-label="导出范围" data-testid="audio-export-range" className="rounded-lg border border-slate-200 bg-white px-3 py-2" value={audioExportRange} onChange={event => { setAudioExportRange(event.target.value as AudioExportRange); setAudioPreview(null); setAudioTrackExports([]) }}>
+            <option value="all">全部作品</option><option value="loop">当前循环区间</option><option value="range">指定时间范围</option>
           </select>
+        </label>
+        {audioExportRange === 'loop' && <p className="mt-2 text-[11px] text-slate-500">使用当前循环选择：第 {boundedBarLoop.startBar} 至第 {boundedBarLoop.endBar} 小节。</p>}
+        <label className="mt-3 grid max-w-xs gap-1 text-xs font-medium text-slate-600">文件名
+          <input aria-label="音频文件名" data-testid="audio-export-filename" type="text" value={audioExportFilename} placeholder={score.title} onChange={event => { setAudioExportFilename(event.target.value); setAudioPreview(null); setAudioTrackExports([]) }} className="rounded-lg border border-slate-200 px-3 py-2" />
         </label>
         {audioExportRange === 'range' && <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-xs font-medium text-slate-600">起始时间（秒）
@@ -916,11 +934,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           <input type="checkbox" data-testid="audio-export-accompaniment" aria-label="包含伴奏轨" checked={includeAccompaniment} onChange={event => { setIncludeAccompaniment(event.target.checked); setAudioPreview(null); setAudioTrackExports([]) }} className="accent-violet-600" />
           包含伴奏轨
         </label>}
-        <p data-testid="audio-export-summary" className="mt-4 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900">时长：{audioExportRange === 'range' && audioExportStart.trim() && audioExportEnd.trim()
-          ? Math.max(0, Number(audioExportEnd) - Number(audioExportStart)).toFixed(1)
-          : audioExportRange === 'range' && audioExportStart.trim()
-            ? Math.max(0, playbackScore.duration_seconds - Number(audioExportStart)).toFixed(1)
-            : playbackScore.duration_seconds.toFixed(1)} 秒 · 格式：{audioExportFormat.toUpperCase()}</p>
+        <p data-testid="audio-export-summary" className="mt-4 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900">时长：{audioExportDuration.toFixed(1)} 秒 · 格式：{audioExportFormat.toUpperCase()}</p>
         {audioPreview && <div className="mt-4 rounded-xl border border-slate-200 p-3">
           <audio data-testid="audio-preview-player" aria-label="音频预览" controls src={audioPreview.url} className="w-full" />
           <a data-testid="audio-preview-download" href={audioPreview.url} download={audioPreview.name} className="mt-3 inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700">

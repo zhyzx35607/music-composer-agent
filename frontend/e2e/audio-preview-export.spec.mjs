@@ -33,20 +33,37 @@ function inspectWav(bytes) {
   }
 }
 
-async function downloadPreview(page) {
-  await page.getByRole('button', { name: '导出音频', exact: true }).click()
+async function downloadPreview(page, { format = 'wav', range = 'all', filename, start, end } = {}) {
   const dialog = page.getByRole('dialog', { name: '导出音频' })
-  await dialog.getByLabel('文件格式').selectOption('wav')
+  const player = page.getByTestId('audio-preview-player')
+  const previousPreview = await player.isVisible() ? await player.getAttribute('src') : null
+  if (!(await dialog.isVisible())) await page.getByRole('button', { name: '导出音频', exact: true }).click()
+  await dialog.getByLabel('文件格式').selectOption(format)
+  await dialog.getByTestId('audio-export-range').selectOption(range)
+  if (filename !== undefined) await dialog.getByLabel('音频文件名').fill(filename)
+  if (start !== undefined) await dialog.getByLabel('起始时间（秒）').fill(String(start))
+  if (end !== undefined) await dialog.getByLabel('结束时间（秒）').fill(String(end))
   await dialog.getByTestId('audio-export-confirm').click()
-  await expect(page.getByTestId('audio-preview-player')).toBeVisible()
+  await expect(player).toBeVisible()
+  if (previousPreview) await expect(player).not.toHaveAttribute('src', previousPreview)
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByTestId('audio-preview-download').click(),
   ])
-  return readFile(await download.path())
+  return {
+    bytes: await readFile(await download.path()),
+    filename: download.suggestedFilename(),
+  }
 }
 
-test('原创作品可导出、试听完整或指定范围的伴奏 WAV', async ({ page }) => {
+function inspectMp3(bytes) {
+  assert.ok(bytes.length > 1_000, 'MP3 export should contain encoded audio frames')
+  const firstFrame = bytes.findIndex((byte, index) =>
+    byte === 0xff && index + 1 < bytes.length && (bytes[index + 1] & 0xe0) === 0xe0)
+  assert.notEqual(firstFrame, -1, 'MP3 export should contain an MPEG audio frame')
+}
+
+test('原创作品可导出、试听整曲与循环区间 WAV/MP3', async ({ page }) => {
   test.setTimeout(90_000)
   await page.goto('/#/workstation')
   await page.getByLabel('打开乐谱或版本记录').setInputFiles(examplePath)
@@ -55,8 +72,9 @@ test('原创作品可导出、试听完整或指定范围的伴奏 WAV', async (
   await page.getByRole('button', { name: '重新生成轨道', exact: true }).click()
   await expect(page.getByRole('button', { name: '独奏 钢琴和弦伴奏', exact: true })).toBeVisible()
 
-  const fullBytes = await downloadPreview(page)
-  const full = inspectWav(fullBytes)
+  const fullExport = await downloadPreview(page, { filename: '雨后完整分享.wav' })
+  expect(fullExport.filename).toBe('雨后完整分享.wav')
+  const full = inspectWav(fullExport.bytes)
   expect(full.channels).toBe(1)
   expect(full.sampleRate).toBe(22_050)
   expect(full.duration).toBeGreaterThan(10.7)
@@ -70,17 +88,30 @@ test('原创作品可导出、试听完整或指定范围的伴奏 WAV', async (
   await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBeGreaterThan(0.15)
   await player.evaluate(audio => audio.pause())
 
-  const dialog = page.getByRole('dialog', { name: '导出音频' })
-  await dialog.getByTestId('audio-export-range').selectOption('range')
-  await dialog.getByLabel('起始时间（秒）').fill('2')
-  await dialog.getByLabel('结束时间（秒）').fill('6')
-  await dialog.getByTestId('audio-export-confirm').click()
-  await expect(page.getByTestId('audio-preview-player')).toBeVisible()
-  const [rangeDownload] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByTestId('audio-preview-download').click(),
-  ])
-  const range = inspectWav(await readFile(await rangeDownload.path()))
+  // Export the selected second and third bars in both formats, using user-entered names.
+  await page.getByLabel('循环起始小节').fill('2')
+  await page.getByLabel('循环结束小节').fill('3')
+  const loopWavExport = await downloadPreview(page, { format: 'wav', range: 'loop', filename: '雨后循环.wav' })
+  expect(loopWavExport.filename).toBe('雨后循环.wav')
+  const loopWav = inspectWav(loopWavExport.bytes)
+  expect(loopWav.duration).toBeGreaterThan(5.5)
+  expect(loopWav.duration).toBeLessThan(5.7)
+  expect(loopWav.peak).toBeGreaterThan(100)
+
+  const loopMp3Export = await downloadPreview(page, { format: 'mp3', range: 'loop', filename: '雨后循环试听.mp3' })
+  expect(loopMp3Export.filename).toBe('雨后循环试听.mp3')
+  inspectMp3(loopMp3Export.bytes)
+  await expect.poll(() => player.evaluate(audio => audio.duration)).toBeGreaterThan(5.5)
+  await expect.poll(() => player.evaluate(audio => audio.duration)).toBeLessThan(5.9)
+  await player.evaluate(audio => audio.play())
+  await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBeGreaterThan(0.15)
+  await player.evaluate(audio => audio.pause())
+
+  const rangeExport = await downloadPreview(page, {
+    range: 'range', filename: '雨后指定片段.wav', start: 2, end: 6,
+  })
+  expect(rangeExport.filename).toBe('雨后指定片段.wav')
+  const range = inspectWav(rangeExport.bytes)
   expect(range.duration).toBeGreaterThan(4.25)
   expect(range.duration).toBeLessThan(4.4)
   expect(range.peak).toBeGreaterThan(100)
