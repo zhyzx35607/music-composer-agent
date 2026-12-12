@@ -73,9 +73,9 @@ async function timelineHits(timeline) {
   const markers = await timeline.getByRole('listitem').all()
   return Promise.all(markers.map(async marker => {
     const label = await marker.getAttribute('aria-label')
-    const match = /^(Kick|Snare|Closed hat) at (\d+\.\d{2}) beats$/.exec(label ?? '')
+    const match = /^(底鼓|军鼓|闭合踩镲)，第 (\d+\.\d{2}) 拍$/.exec(label ?? '')
     assert.ok(match, `unexpected timeline marker: ${label}`)
-    return { pitch: { Kick: 36, Snare: 38, 'Closed hat': 42 }[match[1]], beat: Number(match[2]) }
+    return { pitch: { 底鼓: 36, 军鼓: 38, 闭合踩镲: 42 }[match[1]], beat: Number(match[2]) }
   }))
 }
 
@@ -88,21 +88,23 @@ test('records, previews, saves, reopens, exports, and auditions a tapped drum lo
       sessionStorage.setItem('tap-rhythm-smoke-initialized', 'true')
     }
     window.__scheduledAudioSources = 0
-    const start = AudioScheduledSourceNode.prototype.start
-    AudioScheduledSourceNode.prototype.start = function (...args) {
-      window.__scheduledAudioSources++
-      return Reflect.apply(start, this, args)
+    for (const Source of [OscillatorNode, AudioBufferSourceNode]) {
+      const start = Source.prototype.start
+      Source.prototype.start = function (...args) {
+        window.__scheduledAudioSources++
+        return Reflect.apply(start, this, args)
+      }
     }
   })
 
   await page.goto('/#/workstation')
-  const recorder = page.getByRole('region', { name: 'Tap rhythm recorder' })
+  const recorder = page.getByRole('region', { name: '节奏录制器' })
   await expect(recorder).toBeVisible()
-  await page.getByLabel('Rhythm tempo BPM', { exact: true }).fill('120')
-  await page.getByLabel('Loop length', { exact: true }).selectOption('2')
-  await page.getByLabel('Count-in', { exact: true }).selectOption('1')
-  await page.getByLabel('Quantization', { exact: true }).selectOption('sixteenth')
-  const retainOriginal = page.getByLabel('Retain original timing', { exact: true })
+  await page.getByLabel('节奏速度 BPM', { exact: true }).fill('120')
+  await page.getByLabel('循环长度', { exact: true }).selectOption('2')
+  await page.getByLabel('预备拍', { exact: true }).selectOption('1')
+  await page.getByLabel('量化', { exact: true }).selectOption('sixteenth')
+  const retainOriginal = page.getByLabel('保留原始时值', { exact: true })
   await expect(retainOriginal).not.toBeChecked()
 
   const recordStatus = recorder.locator('[aria-live="polite"]')
@@ -111,11 +113,11 @@ test('records, previews, saves, reopens, exports, and auditions a tapped drum lo
     new MutationObserver(() => window.__tapRhythmStatuses.push(element.textContent ?? ''))
       .observe(element, { childList: true, subtree: true, characterData: true })
   })
-  await page.getByRole('button', { name: 'Record', exact: true }).click()
-  await expect(recordStatus).toHaveText(/Count-in|Recording/)
-  await expect(recordStatus).toHaveText('Recording · tap A / S / H', { timeout: 5_000 })
+  await page.getByRole('button', { name: '录制', exact: true }).click()
+  await expect(recordStatus).toHaveText(/预备拍|录制中/)
+  await expect(recordStatus).toHaveText('录制中 · 按 A / S / H', { timeout: 5_000 })
   const observedStatuses = await page.evaluate(() => window.__tapRhythmStatuses)
-  assert.ok(observedStatuses.some(status => status.startsWith('Count-in · ')), 'recording should show its count-in')
+  assert.ok(observedStatuses.some(status => status.startsWith('预备拍 · ')), 'recording should show its count-in')
   // Schedule real window keydown events; the app's A/S/H listener records each tap.
   await page.evaluate(() => {
     const presses = [[40, 'a'], [560, 's'], [1060, 'h'], [1770, 'a']]
@@ -125,10 +127,10 @@ test('records, previews, saves, reopens, exports, and auditions a tapped drum lo
       })), delay)
     }
   })
-  await expect(recordStatus).toHaveText('Ready', { timeout: 5_000 })
+  await expect(recordStatus).toHaveText('就绪', { timeout: 5_000 })
 
-  const originalTimeline = recorder.getByRole('list', { name: 'Original taps' })
-  const quantizedTimeline = recorder.getByRole('list', { name: 'After sixteenth quantization' })
+  const originalTimeline = recorder.getByRole('list', { name: '原始节奏' })
+  const quantizedTimeline = recorder.getByRole('list', { name: '量化后（十六分音符）' })
   await expect(originalTimeline.getByRole('listitem')).toHaveCount(4)
   await expect(quantizedTimeline.getByRole('listitem')).toHaveCount(4)
   const originalHits = await timelineHits(originalTimeline)
@@ -136,26 +138,26 @@ test('records, previews, saves, reopens, exports, and auditions a tapped drum lo
   assert.deepEqual(originalHits.map(hit => hit.pitch).sort(), [36, 36, 38, 42])
   assert.ok(quantizedHits.some(hit => !originalHits.some(original => original.pitch === hit.pitch && original.beat === hit.beat)),
     'quantized preview should show at least one moved tap')
-  const originalSnare = await originalTimeline.getByRole('listitem', { name: /^Snare at / }).getAttribute('aria-label')
-  assert.match(originalSnare ?? '', /^Snare at \d+\.\d{2} beats$/)
+  const originalSnare = await originalTimeline.getByRole('listitem', { name: /^军鼓，第 / }).getAttribute('aria-label')
+  assert.match(originalSnare ?? '', /^军鼓，第 \d+\.\d{2} 拍$/)
 
   await retainOriginal.check()
-  await expect(recorder.getByText('Adding captured timing as tapped.')).toBeVisible()
+  await expect(recorder.getByText('将按录制时值添加。')).toBeVisible()
   await retainOriginal.uncheck()
-  await expect(recorder.getByText('Adding sixteenth-note quantized timing.')).toBeVisible()
+  await expect(recorder.getByText('将添加十六分音符量化的节奏。')).toBeVisible()
 
   let scheduledBefore = await page.evaluate(() => window.__scheduledAudioSources)
-  await page.getByRole('button', { name: 'Preview original loop' }).click()
-  await expect(recorder.getByText('Previewing loop')).toBeVisible()
+  await page.getByRole('button', { name: '试听原始循环' }).click()
+  await expect(recorder.getByText('正在试听循环')).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(scheduledBefore)
   scheduledBefore = await page.evaluate(() => window.__scheduledAudioSources)
-  await page.getByRole('button', { name: 'Preview quantized loop' }).click()
+  await page.getByRole('button', { name: '试听量化循环' }).click()
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(scheduledBefore)
 
-  await page.getByRole('button', { name: 'Add loop to arrangement' }).click()
+  await page.getByRole('button', { name: '添加循环到编曲' }).click()
   await expect(page.getByRole('button', { name: 'Kit', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: '保存作品' }).click()
-  await expect(page.getByRole('status')).toContainText('作品已保存')
+  await expect(page.getByText('作品已保存到此浏览器', { exact: true })).toBeVisible()
   const savedProject = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project') ?? 'null'))
   assert.ok(savedProject)
   const savedScore = savedProject.score
@@ -192,12 +194,12 @@ test('records, previews, saves, reopens, exports, and auditions a tapped drum lo
   assert.deepEqual(exportedTaps, expectedExportedTaps)
 
   await page.getByLabel('上传旋律 MIDI').setInputFiles(await download.path())
-  const importedTrack = page.getByLabel('Melody track', { exact: true })
-  const drumOption = (await importedTrack.locator('option').allTextContents()).find(option => /^Kit \(\d+ notes\) · drums$/.test(option))
+  const importedTrack = page.getByLabel('旋律轨道', { exact: true })
+  const drumOption = (await importedTrack.locator('option').allTextContents()).find(option => /^Kit（\d+ 个音符） · 鼓轨$/.test(option))
   assert.ok(drumOption, 'exported MIDI should reopen with its percussion track mapped to channel 10')
   await importedTrack.selectOption({ label: drumOption })
   scheduledBefore = await page.evaluate(() => window.__scheduledAudioSources)
-  await page.getByRole('button', { name: 'Play melody preview' }).click()
-  await expect(page.getByRole('button', { name: 'Pause melody preview' })).toBeVisible()
+  await page.getByRole('button', { name: '试听旋律' }).click()
+  await expect(page.getByRole('button', { name: '暂停试听旋律' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(scheduledBefore)
 })

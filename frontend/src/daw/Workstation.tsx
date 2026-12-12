@@ -152,6 +152,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [pendingMidiScore, setPendingMidiScore] = useState<Score | null>(null)
   const [pendingMidiTrack, setPendingMidiTrack] = useState(0)
   const [midiImportError, setMidiImportError] = useState('')
+  const [variationsSourceVersion, setVariationsSourceVersion] = useState(0)
   const [audioExportOpen, setAudioExportOpen] = useState(Boolean(initialAudioFormat))
   const [audioExportFormat, setAudioExportFormat] = useState<AudioFormat>(initialAudioFormat ?? 'wav')
   const [audioExportFilename, setAudioExportFilename] = useState('')
@@ -679,6 +680,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       if (file.name.toLowerCase().includes('lineage')) { setImported(parseLineage(parsed)); notify('版本记录已载入') }
       else {
         const loaded = parseScore(parsed)
+        setVariationsSourceVersion(version => version + 1)
         commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); setChordSourceTrackIndex(firstMelodyTrack(loaded)); notify('作品已载入')
       }
       setError('')
@@ -703,6 +705,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     if (!loaded || !selectedTrack) return
     stop()
     commit(loaded)
+    setVariationsSourceVersion(version => version + 1)
     setChordConfig(defaultChordAccompaniment(loaded))
     setTrackMix(defaultMixFor(loaded))
     setArrangement(emptyArrangement())
@@ -755,6 +758,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
         ? project.selected_track : 0
       stop()
       commit(next)
+      setVariationsSourceVersion(version => version + 1)
       setTrackMix(normalizeTrackMixSettings(next, project.track_mix ?? defaultMixFor(next)))
       setArrangement(nextArrangement)
       setChordConfig(nextChordConfig)
@@ -1080,7 +1084,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
         </div>}
       </section>}
       <div ref={variationsRef}>
-        <VariationsPanel ref={variationsImportRef} initialScore={score} onImported={(loaded, index) => {
+        <VariationsPanel key={variationsSourceVersion} ref={variationsImportRef} initialScore={score} onImported={(loaded, index) => {
           stop(); commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setChordSourceTrackIndex(index); setReport(null); notify('MIDI 旋律已载入')
         }} />
       </div>

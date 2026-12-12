@@ -213,7 +213,7 @@ test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ pa
   await page.getByRole('button', { name: '停止播放', exact: true }).click()
 
   await page.getByRole('button', { name: '保存作品' }).click()
-  await expect(page.getByRole('status')).toContainText('作品已保存')
+  await expect(page.getByText('作品已保存到此浏览器', { exact: true })).toBeVisible()
   const savedProject = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project') ?? 'null'))
   expect(savedProject).toBeTruthy()
   const editedSavedNote = savedProject.score.tracks[savedProject.selected_track].notes.find((note) => note.start === originalNote.tick / sourceMidi.division)
