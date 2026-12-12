@@ -79,6 +79,14 @@ const expectedNotes = (track, division) => track.notes.map(note => ({
 
 test('按小节生成柱式与分解和弦，试听、保存重开并导出多轨 MIDI', async ({ page }) => {
   test.setTimeout(120_000)
+  const browserErrors = []
+  page.on('console', message => {
+    if (message.type() === 'error') browserErrors.push(`console.error: ${message.text()}`)
+  })
+  page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`))
+  page.on('response', response => {
+    if (response.status() >= 500) browserErrors.push(`HTTP ${response.status()}: ${response.url()}`)
+  })
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('chord-accompaniment-smoke-initialized')) {
       localStorage.clear()
@@ -110,6 +118,9 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   for (let index = 0; index < progression.length; index++) {
     await expect(panel.getByLabel(`第 ${index + 1} 小节和弦`)).toHaveValue(progression[index])
   }
+  const loopToggle = page.getByTestId('bar-loop-toggle')
+  await loopToggle.click()
+  await expect(loopToggle).toHaveAttribute('aria-pressed', 'true')
 
   let scheduled = await page.evaluate(() => window.__chordAudioStarts)
   await panel.getByRole('button', { name: '生成并试听' }).click()
@@ -192,5 +203,6 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
     assert.deepEqual(midiNotes(exported.tracks.find(value => value.name === track.name)), expectedNotes(track, exported.division),
       `the original ${track.name} track remains intact`)
   }
+  assert.deepEqual(browserErrors, [], 'the real workstation has no console errors, page errors, or HTTP 5xx responses')
   if (process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT)
 })

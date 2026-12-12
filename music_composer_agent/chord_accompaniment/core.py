@@ -63,6 +63,8 @@ def parse_chord(symbol: str) -> Chord:
         "m7": (0, 3, 7, 10), "min7": (0, 3, 7, 10), "minor7": (0, 3, 7, 10),
         "7": (0, 4, 7, 10), "maj7": (0, 4, 7, 11), "major7": (0, 4, 7, 11),
     }.get(suffix, (0, 4, 7))
+    if quality == "M7":
+        intervals = (0, 4, 7, 11)
     return Chord(token, root, intervals)
 
 
@@ -210,10 +212,14 @@ def compose_midi(
     octave: int = 4,
 ) -> Path:
     """载入现有 MIDI，保留原轨并写入独立和弦轨。"""
-    source = read_midi(melody_path)
+    input_path = Path(melody_path)
+    destination = Path(output_path)
+    if input_path.resolve() == destination.resolve():
+        raise ValueError("输出路径不能覆盖输入 MIDI 文件")
+    source = read_midi(input_path)
     bar_beats = _beats_per_bar(meter)
     last_beat = max(note.end for track in source.tracks for note in track.notes) / source.ticks_per_beat
     bars = max(1, math.ceil(last_beat / bar_beats))
     progression = default_progression(key, bars) if chords is None else chords
     result = add_chord_track(source, progression, style=style, meter=meter, octave=octave)
-    return write_midi(result, output_path)
+    return write_midi(result, destination)

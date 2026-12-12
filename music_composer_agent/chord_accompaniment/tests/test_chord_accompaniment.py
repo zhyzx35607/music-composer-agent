@@ -18,6 +18,8 @@ EXAMPLE = Path(__file__).parents[3] / "examples" / "piano_roll" / "short-melody.
 def test_chord_spelling_defaults_and_rhythm_alignment() -> None:
     assert parse_chord("Am").intervals == (0, 3, 7)
     assert parse_chord("G7").intervals == (0, 4, 7, 10)
+    assert parse_chord("CM7").intervals == (0, 4, 7, 11)
+    assert parse_chord("Cm7").intervals == (0, 3, 7, 10)
     assert default_progression("C major", 8) == ("C", "G", "Am", "F", "C", "G", "Am", "F")
 
     block = generate_notes(["C", "Am"], style="block", meter="3/4", octave=4)
@@ -51,6 +53,17 @@ def test_multitrack_export_keeps_source_melody_and_adds_aligned_piano_part(tmp_p
     assert [note.start for note in accompaniment.notes[:8]] == [0, 240, 480, 720, 960, 1200, 1440, 1680]
     source_channels = {note.channel for track in original.tracks for note in track.notes}
     assert {note.channel for note in accompaniment.notes}.isdisjoint(source_channels)
+
+
+def test_compose_midi_rejects_overwriting_input(tmp_path: Path) -> None:
+    source = tmp_path / "source.mid"
+    source.write_bytes(EXAMPLE.read_bytes())
+    original = source.read_bytes()
+
+    with pytest.raises(ValueError, match="覆盖输入"):
+        compose_midi(source, source, "C")
+
+    assert source.read_bytes() == original
 
 
 def test_rejects_unsupported_chords_styles_and_registers() -> None:
