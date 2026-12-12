@@ -93,6 +93,15 @@ function notesInBar(track, startTick, endTick) {
   return track.notes.filter(note => note.tick >= startTick && note.tick < endTick)
 }
 
+function rhythmInBar(track, barIndex, barTicks) {
+  const startTick = barIndex * barTicks
+  const endTick = startTick + barTicks
+  return notesInBar(track, startTick, endTick).map(note => [
+    note.tick - startTick,
+    Math.min(note.duration, endTick - note.tick),
+  ])
+}
+
 function inspectWav(bytes) {
   assert.equal(bytes.toString('ascii', 0, 4), 'RIFF')
   assert.equal(bytes.toString('ascii', 8, 12), 'WAVE')
@@ -152,38 +161,83 @@ test('保存并应用命名节奏型，试听所选乐句并导出有效 WAV', a
   const melody = initialMidi.tracks.find(track => track.name === 'Morning Sketch - Melody')
   assert.ok(melody?.notes.length, 'example MIDI should contain an editable melody')
   const barTicks = initialMidi.division * 4
-  const sourceNotes = notesInBar(melody, 0, barTicks)
-  const targetNotesBefore = notesInBar(melody, barTicks, barTicks * 2)
+  const sourceBarIndex = 0
+  const targetBarIndex = 1
+  const sourceNotes = notesInBar(melody, sourceBarIndex * barTicks, (sourceBarIndex + 1) * barTicks)
+  const originalTargetNotes = notesInBar(melody, targetBarIndex * barTicks, (targetBarIndex + 1) * barTicks)
+  const sourceRhythm = rhythmInBar(melody, sourceBarIndex, barTicks)
   expect(sourceNotes).toHaveLength(8)
-  expect(targetNotesBefore).toHaveLength(sourceNotes.length)
+  expect(originalTargetNotes).toHaveLength(sourceNotes.length)
 
-  const patternPanel = page.locator('section').filter({
-    has: page.getByRole('heading', { name: '个人节奏型', exact: true }),
-  })
+  const targetNote = originalTargetNotes[0]
+  const canvas = page.getByRole('img', { name: '所选轨道钢琴卷帘' })
+  const noteX = 58 + (targetNote.tick / initialMidi.division) * 30 + 1
+  const highestPitch = Math.max(84, ...melody.notes.map(note => note.pitch))
+  const noteY = 30 + (highestPitch - targetNote.pitch) * 18 + 9
+  await canvas.scrollIntoViewIfNeeded()
+  console.log('rhythm selection debug', targetNote, { noteX, noteY, highestPitch }, await canvas.evaluate(element => {
+    const rect = element.getBoundingClientRect()
+    return { rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      canvas: { width: element.width, height: element.height },
+      parents: [element.parentElement, element.parentElement?.parentElement].map(parent => parent && ({
+        scrollLeft: parent.scrollLeft, scrollWidth: parent.scrollWidth, clientWidth: parent.clientWidth,
+      })) }
+  }))
+  await canvas.evaluate((element, targetX) => {
+    let parent = element.parentElement
+    while (parent && parent.scrollWidth <= parent.clientWidth) parent = parent.parentElement
+    if (parent) parent.scrollLeft = Math.max(0, Math.min(
+      parent.scrollWidth - parent.clientWidth,
+      targetX - parent.clientWidth / 2,
+    ))
+  }, noteX)
+  await canvas.click({ position: { x: noteX, y: noteY }, force: true })
+  const noteDuration = page.getByLabel('音符时值')
+  await expect(noteDuration).toBeVisible()
+  const editedTargetDuration = targetNote.duration / initialMidi.division === 0.25 ? 0.5 : 0.25
+  await noteDuration.evaluate((element, duration) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    setter?.call(element, String(duration))
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  }, editedTargetDuration)
+  await expect(noteDuration).toHaveValue(String(editedTargetDuration))
+
+  const beforeApplyMidi = await exportMidi(page)
+  const beforeApplyMelody = beforeApplyMidi.tracks.find(track => track.name === 'Morning Sketch - Melody')
+  assert.ok(beforeApplyMelody)
+  const targetNotesBefore = notesInBar(beforeApplyMelody, targetBarIndex * barTicks, (targetBarIndex + 1) * barTicks)
+  expect(targetNotesBefore).toHaveLength(sourceNotes.length)
+  expect(sourceRhythm).not.toEqual(rhythmInBar(beforeApplyMelody, targetBarIndex, barTicks))
+
+  const patternPanel = page.getByTestId('rhythm-patterns-panel')
   await expect(patternPanel).toHaveCount(1)
-  await patternPanel.getByLabel('起始小节').fill('1')
-  await patternPanel.getByLabel('结束小节').fill('1')
+  await patternPanel.getByLabel('起始小节').fill(String(sourceBarIndex + 1))
+  await patternPanel.getByLabel('结束小节').fill(String(sourceBarIndex + 1))
   await patternPanel.getByLabel('节奏型名称').fill('Smoke melody rhythm')
   await patternPanel.getByRole('button', { name: '命名并保存当前范围节奏', exact: true }).click()
 
   const personalPatterns = patternPanel.getByLabel('选择个人节奏型')
   await expect(personalPatterns.locator('option', { hasText: 'Smoke melody rhythm' })).toHaveCount(1)
   await personalPatterns.selectOption({ label: 'Smoke melody rhythm' })
-  await patternPanel.getByLabel('起始小节').fill('2')
-  await patternPanel.getByLabel('结束小节').fill('2')
+  await patternPanel.getByLabel('起始小节').fill(String(targetBarIndex + 1))
+  await patternPanel.getByLabel('结束小节').fill(String(targetBarIndex + 1))
   await patternPanel.getByRole('button', { name: '应用到范围', exact: true }).click()
 
   const updatedMidi = await exportMidi(page)
   const updatedMelody = updatedMidi.tracks.find(track => track.name === 'Morning Sketch - Melody')
   assert.ok(updatedMelody)
-  const sourcePattern = notesInBar(updatedMelody, 0, barTicks)
-  const targetNotesAfter = notesInBar(updatedMelody, barTicks, barTicks * 2)
+  const sourcePattern = notesInBar(updatedMelody, sourceBarIndex * barTicks, (sourceBarIndex + 1) * barTicks)
+  const targetNotesAfter = notesInBar(updatedMelody, targetBarIndex * barTicks, (targetBarIndex + 1) * barTicks)
+  const targetStartTick = targetBarIndex * barTicks
   expect(targetNotesAfter).toHaveLength(targetNotesBefore.length)
   expect(targetNotesAfter.map(note => [note.pitch, note.velocity])).toEqual(
     targetNotesBefore.map(note => [note.pitch, note.velocity]),
   )
-  expect(targetNotesAfter.map(note => note.tick - barTicks)).toEqual(
-    sourcePattern.map(note => note.tick),
+  expect(targetNotesAfter.map(note => note.tick - targetStartTick)).toEqual(
+    sourcePattern.map(note => note.tick - sourceBarIndex * barTicks),
+  )
+  expect(targetNotesAfter.map(note => note.duration)).toEqual(
+    sourceRhythm.map(([, duration]) => duration),
   )
 
   const sourcesBeforeAudition = await page.evaluate(() => window.__scheduledAudioSources)
