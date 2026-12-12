@@ -137,6 +137,12 @@ async function importMidiViaEditor(page, filePath, trackName) {
 
 test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ page }) => {
   test.setTimeout(180_000)
+  const consoleErrors = []
+  const pageErrors = []
+  const serverErrors = []
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()) })
+  page.on('pageerror', error => pageErrors.push(error.message))
+  page.on('response', response => { if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`) })
   const sourceBytes = await readFile(multiTrackMidiPath)
   const sourceMidi = inspectMidi(sourceBytes)
   const sourceMelody = sourceMidi.tracks.find((track) => track.name === '雨天散步 - 旋律')
@@ -248,9 +254,33 @@ test('导入、编辑、试听、保存重开并导出 MIDI 旋律', async ({ pa
   expect(editedNote).toBeTruthy()
   expect(editedNote.duration).toBe(Math.round(editedDuration * sourceMidi.division))
 
-  await importMidiViaEditor(page, await download.path(), sourceMelody.name)
+  await page.getByRole('button', { name: '保存版本', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]').length)).toBe(1)
+  const savedRevision = (await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]')))[0]
+  expect(savedRevision.score.tracks.map(track => track.name)).toEqual(sourceMidi.tracks.filter(track => track.notes.length).map(track => track.name))
+  const revisionMelody = savedRevision.score.tracks.find(track => track.name === sourceMelody.name)
+  expect(revisionMelody.notes).toHaveLength(sourceMelody.notes.length)
+  expect(revisionMelody.notes.find(note => note.start === originalNote.tick / sourceMidi.division))
+    .toMatchObject({ pitch: originalNote.pitch, duration: editedDuration })
+
+  await page.reload()
+  const versionTree = page.locator('section').filter({ has: page.getByRole('heading', { name: '版本树' }) })
+  await versionTree.getByRole('button', { name: new RegExp(savedRevision.title) }).click()
+  await versionTree.getByRole('button', { name: '恢复到编辑器' }).click()
+  const [reopenedDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
+  ])
+  const reopenedMidi = inspectMidi(await readFile(await reopenedDownload.path()))
+  expect(trackMetadata(reopenedMidi)).toEqual(trackMetadata(exportedMidi))
+  expect(reopenedMidi.tracks.map(noteEvents)).toEqual(exportedMidi.tracks.map(noteEvents))
+
+  await importMidiViaEditor(page, await reopenedDownload.path(), sourceMelody.name)
   await expect(page.getByRole('button', { name: sourceMelody.name, exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: '所选轨道钢琴卷帘' })).toBeVisible()
+  expect(consoleErrors).toEqual([])
+  expect(pageErrors).toEqual([])
+  expect(serverErrors).toEqual([])
 })
 
 test('分析目标音域、试听并另存移调版，往返导出时保留节奏力度与鼓轨', async ({ page }) => {

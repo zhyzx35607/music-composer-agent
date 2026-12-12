@@ -181,8 +181,7 @@ def import_midi_track(
     numerator, denominator = (int(part) for part in meter.split("/"))
     beats_per_bar = numerator * 4 / denominator
     total_beats = max(1, end_beat, 5 * tempo / 60)
-    total_beats = (int((total_beats + beats_per_bar - 1e-9) // beats_per_bar) +
-                   (1 if total_beats % beats_per_bar > 1e-9 else 0)) * beats_per_bar
+    total_beats = int((total_beats + beats_per_bar - 1e-9) // beats_per_bar) * beats_per_bar
     base_title = title or selected["name"]
     if base_title.lower().endswith((".mid", ".midi")):
         base_title = base_title.rsplit(".", 1)[0]

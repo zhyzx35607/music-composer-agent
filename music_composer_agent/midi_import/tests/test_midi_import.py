@@ -37,6 +37,7 @@ def test_import_selected_track_produces_editable_score_and_original_midi_chunks(
     score = import_midi_track(_example(), track_index=1)
 
     assert score["tempo_bpm"] == 100
+    assert score["total_beats"] == 12
     assert score["tracks"][0]["name"] == "Melody"
     assert score["tracks"][0]["notes"] == [
         {"pitch": 60, "start": 0, "duration": 0.5, "velocity": 90},
