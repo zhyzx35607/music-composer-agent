@@ -56,6 +56,22 @@ async function downloadPreview(page, { format = 'wav', range = 'all', filename, 
   }
 }
 
+async function replayDownloadedAudio(page, bytes, format, minimumDuration) {
+  const player = page.getByTestId('audio-preview-player')
+  const encodedAudio = bytes.toString('base64')
+  await player.evaluate((audio, { encoded, mimeType }) => {
+    const binary = atob(encoded)
+    const data = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index++) data[index] = binary.charCodeAt(index)
+    audio.src = URL.createObjectURL(new Blob([data], { type: mimeType }))
+    audio.load()
+  }, { encoded: encodedAudio, mimeType: format === 'mp3' ? 'audio/mpeg' : 'audio/wav' })
+  await expect.poll(() => player.evaluate(audio => audio.duration)).toBeGreaterThan(minimumDuration)
+  await player.evaluate(audio => audio.play())
+  await expect.poll(() => player.evaluate(audio => audio.currentTime)).toBeGreaterThan(0.15)
+  await player.evaluate(audio => audio.pause())
+}
+
 function inspectMp3(bytes) {
   assert.ok(bytes.length > 1_000, 'MP3 export should contain encoded audio frames')
   const firstFrame = bytes.findIndex((byte, index) =>
@@ -65,8 +81,22 @@ function inspectMp3(bytes) {
 
 test('原创作品可导出、试听整曲与循环区间 WAV/MP3', async ({ page }) => {
   test.setTimeout(90_000)
+  await page.addInitScript(() => {
+    window.__scheduledAudioSources = 0
+    const start = AudioScheduledSourceNode.prototype.start
+    AudioScheduledSourceNode.prototype.start = function (...args) {
+      window.__scheduledAudioSources++
+      return Reflect.apply(start, this, args)
+    }
+  })
   await page.goto('/#/workstation')
   await page.getByLabel('打开乐谱或版本记录').setInputFiles(examplePath)
+
+  const sourcesBeforeAudition = await page.evaluate(() => window.__scheduledAudioSources)
+  await page.getByRole('button', { name: '播放作品', exact: true }).click()
+  await expect(page.getByRole('button', { name: '暂停播放', exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(sourcesBeforeAudition)
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
 
   // Create a real, editable chord accompaniment from the work's existing melody.
   await page.getByRole('button', { name: '重新生成轨道', exact: true }).click()
@@ -81,6 +111,7 @@ test('原创作品可导出、试听整曲与循环区间 WAV/MP3', async ({ pag
   expect(full.duration).toBeLessThan(10.9)
   expect(full.peak).toBeGreaterThan(100)
   expect(full.rms).toBeGreaterThan(1)
+  await replayDownloadedAudio(page, fullExport.bytes, 'wav', 10.7)
 
   const player = page.getByTestId('audio-preview-player')
   await expect(player).toBeVisible()
@@ -101,6 +132,7 @@ test('原创作品可导出、试听整曲与循环区间 WAV/MP3', async ({ pag
   const loopMp3Export = await downloadPreview(page, { format: 'mp3', range: 'loop', filename: '雨后循环试听.mp3' })
   expect(loopMp3Export.filename).toBe('雨后循环试听.mp3')
   inspectMp3(loopMp3Export.bytes)
+  await replayDownloadedAudio(page, loopMp3Export.bytes, 'mp3', 5.5)
   await expect.poll(() => player.evaluate(audio => audio.duration)).toBeGreaterThan(5.5)
   await expect.poll(() => player.evaluate(audio => audio.duration)).toBeLessThan(5.9)
   await player.evaluate(audio => audio.play())
