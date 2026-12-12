@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
+from itertools import pairwise
 from math import isfinite
 from typing import Any
 
@@ -37,7 +38,7 @@ class RhythmPattern:
 
 def _beat(value: Any, label: str, *, allow_zero: bool) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{label} must be a finite number")
+        raise TypeError(f"{label} must be a finite number")
     try:
         result = float(value)
     except OverflowError as exc:
@@ -93,7 +94,10 @@ def validate_rhythm_pattern(pattern: RhythmPattern | Mapping[str, Any]) -> Rhyth
     events = tuple(_event(raw) for raw in raw_events)
     if events[0].start != 0:
         raise ValueError("the first pattern event must start at beat zero")
-    if any(current.start < previous.start for previous, current in zip(events, events[1:])):
+    if any(
+        current.start < previous.start
+        for previous, current in pairwise(events)
+    ):
         raise ValueError("pattern events must be ordered by start")
     return RhythmPattern(name=name.strip(), events=events)
 

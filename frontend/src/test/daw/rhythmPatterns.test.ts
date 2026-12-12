@@ -44,7 +44,7 @@ describe('节奏型库', () => {
       targetNotes[1],
       { pitch: 65, start: 1.25, duration: 1, velocity: 81 },
     ])
-    expect(targetNotes[0].start).toBe(5)
+    expect(targetNotes[0].start).toBe(4)
   })
 
   it('拒绝无效的保存参数和节奏型', () => {

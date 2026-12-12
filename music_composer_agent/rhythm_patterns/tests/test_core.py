@@ -50,6 +50,14 @@ def test_rejects_invalid_pattern_data(pattern: dict[str, object]) -> None:
         validate_rhythm_pattern(pattern)
 
 
+def test_rejects_boolean_event_beats_as_invalid_types() -> None:
+    with pytest.raises(TypeError, match="event start"):
+        validate_rhythm_pattern({
+            "name": "invalid",
+            "events": [{"start": True, "duration": 1}],
+        })
+
+
 def test_applies_timing_to_chronological_targets_preserving_pitch_and_velocity() -> None:
     targets = [
         {"pitch": 72, "start": 9, "duration": 0.5, "velocity": 88, "tag": "later"},
