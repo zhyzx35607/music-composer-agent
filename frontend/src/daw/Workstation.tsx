@@ -11,11 +11,13 @@ import ChordSheetPanel from './ChordSheetPanel'
 import SectionArrangerPanel from './SectionArrangerPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
+import RhythmPatternsPanel from './RhythmPatternsPanel'
 import RangeTransposePanel from './RangeTransposePanel'
 import WorkTransposePanel from './WorkTransposePanel'
 import PracticeExcerptPanel from './PracticeExcerptPanel'
 import ChordSuggestionsPanel from './ChordSuggestionsPanel'
 import { buildSuggestedChordTrack, type ChordSuggestion } from './chordSuggestions'
+import { applyRhythmPattern, loadRhythmPatterns, saveRhythmPattern, type RhythmPattern } from './rhythmPatterns'
 import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
@@ -112,6 +114,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [past, setPast] = useState<WorkSnapshot[]>([])
   const [future, setFuture] = useState<WorkSnapshot[]>([])
   const [trackIndex, setTrackIndex] = useState(() => firstMelodyTrack(score))
+  const [rhythmPatterns, setRhythmPatterns] = useState<RhythmPattern[]>(loadRhythmPatterns)
   const [chordSourceTrackIndex, setChordSourceTrackIndex] = useState(() => firstMelodyTrack(score))
   const [numberedScoreOpen, setNumberedScoreOpen] = useState(showNumberedScore)
   const [numberedTrackIndex, setNumberedTrackIndex] = useState(() => firstMelodyTrack(score))
@@ -479,6 +482,42 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setTrackIndex(drumTrack)
     setPosition(start * 60 / bpm)
     notify(`已将 ${loopBeats / 4} 小节节奏采样添加到“${next.tracks[drumTrack].name}”`)
+  }
+  const rhythmRangeToBeats = (startBar: number, endBar: number) =>
+    barRangeToBeats({ startBar, endBar }, measureBeats(score.time_signature), score.total_beats)
+  const saveRhythm = (name: string, startBar: number, endBar: number) => {
+    const track = score.tracks[trackIndex]
+    if (!track) throw new Error('请先选择有效音轨')
+    const range = rhythmRangeToBeats(startBar, endBar)
+    saveRhythmPattern(name, track.notes, range.startBeat, range.endBeat)
+    setRhythmPatterns(loadRhythmPatterns())
+  }
+  const applyRhythm = (patternId: string, startBar: number, endBar: number) => {
+    const track = score.tracks[trackIndex]
+    const pattern = rhythmPatterns.find(value => value.id === patternId)
+    if (!track) throw new Error('请先选择有效音轨')
+    if (!pattern) throw new Error('所选节奏型不存在')
+    const range = rhythmRangeToBeats(startBar, endBar)
+    const next = copy(score)
+    next.tracks[trackIndex].notes = applyRhythmPattern(pattern, track.notes, range.startBeat, range.endBeat)
+    stop()
+    commit(next)
+  }
+  const previewRhythmRange = (startBar: number, endBar: number) => {
+    const range = rhythmRangeToBeats(startBar, endBar)
+    if (range.endBeat <= range.startBeat) throw new Error('所选小节范围内没有可试听的拍点')
+    const target = copy(score)
+    target.tracks = target.tracks.map(track => ({
+      ...track,
+      notes: track.notes
+        .filter(note => note.start < range.endBeat && note.start + note.duration > range.startBeat)
+        .map(note => ({ ...note, duration: Math.min(note.duration, range.endBeat - note.start) })),
+    }))
+    target.total_beats = range.endBeat
+    target.duration_seconds = range.endBeat * 60 / target.tempo_bpm
+    setPosition(range.startBeat * 60 / target.tempo_bpm)
+    void playScore(target, range.startBeat, trackMix,
+      metronomeEnabled ? metronomeSettings : undefined, false)
   }
   const generateChordTrack = (track: Score['tracks'][number], preview: boolean) => {
     stop()
@@ -1162,6 +1201,15 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
               <button className="w-full rounded-lg border border-red-100 py-2 text-xs text-red-600 hover:bg-red-50" onClick={() => edit(selection, null)}>删除音符</button>
             </div> : <p className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-500">单击钢琴卷帘中的空白格添加音符。拖动音符可调整音高或位置，拖动右侧边缘可调整时值。按住 Alt 单击或按 Delete 可删除音符。</p>}
           </section>
+          <RhythmPatternsPanel patterns={rhythmPatterns}
+            bars={totalBarsFor(score.total_beats, measureBeats(score.time_signature))}
+            noteCountForRange={(startBar, endBar) => {
+              const track = score.tracks[trackIndex]
+              if (!track) return 0
+              const range = rhythmRangeToBeats(startBar, endBar)
+              return track.notes.filter(note => note.start >= range.startBeat && note.start < range.endBeat).length
+            }}
+            onSave={saveRhythm} onApply={applyRhythm} onPreview={previewRhythmRange} />
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-1 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-semibold"><Activity size={15} className="text-violet-600" />理论分析评分</h2><button aria-label="导入理论分析报告" title="载入理论分析报告 JSON" className="text-slate-400 hover:text-violet-600" onClick={() => reportFile.current?.click()}><Upload size={14} /></button></div>
             <p className="mb-2 text-[10px] text-slate-400">本地分析 {report ? '· 已导入报告' : '· 浏览器分析'}</p><Radar values={metrics} />
