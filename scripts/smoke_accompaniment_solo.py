@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import os
 import socket
@@ -19,15 +21,15 @@ from midi_timeline import pair_notes, read_smf  # noqa: E402
 
 CHORD_TRACK_NAME = "钢琴和弦伴奏"
 BLOCK_CHORDS = {
-    "C": (60, 64, 67),
+    "D": (62, 66, 69),
+    "A": (69, 73, 76),
+    "Bm": (71, 74, 78),
     "G": (67, 71, 74),
-    "Am": (69, 72, 76),
-    "F": (65, 69, 72),
 }
 BROKEN_CHORDS = {
-    "C": (60, 64, 67),
-    "G": (67, 71, 74),
-    "Am": (69, 72, 76),
+    "D": (62, 66, 69),
+    "A": (69, 73, 76),
+    "Bm": (71, 74, 78),
     "Dm": (62, 65, 69),
 }
 BROKEN_PATTERN = (0, 1, 2, 1, 2, 1, 0, 1)
@@ -42,7 +44,7 @@ def track_name(track) -> str:
 
 def note_signature(midi, track) -> list[tuple[int, int, int, int, int]]:
     notes, findings = pair_notes(type(midi)(midi.format, midi.division, [track]))
-    assert not findings, findings
+    assert not findings, f"MIDI 音符配对检查失败：{findings}"
     return sorted((note.start, note.pitch, note.velocity, note.duration, note.channel) for note in notes)
 
 
@@ -89,8 +91,8 @@ def expected_accompaniment_signature(
         tones = BROKEN_CHORDS[chord]
         for event, tone_index in enumerate(BROKEN_PATTERN):
             start = bar * 4 + event * 0.5
-            if edited_broken_note and bar == 0 and event == 0:
-                start = 0.25
+            if edited_broken_note and bar == 0 and event == 7:
+                start = 3.75
             expected.append((
                 round(start * division),
                 tones[tone_index],
@@ -107,14 +109,19 @@ def available_port() -> int:
         return listener.getsockname()[1]
 
 
+def redact_temporary_path(text: str, temporary: Path) -> str:
+    return text.replace(str(temporary), "<smoke-temp>")
+
+
 def run_workstation_smoke(outputs: dict[str, Path], artifacts: Path, temporary: Path) -> Path:
     playwright = FRONTEND / "node_modules" / ".bin" / "playwright"
     if not playwright.exists():
-        raise RuntimeError("frontend dependencies are missing; install them before running this smoke test")
+        raise RuntimeError("缺少前端依赖；请先在 frontend 目录运行 npm ci。")
 
     runtime_tmp = temporary / "tmp"
     runtime_tmp.mkdir()
     environment = dict(os.environ)
+    environment.pop("PLAYWRIGHT_USE_PREVIEW", None)
     environment.update(
         {
             "CI": "1",
@@ -132,6 +139,8 @@ def run_workstation_smoke(outputs: dict[str, Path], artifacts: Path, temporary: 
                 str(playwright),
                 "test",
                 "e2e/accompaniment.spec.mjs",
+                "--grep",
+                "按小节生成柱式与分解和弦",
                 "--output",
                 str(artifacts),
             ],
@@ -141,8 +150,12 @@ def run_workstation_smoke(outputs: dict[str, Path], artifacts: Path, temporary: 
             stderr=subprocess.STDOUT,
             check=False,
         )
+    log_path.write_text(
+        redact_temporary_path(log_path.read_text(encoding="utf-8"), temporary),
+        encoding="utf-8",
+    )
     if result.returncode:
-        raise RuntimeError(f"Playwright smoke failed with exit code {result.returncode}; see {log_path}")
+        raise RuntimeError(f"Playwright 烟测失败，退出码为 {result.returncode}；详情见 playwright.log。")
     return log_path
 
 
@@ -156,55 +169,69 @@ def meta_events(midi, meta_type: int) -> list[tuple[int, bytes]]:
 
 
 def verify_export(path: Path, source: dict, mode: str) -> dict:
-    midi = read_smf(path.read_bytes())
-    assert midi.format == 1, f"expected format-1 MIDI, got format {midi.format}"
+    data = path.read_bytes()
+    midi = read_smf(data)
+    assert midi.format == 1, f"预期 MIDI 格式为 1，实际为 {midi.format}"
     assert midi.division == source["ticks_per_beat"], (
-        f"expected {source['ticks_per_beat']} ticks per beat, got {midi.division}"
+        f"预期每拍 {source['ticks_per_beat']} tick，实际为 {midi.division}"
     )
 
     tempo = round(60_000_000 / source["tempo_bpm"])
     assert meta_events(midi, 0x51) == [(0, tempo.to_bytes(3, "big"))], (
-        f"expected one tempo event of {tempo} microseconds per quarter at tick 0"
+        f"预期在 tick 0 仅有一个速度事件，每四分音符 {tempo} 微秒"
     )
     numerator, denominator = (int(value) for value in source["time_signature"].split("/"))
-    assert denominator > 0 and denominator & (denominator - 1) == 0, "time-signature denominator must be a power of two"
+    assert denominator > 0 and denominator & (denominator - 1) == 0, "拍号分母必须为 2 的幂"
     expected_meter = bytes((numerator, denominator.bit_length() - 1, 24, 8))
     assert meta_events(midi, 0x58) == [(0, expected_meter)], (
-        f"expected one {source['time_signature']} time-signature event at tick 0"
+        f"预期在 tick 0 仅有一个 {source['time_signature']} 拍号事件"
     )
 
     track_names = [track_name(track) for track in midi.tracks]
-    assert len(track_names) == len(set(track_names)), f"duplicate MIDI track names: {track_names}"
-    expected_names = {
-        "block": [source["title"], CHORD_TRACK_NAME],
-        "broken": [source["title"], CHORD_TRACK_NAME],
-        "full": [source["title"], *(track["name"] for track in source["tracks"]), CHORD_TRACK_NAME],
-    }[mode]
-    assert track_names == expected_names, f"unexpected {mode} MIDI track composition: {track_names}"
+    assert len(track_names) == len(set(track_names)), f"MIDI 音轨名称重复：{track_names}"
+    accompaniment_tracks = [track for track in source["tracks"] if track.get("role") != "melody"]
+    exported_source_tracks = source["tracks"] if mode == "full" else accompaniment_tracks
+    expected_names = [
+        source["title"],
+        *(track["name"] for track in exported_source_tracks),
+        CHORD_TRACK_NAME,
+    ]
+    assert track_names == expected_names, f"{mode} MIDI 音轨组成与预期不符：{track_names}"
     tracks = {track_name(track): track for track in midi.tracks}
     signatures = {name: note_signature(midi, track) for name, track in tracks.items()}
     note_track_names = [name for name in track_names if signatures[name]]
-    expected_note_tracks = [track["name"] for track in source["tracks"]] + [CHORD_TRACK_NAME] if mode == "full" else [CHORD_TRACK_NAME]
+    expected_note_tracks = [
+        track["name"] for track in exported_source_tracks if track["notes"]
+    ] + [CHORD_TRACK_NAME]
     assert note_track_names == expected_note_tracks, (
-        f"unexpected {mode} MIDI note-bearing tracks: {note_track_names}"
+        f"{mode} MIDI 中含音符的音轨与预期不符：{note_track_names}"
     )
-    assert signatures[source["title"]] == [], "the metadata/title track must not contain notes"
+    assert signatures[source["title"]] == [], "元数据／标题轨不得包含音符"
+    if mode != "full":
+        melody_names = {track["name"] for track in source["tracks"] if track.get("role") == "melody"}
+        assert melody_names.isdisjoint(track_names), (
+            f"{mode} 伴奏 MIDI 必须排除所有旋律轨：{track_names}"
+        )
+        for accompaniment_track in accompaniment_tracks:
+            assert signatures[accompaniment_track["name"]] == expected_signature(
+                accompaniment_track, midi.division
+            ), f"原有伴奏轨 {accompaniment_track['name']!r} 的音符发生变化"
 
     if mode == "full":
         for original in source["tracks"]:
             assert signatures[original["name"]] == expected_signature(original, midi.division), (
-                f"original notes changed in {original['name']!r}"
+                f"原有音轨 {original['name']!r} 的音符发生变化"
             )
         style = "broken"
-        chords = ("C", "G", "Am", "Dm")
+        chords = ("D", "A", "Bm", "Dm")
         edited_broken_note = True
     elif mode == "block":
         style = "block"
-        chords = ("C", "G", "Am", "F")
+        chords = ("D", "A", "Bm", "G")
         edited_broken_note = False
     else:
         style = "broken"
-        chords = ("C", "G", "Am", "Dm")
+        chords = ("D", "A", "Bm", "Dm")
         edited_broken_note = True
 
     expected_accompaniment = expected_accompaniment_signature(
@@ -216,14 +243,16 @@ def verify_export(path: Path, source: dict, mode: str) -> dict:
     )
     actual_accompaniment = signatures[CHORD_TRACK_NAME]
     assert actual_accompaniment == expected_accompaniment, (
-        f"{mode} accompaniment notes differ from the generated/editable pattern; "
-        f"expected {len(expected_accompaniment)}, got {len(actual_accompaniment)}"
+        f"{mode} 和弦伴奏音符与生成／编辑后的预期不符；"
+        f"预期 {len(expected_accompaniment)} 个，实际 {len(actual_accompaniment)} 个"
     )
     assert all(0 <= note[0] < source["total_beats"] * midi.division for note in actual_accompaniment), (
-        "accompaniment notes should remain inside the four-bar example"
+        "伴奏音符的起点必须位于四小节示例范围内"
     )
     return {
-        "file": str(path),
+        "file": path.name,
+        "size_bytes": len(data),
+        "sha256": hashlib.sha256(data).hexdigest(),
         "mode": mode,
         "format": midi.format,
         "division": midi.division,
@@ -231,10 +260,28 @@ def verify_export(path: Path, source: dict, mode: str) -> dict:
         "time_signature": source["time_signature"],
         "tracks": track_names,
         "note_counts": {name: len(notes) for name, notes in signatures.items()},
+        "note_signature_sha256": {
+            name: hashlib.sha256(json.dumps(notes, separators=(",", ":")).encode("utf-8")).hexdigest()
+            for name, notes in signatures.items()
+        },
     }
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="运行真实 Chromium 工作站烟测，逐项校验柱式伴奏、分解伴奏和完整多轨 MIDI 下载。",
+        epilog=(
+            "准备：cd frontend && npm ci && npx playwright install chromium\n"
+            "输出：MIDI、日志与摘要保留在 $TMPDIR 下（未设置则使用系统临时目录）。\n"
+            "校验：伴奏包含所有非旋律原轨并排除旋律；完整导出保留全部原轨。"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        add_help=False,
+    )
+    options = parser.add_argument_group("选项")
+    options.add_argument("-h", "--help", action="help", help="显示此帮助并退出，不启动浏览器")
+    parser.parse_args()
+
     temp_root = Path(os.environ.get("TMPDIR") or tempfile.gettempdir())
     temp_root.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix="accompaniment-solo-smoke-", dir=temp_root))
@@ -249,16 +296,19 @@ def main() -> None:
         run_workstation_smoke(outputs, artifacts, temporary)
         summaries = []
         for mode, path in outputs.items():
-            assert path.is_file(), f"the workstation did not save its {mode} MIDI download"
+            assert path.is_file(), f"工作站未保存 {mode} MIDI 下载文件"
             summaries.append(verify_export(path, source, mode))
         summary_path = temporary / "summary.json"
         summary_path.write_text(json.dumps(summaries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     except Exception as error:
-        (temporary / "failure.txt").write_text(f"{type(error).__name__}: {error}\n", encoding="utf-8")
-        print(f"Smoke artifacts retained at {temporary}", file=sys.stderr)
-        raise
+        message = redact_temporary_path(str(error), temporary)
+        (temporary / "failure.txt").write_text(
+            f"{type(error).__name__}: {message}\n", encoding="utf-8"
+        )
+        print("烟测产物保留在临时烟测目录；详情见 failure.txt 和 playwright.log。", file=sys.stderr)
+        raise RuntimeError(message) from None
 
-    print(f"Verified three real workstation MIDI downloads; summary: {summary_path}")
+    print(f"已逐项验证三份真实工作站 MIDI 下载；摘要：{summary_path.name}")
 
 
 if __name__ == "__main__":

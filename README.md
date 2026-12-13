@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-本地运行工作站需要 Node.js 22 或更高版本。在仓库根目录执行以下命令，首次运行会安装前端依赖并启动工作站：
+本地运行工作站需要 Node.js 22.12 或更高版本。在仓库根目录执行以下命令，首次运行会安装前端依赖并启动工作站：
 
 ```sh
 cd frontend && npm ci && npm run dev
@@ -206,7 +206,7 @@ npm run test:e2e -- e2e/piano-roll.spec.mjs --grep '截取两小节练习四次'
 
 #### 用 MIDI 快速生成和弦伴奏
 
-首次试用可从仓库根目录启动本地工作站（需要 Node.js 22 或更高版本）：
+首次试用可从仓库根目录启动本地工作站（需要 Node.js 22.12 或更高版本）：
 
 ```sh
 cd frontend && npm ci && npm run dev
@@ -260,28 +260,33 @@ python3 -m music_composer_agent chord-suggestions examples/range_transpose/after
 
 1. 在工作站顶部点击“打开作品”，选择 `examples/track_mix/after-rain.music.json`。
 2. 在钢琴卷帘左侧找到“旋律一 · 雨滴”，点击轨道旁的“和弦伴奏”按钮；工作站会选中这条旋律并显示“和弦伴奏”面板。
-3. 选择“C 大调”、`C4` 附近音区和“柱式和弦”，再按小节填写 `C`、`G`、`Am`、`F`。留空表示该小节休止；本例每小节一个和弦。
-4. 点击“生成并试听”，即可听到新建的“钢琴和弦伴奏”轨与旋律及作品其他轨道共同播放。切换为“分解和弦”，将第 4 小节改为 `Dm`，再点“生成并试听”或“重新生成轨道”，即可更新现有伴奏而不增加重复轨。
-5. 选中“钢琴和弦伴奏”轨，可在钢琴卷帘中继续编辑音符；点击“删除和弦伴奏轨”可移除整条轨道。点击顶部“保存作品”，再点击“重新打开作品”，和弦设置、节奏型及编辑后的伴奏音符都会恢复；顶部“导出 MIDI”下载完整作品，“导出伴奏 MIDI”则只下载伴奏音轨。
+3. 选择“D 大调”、`D4` 附近音区和“柱式和弦”，再按小节填写 `D`、`A`、`Bm`、`G`。留空表示该小节休止；本例每小节一个和弦。这里选择的调性只用于新生成的伴奏，不会移调原有旋律。
+4. 点击“生成并试听”，即可听到新建的“钢琴和弦伴奏”轨与旋律及作品其他轨道共同播放。使用顶部播放控件中的“完整合奏”和“仅伴奏”切换试听范围；“仅伴奏”会静音所有旋律角色轨道，并保留低音等其他伴奏轨。两种模式只改变试听用的静音覆盖，不会改变调性、速度、音符或伴奏节奏型。
+5. 将节奏型切换为“分解和弦”，把第 4 小节改为 `Dm`，再点击“重新生成轨道”，即可更新现有伴奏而不增加重复轨。柱式和分解伴奏都可分别切换“完整合奏”与“仅伴奏”试听；清空任一小节则表示该小节休止。
+6. 点击“导出伴奏 MIDI”下载原有低音与新生成的和弦伴奏；它会排除所有 `role=melody` 轨道，并保留低音及其他非旋律伴奏轨。文件另有一条不含音符的标题与速度、拍号信息轨。试听模式不会改变导出的轨道范围；若要连同旋律导出完整作品，可使用顶部“导出 MIDI”。
+7. 点击顶部“保存作品”，再点击“重新打开作品”，确认生成的伴奏轨仍在作品中。和弦设置、节奏型及编辑后的伴奏音符都会随作品保存；选中伴奏轨后，也可在钢琴卷帘中继续编辑，或点击“删除和弦伴奏轨”移除整条轨道。
 
 完整操作步骤见[和弦伴奏示例说明](examples/chord_accompaniment/README.md)。
 
-安装前端依赖与 Chromium 后，可运行真实浏览器端到端冒烟测试：
+从干净环境运行端到端烟测，需要 Python 3.10 或更高版本（含 `venv`）、Node.js 22.12 或更高版本及 npm。以下为 Linux 或 macOS 的终端命令，均从仓库根目录执行；Linux 首次安装 Chromium 时，`--with-deps` 还会安装浏览器所需的系统库，可能需要管理员权限：
 
 ```sh
-cd frontend
-npm ci
-npm run e2e:install
-npm run test:e2e -- e2e/accompaniment.spec.mjs
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+npm --prefix frontend ci
+npm --prefix frontend run e2e:install -- --with-deps
+export TMPDIR="$(mktemp -d)"
+python scripts/smoke_accompaniment_solo.py
 ```
 
-测试在真实工作站载入上面的《雨后小径》，选择“旋律一 · 雨滴”，核对 `C`、`G`、`Am`、`F` 和弦后生成并试听柱式伴奏；再改为分解和弦并将第 4 小节改为 `Dm`，编辑伴奏音符、保存并重新打开作品，最后检查 MIDI 导出及原有轨道是否保持不变。
+烟测在真实 Chromium 工作站中打开《雨后小径》，以 D 大调生成 `D`、`A`、`Bm`、`G` 柱式伴奏，再将第 4 小节改为 `Dm` 并生成分解伴奏；两种模式都会切换“完整合奏”与“仅伴奏”试听。随后编辑伴奏音符、保存并重新打开作品，再检查两次伴奏 MIDI 下载和一次完整作品 MIDI 下载。它会核对音符、速度、拍号，以及原旋律和原有低音是否保持不变。下载文件、验证摘要 `summary.json`、浏览器日志和失败追踪均保留在 `$TMPDIR/accompaniment-solo-smoke-*/`，不必把生成文件写进仓库。“仅伴奏”只在试听时静音所有旋律角色轨道，保留低音等其他非旋律轨道，不会改变作品设置或导出轨道范围；若要只听钢琴和弦轨，可另用逐轨“独奏”。
 
 也可以从命令行生成和弦轨：
 
 ```sh
-python3 -m music_composer_agent.chord_accompaniment examples/melody.mid \
-  --chords "C Am F G" --style broken --out ./melody-with-chords.mid
+python -m music_composer_agent.chord_accompaniment examples/melody.mid \
+  --chords "C Am F G" --style broken --out "$TMPDIR/melody-with-chords.mid"
 ```
 
 #### 伴奏乐队
