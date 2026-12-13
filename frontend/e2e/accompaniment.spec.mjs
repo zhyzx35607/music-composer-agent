@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 
 const examplePath = resolve(import.meta.dirname, '../../examples/track_mix/after-rain.music.json')
+const midiExamplePath = resolve(import.meta.dirname, '../../examples/range_transpose/after-rain.mid')
 
 function variableLength(bytes, cursor) {
   let value = 0
@@ -228,6 +229,74 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
     assert.deepEqual(midiNotes(exported.tracks.find(value => value.name === track.name)), expectedNotes(track, exported.division),
       `the original ${track.name} track remains intact`)
   }
+  assert.deepEqual(browserErrors, [], 'the real workstation has no console errors, page errors, or HTTP 5xx responses')
+  if (process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT)
+})
+
+test('导入仓库示例 MIDI，生成并试听和弦伴奏后导出可读 MIDI', async ({ page }) => {
+  test.setTimeout(120_000)
+  const browserErrors = []
+  page.on('console', message => {
+    if (message.type() === 'error') browserErrors.push(`console.error: ${message.text()}`)
+  })
+  page.on('pageerror', error => browserErrors.push(`pageerror: ${error.message}`))
+  page.on('response', response => {
+    if (response.status() >= 500) browserErrors.push(`HTTP ${response.status()}: ${response.url()}`)
+  })
+
+  const source = inspectMidi(await readFile(midiExamplePath))
+  const melodyName = '雨天散步 - 旋律'
+  const sourceMelody = source.tracks.find(track => track.name === melodyName)
+  assert.ok(sourceMelody?.notes.length)
+
+  await page.addInitScript(() => {
+    localStorage.clear()
+    window.__chordAudioStarts = 0
+    const start = AudioScheduledSourceNode.prototype.start
+    AudioScheduledSourceNode.prototype.start = function (...args) {
+      window.__chordAudioStarts++
+      return Reflect.apply(start, this, args)
+    }
+  })
+  await page.goto('/#/workstation')
+  await page.getByLabel('选择要导入的 MIDI 文件').setInputFiles(midiExamplePath)
+  const dialog = page.getByRole('dialog', { name: '检测到 MIDI 轨道' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('radio', { name: new RegExp(melodyName) }).check()
+  await dialog.getByRole('button', { name: '在工作站中编辑选中轨道' }).click()
+  await expect(page.getByRole('button', { name: melodyName, exact: true })).toBeVisible()
+  await page.getByRole('button', { name: `为旋律「${melodyName}」生成和弦伴奏` }).click()
+
+  const panel = page.getByRole('region', { name: '和弦伴奏' })
+  await expect(panel).toBeVisible()
+  await panel.getByLabel('和弦伴奏调性').selectOption('C major')
+  const progression = ['C', 'Am', 'F', 'G']
+  for (let index = 0; index < progression.length; index++) {
+    const chord = panel.getByLabel(`第 ${index + 1} 小节和弦`)
+    await chord.fill(progression[index])
+    await expect(chord).toHaveValue(progression[index])
+  }
+
+  const scheduled = await page.evaluate(() => window.__chordAudioStarts)
+  await panel.getByRole('button', { name: '生成并试听' }).click()
+  await expect(page.getByRole('button', { name: '钢琴和弦伴奏', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__chordAudioStarts)).toBeGreaterThan(scheduled)
+  await page.getByRole('button', { name: '暂停播放' }).click()
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
+  ])
+  const exported = inspectMidi(await readFile(await download.path()))
+  const exportedMelody = exported.tracks.find(track => track.name === melodyName)
+  const accompaniment = exported.tracks.find(track => track.name === '钢琴和弦伴奏')
+  assert.equal(exported.division, source.division)
+  assert.deepEqual(midiNotes(exportedMelody), midiNotes(sourceMelody), 'the imported melody remains intact')
+  assert.ok(accompaniment?.notes.length)
+  assert.ok(accompaniment.notes.every(note => note.duration > 0), 'each exported accompaniment note has a readable duration')
+  const accompanimentEnd = Math.max(...accompaniment.notes.map(note => note.tick + note.duration))
+  assert.ok(accompanimentEnd > exported.division * 12, 'the exported accompaniment spans the four-bar melody')
   assert.deepEqual(browserErrors, [], 'the real workstation has no console errors, page errors, or HTTP 5xx responses')
   if (process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT)
 })
