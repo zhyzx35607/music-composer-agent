@@ -109,7 +109,10 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const original = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
   const originalLead = original.tracks.find(track => track.name === melodyName)
+  const originalMelodies = original.tracks.filter(track => track.role === 'melody')
+  const originalBass = original.tracks.find(track => track.name === '低音 · 脚步')
   assert.ok(originalLead?.notes.length)
+  assert.ok(originalBass?.notes.length)
   assert.equal(original.total_beats, 16, 'the repository example melody has four bars in 4/4')
 
   const panel = page.getByRole('region', { name: '和弦伴奏' })
@@ -135,6 +138,18 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   assert.equal(block.notes.length, 12)
   assert.deepEqual(block.notes.filter(note => note.start === 0).map(note => note.pitch), [62, 66, 69])
   assert.deepEqual(new Set(block.notes.map(note => note.start)), new Set([0, 4, 8, 12]))
+  const [blockDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出伴奏 MIDI', exact: true }).click(),
+  ])
+  const blockExport = inspectMidi(await readFile(await blockDownload.path()))
+  assert.deepEqual(blockExport.tracks.map(track => track.name), [original.title, '低音 · 脚步', '钢琴和弦伴奏'])
+  for (const melody of originalMelodies) {
+    assert.ok(!blockExport.tracks.some(track => track.name === melody.name), `${melody.name} is excluded from accompaniment MIDI`)
+  }
+  assert.deepEqual(midiNotes(blockExport.tracks.find(track => track.name === originalBass.name)), expectedNotes(originalBass, blockExport.division))
+  assert.deepEqual(midiNotes(blockExport.tracks.find(track => track.name === '钢琴和弦伴奏')), expectedNotes(block, blockExport.division))
+  if (process.env.CHORD_BLOCK_MIDI_OUTPUT) await blockDownload.saveAs(process.env.CHORD_BLOCK_MIDI_OUTPUT)
 
   await panel.getByLabel('分解和弦').check()
   progression[3] = 'Dm'
@@ -161,34 +176,47 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   await expect(accompanimentTrackButton).toHaveAttribute('aria-pressed', 'true')
 
   const roll = page.getByLabel('所选轨道钢琴卷帘')
-  await roll.scrollIntoViewIfNeeded()
-  await roll.evaluate(canvas => {
-    for (let element = canvas.parentElement; element; element = element.parentElement) {
-      if (element.scrollWidth > element.clientWidth) element.scrollLeft = 0
-    }
-  })
-  const editedNoteIndex = 7
+  const editedNoteIndex = 16
   const notesBeforeEdit = structuredClone(broken[0].notes)
   const editedNote = notesBeforeEdit[editedNoteIndex]
   const clickPoint = await roll.evaluate((canvas, note) => {
+    canvas.scrollIntoView({ behavior: 'instant', block: 'start', inline: 'nearest' })
+    for (let element = canvas.parentElement; element; element = element.parentElement) {
+      if (element.scrollWidth > element.clientWidth) element.scrollLeft = 0
+    }
     const bounds = canvas.getBoundingClientRect()
     const notes = JSON.parse(localStorage.getItem('composer-v2.project')).score.tracks
       .find(track => track.name === '钢琴和弦伴奏').notes
     const maxPitch = Math.max(84, ...notes.map(item => item.pitch))
-    const x = bounds.left + 58 + (note.start + note.duration / 2) * 30
-    const y = bounds.top + 30 + (maxPitch - note.pitch) * 18 + 9
-    return { x, y, hitCanvas: document.elementFromPoint(x, y) === canvas }
+    const position = {
+      x: 58 + (note.start + note.duration / 2) * 30,
+      y: 30 + (maxPitch - note.pitch) * 18 + 9,
+    }
+    const x = bounds.left + position.x
+    const y = bounds.top + position.y
+    const hit = document.elementFromPoint(x, y)
+    return {
+      x,
+      y,
+      position,
+      bounds: { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height },
+      viewport: { width: innerWidth, height: innerHeight },
+      hitCanvas: hit === canvas,
+      hitElement: hit?.tagName ?? null,
+      hitLabel: hit?.getAttribute('aria-label') ?? null,
+    }
   }, editedNote)
-  assert.equal(clickPoint.hitCanvas, true, 'the generated note click lands on the visible piano-roll canvas')
-  await page.mouse.click(clickPoint.x, clickPoint.y)
+  assert.equal(clickPoint.hitCanvas, true,
+    `the generated note click lands on the visible piano-roll canvas: ${JSON.stringify(clickPoint)}`)
+  await roll.click({ position: clickPoint.position })
   await expect(page.getByLabel('音符时值')).toBeVisible()
   await roll.press('ArrowRight')
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
   broken = project.score.tracks.filter(track => track.name === '钢琴和弦伴奏')
   assert.equal(broken[0].notes.length, 32, 'editing a generated chord does not add or remove notes')
-  assert.equal(broken[0].notes[editedNoteIndex].pitch, 66)
-  assert.equal(broken[0].notes[editedNoteIndex].start, 3.75,
+  assert.equal(broken[0].notes[editedNoteIndex].pitch, 71)
+  assert.equal(broken[0].notes[editedNoteIndex].start, 8.25,
     'a generated chord note remains editable in the piano roll')
   assert.deepEqual(broken[0].notes, notesBeforeEdit.map((note, index) => index === editedNoteIndex
     ? { ...note, start: note.start + .25 }
@@ -213,6 +241,34 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   assert.deepEqual(reopened.score.tracks.find(track => track.name === '钢琴和弦伴奏').notes, savedChordNotes,
     'the edited chord and generated notes survive saving and reopening')
 
+  await page.getByRole('button', { name: '取消静音 钢琴和弦伴奏' }).click()
+  const fullMode = page.getByTestId('playback-mode-full')
+  const accompanimentMode = page.getByTestId('playback-mode-accompaniment')
+  await expect(fullMode).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
+  const playbackLoop = page.getByTestId('bar-loop-toggle')
+  if (await playbackLoop.getAttribute('aria-pressed') !== 'true') await playbackLoop.click()
+  await expect(playbackLoop).toHaveAttribute('aria-pressed', 'true')
+  scheduled = await page.evaluate(() => window.__chordAudioStarts)
+  await page.getByRole('button', { name: '播放作品', exact: true }).click()
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__chordAudioStarts)).toBeGreaterThan(scheduled)
+
+  scheduled = await page.evaluate(() => window.__chordAudioStarts)
+  await accompanimentMode.click()
+  await expect(accompanimentMode).toHaveAttribute('aria-pressed', 'true')
+  await expect(fullMode).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__chordAudioStarts)).toBeGreaterThan(scheduled)
+
+  scheduled = await page.evaluate(() => window.__chordAudioStarts)
+  await fullMode.click()
+  await expect(fullMode).toHaveAttribute('aria-pressed', 'true')
+  await expect(accompanimentMode).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__chordAudioStarts)).toBeGreaterThan(scheduled)
+  await page.getByRole('button', { name: '暂停播放' }).click()
+
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
@@ -229,8 +285,23 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
     assert.deepEqual(midiNotes(exported.tracks.find(value => value.name === track.name)), expectedNotes(track, exported.division),
       `the original ${track.name} track remains intact`)
   }
+
+  const [accompanimentDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: '导出伴奏 MIDI', exact: true }).click(),
+  ])
+  const accompanimentExport = inspectMidi(await readFile(await accompanimentDownload.path()))
+  assert.equal(accompanimentExport.division, 480)
+  assert.deepEqual(accompanimentExport.tracks.map(track => track.name), [original.title, '低音 · 脚步', '钢琴和弦伴奏'])
+  for (const melody of originalMelodies) {
+    assert.ok(!accompanimentExport.tracks.some(track => track.name === melody.name), `${melody.name} is excluded from accompaniment MIDI`)
+  }
+  assert.deepEqual(midiNotes(accompanimentExport.tracks.find(track => track.name === originalBass.name)), expectedNotes(originalBass, accompanimentExport.division))
+  assert.deepEqual(midiNotes(accompanimentExport.tracks.find(track => track.name === '钢琴和弦伴奏')), expectedNotes(reopened.score.tracks.find(track => track.name === '钢琴和弦伴奏'), accompanimentExport.division))
+  if (process.env.CHORD_BROKEN_MIDI_OUTPUT) await accompanimentDownload.saveAs(process.env.CHORD_BROKEN_MIDI_OUTPUT)
+  if (process.env.CHORD_FULL_MIDI_OUTPUT) await download.saveAs(process.env.CHORD_FULL_MIDI_OUTPUT)
   assert.deepEqual(browserErrors, [], 'the real workstation has no console errors, page errors, or HTTP 5xx responses')
-  if (process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT)
+  if (process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT) await accompanimentDownload.saveAs(process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT)
 })
 
 test('导入仓库示例 MIDI，生成并试听和弦伴奏后导出可读 MIDI', async ({ page }) => {
@@ -299,4 +370,19 @@ test('导入仓库示例 MIDI，生成并试听和弦伴奏后导出可读 MIDI'
   assert.ok(accompanimentEnd > exported.division * 12, 'the exported accompaniment spans the four-bar melody')
   assert.deepEqual(browserErrors, [], 'the real workstation has no console errors, page errors, or HTTP 5xx responses')
   if (process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT)
+})
+
+test('没有伴奏时显示独立 MIDI 导出提示', async ({ page }) => {
+  test.setTimeout(120_000)
+  const score = JSON.parse(await readFile(examplePath, 'utf8'))
+  score.tracks = score.tracks.filter(track => track.role === 'melody').slice(0, 1)
+
+  await page.goto('/#/workstation')
+  await page.getByLabel('打开乐谱或版本记录').setInputFiles({
+    name: 'melody-only.music.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(score)),
+  })
+  await page.getByRole('button', { name: '导出伴奏 MIDI', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('作品中没有可导出的伴奏音轨。')
 })
