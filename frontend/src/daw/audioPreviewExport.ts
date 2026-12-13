@@ -26,6 +26,22 @@ export function audioPreviewTrackIndexes(score: Pick<Score, 'tracks'>, includeAc
     includeAccompaniment || !isAudioPreviewAccompanimentTrack(track) ? [index] : [])
 }
 
+export function hasNonEmptyAccompaniment(score: Pick<Score, 'tracks'>): boolean {
+  return score.tracks.some(track => track.notes.length > 0 && isAudioPreviewAccompanimentTrack(track))
+}
+
+export function playbackMuteOverlay(
+  score: Pick<Score, 'tracks'>,
+  mutedTracks: ReadonlySet<number>,
+  accompanimentOnly: boolean,
+): Set<number> {
+  const muted = new Set(mutedTracks)
+  if (accompanimentOnly) {
+    audioPreviewTrackIndexes(score, false).forEach(index => muted.add(index))
+  }
+  return muted
+}
+
 export function audioPreviewTrackMix(
   score: Pick<Score, 'tracks'>,
   settings: TrackMixSettings,

@@ -22,7 +22,7 @@ import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
-import { encodeMidi } from './midi'
+import { encodeAccompanimentMidi, encodeMidi } from './midi'
 import { parseMidi } from './midiImport'
 import { transposeChordConfig } from './rangeTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
@@ -32,7 +32,7 @@ import { barRangeToBeats, normalizeBarRange, totalBarsFor, type BarRange } from 
 import { emptyTrackMixSettings, normalizeTrackMixSettings, type TrackMixSettings } from './trackMix'
 import { renderTrackMixWav } from './trackMixWav'
 import { renderTrackMixMp3 } from './trackMixMp3'
-import { audioPreviewTrackMix, buildAudioPreviewScore } from './audioPreviewExport'
+import { audioPreviewTrackMix, buildAudioPreviewScore, hasNonEmptyAccompaniment, playbackMuteOverlay } from './audioPreviewExport'
 import { clamp, demoScore, editNote, measureBeats, parseScore, pitchName, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
 import { DRUM_KEYS, type TapEvent } from './tapRhythm'
 import { buildNumberedScore, numberedScoreHtml, NUMBERED_SCORE_TONICS, PRINT_PAGE_SIZES, renderNumberedScoreSvg, renderNumberedScoreSvgDocument } from './numberedScore'
@@ -130,6 +130,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [zoom, setZoom] = useState(30)
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [accompanimentOnly, setAccompanimentOnly] = useState(false)
   const [barLoopRange, setBarLoopRange] = useState<BarRange>(() => ({
     startBar: 1,
     endBar: totalBarsFor(score.total_beats, measureBeats(score.time_signature)),
@@ -304,7 +305,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const stop = () => { playbackRequest.current++; playbackPending.current = false; synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
   const playScore = async (target: Score, from: number, settings = trackMix,
     clicks: MetronomeSettings | null | undefined = metronomeEnabled ? metronomeSettings : undefined,
-    loopOverride?: boolean, rangeOverride?: BarRange) => {
+    loopOverride?: boolean, rangeOverride?: BarRange, accompanimentOnlyOverride = accompanimentOnly) => {
     stop()
     const request = playbackRequest.current
     playbackPending.current = true
@@ -324,7 +325,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     try {
       const instance = new Synth(); synth.current = instance
       const controls = normalizeTrackMixSettings(target, settings)
-      await instance.play(target, startBeat, mutedFor(target, controls), volumesFor(target, controls), clicks ?? undefined, loop)
+      await instance.play(target, startBeat, playbackMuteOverlay(target, mutedFor(target, controls), accompanimentOnlyOverride), volumesFor(target, controls), clicks ?? undefined, loop)
       if (request !== playbackRequest.current) return
       playbackPending.current = false
       setPlaying(true)
@@ -382,7 +383,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           getScore: () => playbackScoreRef.current, onLoop: () => setBarLoopWraps(count => count + 1) } : undefined
         const loopStart = loop && (beat < loop.startBeat || beat >= loop.endBeat) ? loop.startBeat : beat
         playbackStartBeat.current = loopStart
-        void synth.current?.play(playbackScore, loopStart, silent, volumesFor(playbackScore, trackMix),
+        void synth.current?.play(playbackScore, loopStart, playbackMuteOverlay(playbackScore, silent, accompanimentOnly), volumesFor(playbackScore, trackMix),
           metronomeEnabled ? metronomeSettings : undefined, loop)
       }
     }
@@ -412,7 +413,17 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const updateTrackMix = (settings: TrackMixSettings) => {
     const next = normalizeTrackMixSettings(score, settings)
     setTrackMix(next)
-    if (playing) synth.current?.setTrackVolumes(mutedFor(score, next), volumesFor(score, next))
+    if (playing) synth.current?.setTrackVolumes(playbackMuteOverlay(score, mutedFor(score, next), accompanimentOnly), volumesFor(score, next))
+  }
+  const changeAccompanimentMode = (only: boolean) => {
+    if (only === accompanimentOnly) return
+    setAccompanimentOnly(only)
+    if (!playing && !playbackPending.current) return
+    const target = playbackTarget.current
+    const beat = currentPlaybackBeat(target)
+    setPosition(beat * 60 / target.tempo_bpm)
+    void playScore(target, beat, trackMix, metronomeEnabled ? metronomeSettings : undefined,
+      barLoopEnabled, undefined, only)
   }
   const restartWithMetronome = (enabled: boolean, settings = metronomeSettings) => {
     setMetronomeEnabled(enabled)
@@ -773,6 +784,15 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const exportAccompanimentMidi = () => {
+    try {
+      const midi = encodeAccompanimentMidi(score, arrangement)
+      saveBlob(new Blob([midi], { type: 'audio/midi' }), `${filename(score.title)}-伴奏.mid`)
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法导出伴奏 MIDI。')
+    }
+  }
   const exportNumberedScoreHtml = () => {
     if (numberedResult.errors.length || !numberedPages.length) return
     const html = numberedScoreHtml(numberedPages, numberedTitleValue, numberedPageSize)
@@ -1017,6 +1037,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           <button data-testid="open-practice-excerpt" className="tool" onClick={() => practiceExcerptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>练习选段</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />导出 JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />导出 MIDI</button>
+          <button className="tool" onClick={exportAccompanimentMidi}><FileMusic size={14} />导出伴奏 MIDI</button>
           <button data-testid="open-audio-export" className="tool" onClick={() => setAudioExportOpen(true)}><Download size={14} />导出音频</button>
           <button data-testid="numbered-score-toggle" className="tool" aria-expanded={numberedScoreOpen} onClick={() => {
             if (!numberedScoreOpen) {
@@ -1129,6 +1150,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><Gauge size={14} className="text-violet-600" /><input aria-label="作品速度 BPM" className="w-12 bg-transparent text-center font-semibold" type="number" min="40" max="220" value={score.tempo_bpm} onChange={event => changeTempo(Number(event.target.value))} /> BPM</label>
+              {hasNonEmptyAccompaniment(playbackScore) && <div role="group" aria-label="播放模式" className="flex items-center rounded-lg bg-slate-50 p-0.5">
+                <button type="button" data-testid="playback-mode-full" aria-pressed={!accompanimentOnly} className={`rounded-md px-2 py-1 ${!accompanimentOnly ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-500'}`} onClick={() => changeAccompanimentMode(false)}>完整合奏</button>
+                <button type="button" data-testid="playback-mode-accompaniment" aria-pressed={accompanimentOnly} className={`rounded-md px-2 py-1 ${accompanimentOnly ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-500'}`} onClick={() => changeAccompanimentMode(true)}>仅伴奏</button>
+              </div>}
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><input aria-label="节拍器" type="checkbox" checked={metronomeEnabled} onChange={event => restartWithMetronome(event.target.checked)} /><span>节拍器</span></label>
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><span>每小节拍数</span><select aria-label="每小节拍数" value={metronomeSettings.beatsPerMeasure} onChange={event => changeMetronomeSettings({ ...metronomeSettings, beatsPerMeasure: Number(event.target.value) })}>{Array.from({ length: 12 }, (_, index) => index + 1).map(value => <option key={value} value={value}>{value}</option>)}</select></label>
               <label className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5"><span>强拍声音</span><select aria-label="强拍声音" value={metronomeSettings.accentSound} onChange={event => changeMetronomeSettings({ ...metronomeSettings, accentSound: event.target.value as MetronomeSettings['accentSound'] })}><option value="high">高音</option><option value="woodblock">木鱼音</option></select></label>

@@ -1,5 +1,6 @@
 import { parseMeter, type Score, type Track } from './score'
 import { flattenArrangement, type SongArrangement } from './sectionArranger'
+import { isAudioPreviewAccompanimentTrack } from './audioPreviewExport'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_MIDI_MARKER } from './drumAccompaniment'
 
 const encoder = new TextEncoder()
@@ -36,6 +37,16 @@ export function encodeMidi(score: Score, arrangement?: SongArrangement): Uint8Ar
   validateMidiPitches(score)
   if (score.midi_source) return encodeImportedMidi(score)
   return encodeNewMidi(score, score.ticks_per_beat)
+}
+
+export function encodeAccompanimentMidi(score: Score, arrangement?: SongArrangement): Uint8Array<ArrayBuffer> {
+  const division = score.midi_source?.division ?? score.ticks_per_beat
+  if (arrangement?.instances.length) score = flattenArrangement(score, arrangement)
+  const tracks = score.tracks.filter(track => track.notes.length > 0 && isAudioPreviewAccompanimentTrack(track))
+  if (!tracks.length) throw new Error('作品中没有可导出的伴奏音轨。')
+  const accompaniment = { ...score, tracks, midi_source: undefined }
+  validateMidiPitches(accompaniment)
+  return encodeNewMidi(accompaniment, division)
 }
 
 function validateMidiPitches(score: Score) {
