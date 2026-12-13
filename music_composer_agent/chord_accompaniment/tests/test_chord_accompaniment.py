@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import struct
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,29 @@ def test_compose_midi_rejects_overwriting_input(tmp_path: Path) -> None:
         compose_midi(source, source, "C")
 
     assert source.read_bytes() == original
+
+
+def test_keyless_source_keeps_trailing_midi_duration(tmp_path: Path) -> None:
+    track_data = (
+        b"\x00\x90\x3c\x64"
+        + b"\x83\x60\x80\x3c\x00"
+        + b"\x8f\x00\xff\x2f\x00"
+    )
+    source_data = (
+        b"MThd" + struct.pack(">IHHH", 6, 0, 1, 480)
+        + b"MTrk" + struct.pack(">I", len(track_data)) + track_data
+    )
+    source = tmp_path / "keyless.mid"
+    source.write_bytes(source_data)
+    output = tmp_path / "keyless-with-chords.mid"
+
+    compose_midi(source, output, "C")
+
+    exported = read_midi(output)
+    end_ticks = [event.tick for track in exported.tracks for event in track.events
+                 if event.raw == b"\xff\x2f\x00"]
+    assert max(end_ticks) == 2400
+    assert source.read_bytes() == source_data
 
 
 def test_rejects_unsupported_chords_styles_and_registers() -> None:

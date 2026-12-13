@@ -113,8 +113,8 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
 
   const panel = page.getByRole('region', { name: '和弦伴奏' })
   await expect(panel).toBeVisible()
-  await panel.getByLabel('和弦伴奏调性').selectOption('C major')
-  const progression = ['C', 'G', 'Am', 'F']
+  await panel.getByLabel('和弦伴奏调性').selectOption('D major')
+  const progression = ['D', 'A', 'Bm', 'G']
   for (let index = 0; index < progression.length; index++) {
     await expect(panel.getByLabel(`第 ${index + 1} 小节和弦`)).toHaveValue(progression[index])
   }
@@ -132,7 +132,7 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   let project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
   const block = project.score.tracks.find(track => track.name === '钢琴和弦伴奏')
   assert.equal(block.notes.length, 12)
-  assert.deepEqual(block.notes.filter(note => note.start === 0).map(note => note.pitch), [60, 64, 67])
+  assert.deepEqual(block.notes.filter(note => note.start === 0).map(note => note.pitch), [62, 66, 69])
   assert.deepEqual(new Set(block.notes.map(note => note.start)), new Set([0, 4, 8, 12]))
 
   await panel.getByLabel('分解和弦').check()
@@ -150,7 +150,7 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   assert.deepEqual(broken[0].notes.slice(0, 8).map(note => note.start), [0, .5, 1, 1.5, 2, 2.5, 3, 3.5])
   assert.deepEqual(broken[0].notes.slice(-8).map(note => note.pitch), [62, 65, 69, 65, 69, 65, 62, 65],
     'changing the fourth-bar chord regenerates the accompaniment notes')
-  assert.deepEqual(project.chord_accompaniment, { key: 'C major', chords: progression, style: 'broken', octave: 4 })
+  assert.deepEqual(project.chord_accompaniment, { key: 'D major', chords: progression, style: 'broken', octave: 4 })
 
   const roll = page.getByLabel('所选轨道钢琴卷帘')
   await roll.scrollIntoViewIfNeeded()
@@ -178,7 +178,7 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   const savedChordNotes = structuredClone(broken[0].notes)
   await page.reload()
   await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
-  await expect(panel.getByLabel('和弦伴奏调性')).toHaveValue('C major')
+  await expect(panel.getByLabel('和弦伴奏调性')).toHaveValue('D major')
   await expect(panel.getByLabel('第 4 小节和弦')).toHaveValue('Dm')
   await expect(panel.getByLabel('分解和弦')).toBeChecked()
   await expect(page.getByRole('button', { name: '取消静音 钢琴和弦伴奏' })).toBeVisible()

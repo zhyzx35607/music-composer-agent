@@ -193,7 +193,8 @@ def add_chord_track(
         events.append(MidiEvent(start, order + 1, 0x90 | channel, bytes((note.pitch, note.velocity))))
         events.append(MidiEvent(end, order, 0x80 | channel, bytes((note.pitch, 0))))
         order += 2
-    track_end = math.ceil(len(progression) * _beats_per_bar(meter) * source.ticks_per_beat)
+    source_end = max((event.tick for track in source.tracks for event in track.events), default=0)
+    track_end = max(source_end, math.ceil(len(progression) * _beats_per_bar(meter) * source.ticks_per_beat))
     events.append(MidiEvent(track_end, order + 1_000_000, None, b"", _meta(0x2F, b"")))
     result = copy.deepcopy(source)
     result.format = 1
