@@ -31,5 +31,6 @@ export default defineConfig({
     include: ['src/test/**/*.{test,spec}.{ts,tsx}'],
     css: true,
     testTimeout: 10000,
+    maxWorkers: 2,
   },
 })
