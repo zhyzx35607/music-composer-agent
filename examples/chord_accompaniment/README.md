@@ -33,3 +33,9 @@ python3 -m music_composer_agent.chord_accompaniment \
   examples/range_transpose/after-rain.mid \
   --chords "C Am F G" --style broken --out ./after-rain-with-chords.mid
 ```
+
+可运行相同的离线命令并自动重新读取 MIDI，检查原轨道音符未变且新增轨包含所选和弦音：
+
+```sh
+python3 scripts/smoke_chord_accompaniment.py
+```

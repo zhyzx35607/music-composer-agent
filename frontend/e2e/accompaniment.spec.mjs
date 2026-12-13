@@ -152,6 +152,13 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
     'changing the fourth-bar chord regenerates the accompaniment notes')
   assert.deepEqual(project.chord_accompaniment, { key: 'D major', chords: progression, style: 'broken', octave: 4 })
 
+  const melodyTrackButton = page.getByRole('button', { name: melodyName, exact: true })
+  const accompanimentTrackButton = page.getByRole('button', { name: '钢琴和弦伴奏', exact: true })
+  await melodyTrackButton.click()
+  await expect(melodyTrackButton).toHaveAttribute('aria-pressed', 'true')
+  await accompanimentTrackButton.click()
+  await expect(accompanimentTrackButton).toHaveAttribute('aria-pressed', 'true')
+
   const roll = page.getByLabel('所选轨道钢琴卷帘')
   await roll.scrollIntoViewIfNeeded()
   await roll.evaluate(canvas => {
@@ -159,14 +166,32 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
       if (element.scrollWidth > element.clientWidth) element.scrollLeft = 0
     }
   })
-  await roll.click({ position: { x: 63, y: 471 } })
+  const editedNoteIndex = 7
+  const notesBeforeEdit = structuredClone(broken[0].notes)
+  const editedNote = notesBeforeEdit[editedNoteIndex]
+  const clickPoint = await roll.evaluate((canvas, note) => {
+    const bounds = canvas.getBoundingClientRect()
+    const notes = JSON.parse(localStorage.getItem('composer-v2.project')).score.tracks
+      .find(track => track.name === '钢琴和弦伴奏').notes
+    const maxPitch = Math.max(84, ...notes.map(item => item.pitch))
+    const x = bounds.left + 58 + (note.start + note.duration / 2) * 30
+    const y = bounds.top + 30 + (maxPitch - note.pitch) * 18 + 9
+    return { x, y, hitCanvas: document.elementFromPoint(x, y) === canvas }
+  }, editedNote)
+  assert.equal(clickPoint.hitCanvas, true, 'the generated note click lands on the visible piano-roll canvas')
+  await page.mouse.click(clickPoint.x, clickPoint.y)
   await expect(page.getByLabel('音符时值')).toBeVisible()
   await roll.press('ArrowRight')
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
   broken = project.score.tracks.filter(track => track.name === '钢琴和弦伴奏')
-  assert.equal(broken[0].notes.find(note => note.pitch === 60).start, .25,
-    'generated chord notes remain editable in the piano roll')
+  assert.equal(broken[0].notes.length, 32, 'editing a generated chord does not add or remove notes')
+  assert.equal(broken[0].notes[editedNoteIndex].pitch, 66)
+  assert.equal(broken[0].notes[editedNoteIndex].start, 3.75,
+    'a generated chord note remains editable in the piano roll')
+  assert.deepEqual(broken[0].notes, notesBeforeEdit.map((note, index) => index === editedNoteIndex
+    ? { ...note, start: note.start + .25 }
+    : note), 'editing one generated note leaves every other chord note intact')
   assert.deepEqual(project.score.tracks.find(track => track.name === melodyName).notes, originalLead.notes)
   const originalOtherTracks = original.tracks.filter(track => track.name !== melodyName)
   for (const track of originalOtherTracks) {
