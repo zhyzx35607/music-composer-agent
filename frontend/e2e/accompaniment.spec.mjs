@@ -176,7 +176,7 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   await expect(accompanimentTrackButton).toHaveAttribute('aria-pressed', 'true')
 
   const roll = page.getByLabel('所选轨道钢琴卷帘')
-  const editedNoteIndex = 7
+  const editedNoteIndex = 16
   const notesBeforeEdit = structuredClone(broken[0].notes)
   const editedNote = notesBeforeEdit[editedNoteIndex]
   const clickPoint = await roll.evaluate((canvas, note) => {
@@ -215,8 +215,8 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   project = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
   broken = project.score.tracks.filter(track => track.name === '钢琴和弦伴奏')
   assert.equal(broken[0].notes.length, 32, 'editing a generated chord does not add or remove notes')
-  assert.equal(broken[0].notes[editedNoteIndex].pitch, 66)
-  assert.equal(broken[0].notes[editedNoteIndex].start, 3.75,
+  assert.equal(broken[0].notes[editedNoteIndex].pitch, 71)
+  assert.equal(broken[0].notes[editedNoteIndex].start, 8.25,
     'a generated chord note remains editable in the piano roll')
   assert.deepEqual(broken[0].notes, notesBeforeEdit.map((note, index) => index === editedNoteIndex
     ? { ...note, start: note.start + .25 }
@@ -245,6 +245,10 @@ test('按小节生成柱式与分解和弦，试听、保存重开并导出多�
   const fullMode = page.getByTestId('playback-mode-full')
   const accompanimentMode = page.getByTestId('playback-mode-accompaniment')
   await expect(fullMode).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
+  const playbackLoop = page.getByTestId('bar-loop-toggle')
+  if (await playbackLoop.getAttribute('aria-pressed') !== 'true') await playbackLoop.click()
+  await expect(playbackLoop).toHaveAttribute('aria-pressed', 'true')
   scheduled = await page.evaluate(() => window.__chordAudioStarts)
   await page.getByRole('button', { name: '播放作品', exact: true }).click()
   await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
@@ -366,4 +370,19 @@ test('导入仓库示例 MIDI，生成并试听和弦伴奏后导出可读 MIDI'
   assert.ok(accompanimentEnd > exported.division * 12, 'the exported accompaniment spans the four-bar melody')
   assert.deepEqual(browserErrors, [], 'the real workstation has no console errors, page errors, or HTTP 5xx responses')
   if (process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT) await download.saveAs(process.env.CHORD_ACCOMPANIMENT_MIDI_OUTPUT)
+})
+
+test('没有伴奏时显示独立 MIDI 导出提示', async ({ page }) => {
+  test.setTimeout(120_000)
+  const score = JSON.parse(await readFile(examplePath, 'utf8'))
+  score.tracks = score.tracks.filter(track => track.role === 'melody').slice(0, 1)
+
+  await page.goto('/#/workstation')
+  await page.getByLabel('打开乐谱或版本记录').setInputFiles({
+    name: 'melody-only.music.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(score)),
+  })
+  await page.getByRole('button', { name: '导出伴奏 MIDI', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('作品中没有可导出的伴奏音轨。')
 })

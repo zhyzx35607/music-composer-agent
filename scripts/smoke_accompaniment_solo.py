@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "music_backend" / "midi_timeline"))
 from midi_timeline import pair_notes, read_smf  # noqa: E402
 
 CHORD_TRACK_NAME = "钢琴和弦伴奏"
+NO_ACCOMPANIMENT_TEST_TITLE = "没有伴奏时显示独立 MIDI 导出提示"
 BLOCK_CHORDS = {
     "D": (62, 66, 69),
     "A": (69, 73, 76),
@@ -91,8 +92,8 @@ def expected_accompaniment_signature(
         tones = BROKEN_CHORDS[chord]
         for event, tone_index in enumerate(BROKEN_PATTERN):
             start = bar * 4 + event * 0.5
-            if edited_broken_note and bar == 0 and event == 7:
-                start = 3.75
+            if edited_broken_note and bar == 2 and event == 0:
+                start = 8.25
             expected.append((
                 round(start * division),
                 tones[tone_index],
@@ -140,7 +141,7 @@ def run_workstation_smoke(outputs: dict[str, Path], artifacts: Path, temporary: 
                 "test",
                 "e2e/accompaniment.spec.mjs",
                 "--grep",
-                "按小节生成柱式与分解和弦",
+                f"按小节生成柱式与分解和弦|{NO_ACCOMPANIMENT_TEST_TITLE}",
                 "--output",
                 str(artifacts),
             ],
@@ -156,6 +157,9 @@ def run_workstation_smoke(outputs: dict[str, Path], artifacts: Path, temporary: 
     )
     if result.returncode:
         raise RuntimeError(f"Playwright 烟测失败，退出码为 {result.returncode}；详情见 playwright.log。")
+    log = log_path.read_text(encoding="utf-8")
+    if NO_ACCOMPANIMENT_TEST_TITLE not in log or not re.search(r"\b2 passed\b", log):
+        raise RuntimeError("Playwright 未确认两项入口烟测（含无伴奏导出提示）均已执行。")
     return log_path
 
 
@@ -249,21 +253,34 @@ def verify_export(path: Path, source: dict, mode: str) -> dict:
     assert all(0 <= note[0] < source["total_beats"] * midi.division for note in actual_accompaniment), (
         "伴奏音符的起点必须位于四小节示例范围内"
     )
+    chord_notes = [
+        {
+            "start_tick": start,
+            "start_beats": round(start / midi.division, 4),
+            "pitch_midi": pitch,
+            "velocity": velocity,
+            "duration_ticks": duration,
+            "duration_beats": round(duration / midi.division, 4),
+            "channel": channel,
+        }
+        for start, pitch, velocity, duration, channel in actual_accompaniment
+    ]
     return {
         "file": path.name,
         "size_bytes": len(data),
-        "sha256": hashlib.sha256(data).hexdigest(),
         "mode": mode,
         "format": midi.format,
         "division": midi.division,
+        "tempo_bpm": source["tempo_bpm"],
         "tempo_microseconds_per_quarter": tempo,
         "time_signature": source["time_signature"],
         "tracks": track_names,
+        "melody_tracks_excluded": [
+            track["name"] for track in source["tracks"] if track.get("role") == "melody"
+        ] if mode != "full" else [],
+        "accompaniment_note_count": len(chord_notes),
+        "accompaniment_notes": chord_notes,
         "note_counts": {name: len(notes) for name, notes in signatures.items()},
-        "note_signature_sha256": {
-            name: hashlib.sha256(json.dumps(notes, separators=(",", ":")).encode("utf-8")).hexdigest()
-            for name, notes in signatures.items()
-        },
     }
 
 
@@ -280,7 +297,17 @@ def main() -> None:
     )
     options = parser.add_argument_group("选项")
     options.add_argument("-h", "--help", action="help", help="显示此帮助并退出，不启动浏览器")
-    parser.parse_args()
+    options.add_argument(
+        "--evidence-output",
+        type=Path,
+        help="将脱敏的真实工作站核查摘要另存到指定路径",
+    )
+    options.add_argument(
+        "--log-output",
+        type=Path,
+        help="将脱敏的 Playwright 入口测试日志另存到指定路径",
+    )
+    arguments = parser.parse_args()
 
     temp_root = Path(os.environ.get("TMPDIR") or tempfile.gettempdir())
     temp_root.mkdir(parents=True, exist_ok=True)
@@ -293,13 +320,39 @@ def main() -> None:
     artifacts = temporary / "playwright-artifacts"
     source = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     try:
-        run_workstation_smoke(outputs, artifacts, temporary)
+        playwright_log = run_workstation_smoke(outputs, artifacts, temporary)
         summaries = []
         for mode, path in outputs.items():
             assert path.is_file(), f"工作站未保存 {mode} MIDI 下载文件"
             summaries.append(verify_export(path, source, mode))
         summary_path = temporary / "summary.json"
-        summary_path.write_text(json.dumps(summaries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        evidence = {
+            "entry": "真实 Chromium 工作站 /#/workstation",
+            "playwright": {
+                "result": "passed",
+                "passed": 2,
+                "tests": [
+                    "按小节生成柱式与分解和弦，试听、保存重开并导出多轨 MIDI",
+                    NO_ACCOMPANIMENT_TEST_TITLE,
+                ],
+            },
+            "checks": {
+                "generated_and_previewed": ["柱式和弦", "分解和弦"],
+                "playback_switch": "完整合奏 ↔ 仅伴奏",
+                "no_accompaniment_alert": "作品中没有可导出的伴奏音轨。",
+                "midi_reopened_and_compared": ["音高", "起始 tick／拍", "时值 tick／拍", "速度", "拍号"],
+                "melody_excluded_from_accompaniment_exports": True,
+            },
+            "exports": summaries,
+        }
+        summary_text = json.dumps(evidence, ensure_ascii=False, indent=2) + "\n"
+        summary_path.write_text(summary_text, encoding="utf-8")
+        if arguments.evidence_output:
+            arguments.evidence_output.parent.mkdir(parents=True, exist_ok=True)
+            arguments.evidence_output.write_text(summary_text, encoding="utf-8")
+        if arguments.log_output:
+            arguments.log_output.parent.mkdir(parents=True, exist_ok=True)
+            arguments.log_output.write_text(playwright_log.read_text(encoding="utf-8"), encoding="utf-8")
     except Exception as error:
         message = redact_temporary_path(str(error), temporary)
         (temporary / "failure.txt").write_text(
