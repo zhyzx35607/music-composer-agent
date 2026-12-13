@@ -1,12 +1,29 @@
-"""分析 MIDI 旋律音域，或将所选旋律轨按半音移调后另存为新 MIDI。"""
+"""离线分析标准 MIDI 旋律音域，或将所选轨移调后另存为新 MIDI。
+
+此命令不会直接操作编辑器中的作品，也不提供编辑器内的试听和另存交互；
+编辑器移调请使用“音轨移调与对比试听”面板。
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from music_composer_agent._cli import ChineseArgumentParser
+from music_composer_agent._cli import ChineseArgumentParser, ChineseHelpFormatter
 
 from .core import analyze_track, pitch_name, transpose_track
+
+
+class _RangeTransposeHelpFormatter(ChineseHelpFormatter):
+    def _fill_text(self, text: str, width: int, indent: str) -> str:
+        lines = []
+        for line in text.splitlines():
+            leading = line[: len(line) - len(line.lstrip())]
+            if line.strip():
+                formatted = super()._fill_text(line.strip(), width, indent + leading)
+                lines.append(formatted.rstrip("\n"))
+            else:
+                lines.append("")
+        return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -14,12 +31,18 @@ def main(argv: list[str] | None = None) -> None:
         prog="music-composer range-transpose",
         description=__doc__,
         epilog=(
-            "示例：先分析目标音域，再把第 0 轨升高两个半音并另存。\n"
-            "  music-composer range-transpose 原曲.mid --track 0 "
-            "--target-low 48 --target-high 84 --semitones 2 --out 新版本.mid\n"
+            "示例：仅分析第 0 轨相对目标音域的候选移调量：\n"
+            "  music-composer range-transpose 原曲.mid --track 0 \\\n"
+            "    --target-low 48 --target-high 84\n"
+            "将第 0 轨升高两个半音并另存为新文件：\n"
+            "  music-composer range-transpose 原曲.mid --track 0 \\\n"
+            "    --target-low 48 --target-high 84 --semitones 2 \\\n"
+            "    --out 新版本.mid\n"
+            "目标音域用于分析并建议候选偏移；手动指定 --semitones 时不会强制落入目标音域。\n"
             "只会移调所选轨道，其他轨道（包括鼓轨）保持原样；超出 MIDI 音高范围时会报错。"
         ),
     )
+    parser.formatter_class = _RangeTransposeHelpFormatter
     parser.add_argument("input", metavar="输入文件", type=Path, help="输入的标准 MIDI 文件")
     parser.add_argument(
         "--track", metavar="轨道编号", type=int, required=True,

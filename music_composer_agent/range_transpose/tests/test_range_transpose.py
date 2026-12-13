@@ -100,3 +100,23 @@ def test_cli_reports_candidates_and_exports_without_changing_source(tmp_path, ca
         (note.pitch - 2, note.velocity, note.start, note.end)
         for note in exported_notes if note.track == 1 and note.channel != 9
     ]
+
+
+def test_cli_help_explains_offline_scope_and_usage(capsys) -> None:
+    try:
+        range_transpose_main(["--help"])
+    except SystemExit as error:
+        assert error.code == 0
+    else:
+        raise AssertionError("帮助选项应退出")
+
+    help_text = capsys.readouterr().out
+    assert "标准 MIDI" in help_text
+    assert "编辑器移调请使用“音轨移调与对比试听”面板" in help_text
+    assert "仅分析第 0 轨相对目标音域的候选移调量" in help_text
+    assert "将第 0 轨升高两个半音并另存为新文件" in help_text
+    assert "手动指定 --semitones 时不会强制落入目标音域" in help_text
+    assert "候选移调量：\n  music-composer range-transpose 原曲.mid --track 0 \\\n" in help_text
+    assert "--target-low 48 --target-high 84 --semitones 2 \\\n    --out 新版本.mid" in help_text
+    assert "positional arguments" not in help_text
+    assert "show this help message and exit" not in help_text

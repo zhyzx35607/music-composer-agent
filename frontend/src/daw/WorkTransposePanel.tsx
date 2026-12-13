@@ -6,9 +6,10 @@ import type { Score } from './score'
 
 type Props = {
   score: Score
+  trackIndex: number
   onPreview: (score: Score) => void
   onCancelPreview: () => void
-  onApply: (score: Score, semitones: number) => void
+  onApply: (score: Score, semitones: number, syncHarmony: boolean) => void
 }
 
 const keyLabel = (key: string) => {
@@ -28,7 +29,7 @@ const keyForShift = (key: string, semitones: number) => {
   }
 }
 
-export default function WorkTransposePanel({ score, onPreview, onCancelPreview, onApply }: Props) {
+export default function WorkTransposePanel({ score, trackIndex, onPreview, onCancelPreview, onApply }: Props) {
   const melodyTracks = useMemo(() => score.tracks.flatMap((track, index) =>
     track.is_drum || track.name === CHORD_TRACK_NAME ? [] : [{ track, index }]), [score.tracks])
   const normalizedSourceKey = (() => {
@@ -40,13 +41,12 @@ export default function WorkTransposePanel({ score, onPreview, onCancelPreview, 
   })()
   const availableKeys = useMemo(() => CHORD_KEYS.filter(item => item.minor === keyMode(normalizedSourceKey ?? score.key)), [normalizedSourceKey, score.key])
   const sourceKey = normalizedSourceKey
-  const [scope, setScope] = useState<'all' | 'track'>('all')
-  const [trackIndex, setTrackIndex] = useState(() => melodyTracks[0]?.index ?? 0)
+  const [scope, setScope] = useState<'all' | 'track'>('track')
   const [method, setMethod] = useState<'semitones' | 'key'>('semitones')
   const [semitones, setSemitones] = useState(1)
   const [targetKey, setTargetKey] = useState<string>(() => availableKeys.find(item => item.key === normalizedSourceKey)?.key ?? availableKeys[0]?.key ?? 'C major')
   const [previewedScore, setPreviewedScore] = useState<Score | null>(null)
-  const selectedTrackIndex = melodyTracks.some(item => item.index === trackIndex) ? trackIndex : melodyTracks[0]?.index
+  const selectedTrack = melodyTracks.find(item => item.index === trackIndex)
 
   useEffect(() => {
     setTargetKey(availableKeys.find(item => item.key === normalizedSourceKey)?.key ?? availableKeys[0]?.key ?? 'C major')
@@ -54,17 +54,20 @@ export default function WorkTransposePanel({ score, onPreview, onCancelPreview, 
 
   const candidate = useMemo(() => {
     if (!melodyTracks.length) return { score: null, semitones: 0, outOfRange: [], error: null as string | null }
+    if (scope === 'track' && !selectedTrack) {
+      return { score: null, semitones: 0, outOfRange: [], error: '请先在钢琴卷帘选择一条可移调的旋律轨。' }
+    }
     try {
       if (!sourceKey) throw new Error(`无法识别调性“${score.key}”，请先选择标准大调或小调。`)
       const amount = method === 'key' ? getKeyTransposeSemitones(score.key, targetKey) : semitones
       if (!Number.isInteger(amount)) throw new Error('请输入整数半音。')
-      const result = transposeScore(score, amount, scope === 'all' ? null : selectedTrackIndex,
-        method === 'key' ? targetKey : undefined, { syncHarmony: true })
+      const result = transposeScore(score, amount, scope === 'all' ? null : trackIndex,
+        method === 'key' ? targetKey : undefined, { syncHarmony: scope === 'all' })
       return { score: result.score, semitones: amount, outOfRange: result.outOfRange, error: null }
     } catch (cause) {
       return { score: null, semitones: 0, outOfRange: [], error: cause instanceof Error ? cause.message : '无法计算转调结果。' }
     }
-  }, [score, sourceKey, melodyTracks.length, method, targetKey, semitones, scope, selectedTrackIndex])
+  }, [score, sourceKey, melodyTracks.length, method, targetKey, semitones, scope, trackIndex, selectedTrack])
 
   useEffect(() => {
     if (previewedScore && previewedScore !== candidate.score) {
@@ -92,15 +95,12 @@ export default function WorkTransposePanel({ score, onPreview, onCancelPreview, 
         <select aria-label="转调范围" className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2" value={scope}
           onChange={event => setScope(event.target.value as 'all' | 'track')}>
           <option value="all">整部作品（全部旋律轨）</option>
-          <option value="track" disabled={!melodyTracks.length}>指定旋律轨</option>
+          <option value="track" disabled={!selectedTrack}>当前选中旋律轨</option>
         </select>
       </label>
-      {scope === 'track' && <label className="text-xs text-slate-600">旋律轨
-        <select aria-label="指定旋律轨" className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2" value={selectedTrackIndex ?? ''}
-          onChange={event => setTrackIndex(Number(event.target.value))}>
-          {melodyTracks.map(({ track, index }) => <option key={index} value={index}>{track.name}</option>)}
-        </select>
-      </label>}
+      {scope === 'track' && <p className="self-end rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600" data-testid="transpose-selected-track">
+        当前选中轨：{selectedTrack?.track.name ?? '无可移调的旋律轨'}
+      </p>}
       <label className="text-xs text-slate-600">转调方式
         <select aria-label="转调方式" className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2 py-2" value={method}
           onChange={event => setMethod(event.target.value as 'semitones' | 'key')}>
@@ -140,7 +140,7 @@ export default function WorkTransposePanel({ score, onPreview, onCancelPreview, 
       <button type="button" className="tool" disabled={!hasPreview || !candidate.score} onClick={() => {
         if (!candidate.score) return
         setPreviewedScore(null)
-        onApply(candidate.score, candidate.semitones)
+        onApply(candidate.score, candidate.semitones, scope === 'all')
       }}><Check size={14} />确认并应用转调</button>
     </div>
   </section>

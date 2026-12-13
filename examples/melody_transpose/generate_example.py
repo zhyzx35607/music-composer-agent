@@ -1,4 +1,4 @@
-"""生成包含旋律和鼓轨的原创移调示例 MIDI。"""
+"""生成包含原创旋律与钢琴和弦伴奏的移调示例 MIDI。"""
 
 from __future__ import annotations
 
@@ -13,10 +13,16 @@ from music_backend.midi_timeline.midi_timeline import Event, MidiFile, Track, wr
 
 TICKS_PER_QUARTER = 480
 BARS = (
-    ((0, 480, 60), (480, 240, 64), (720, 720, 67), (1440, 480, 64)),
-    ((0, 240, 62), (240, 480, 65), (960, 480, 69), (1440, 480, 65)),
-    ((0, 480, 64), (480, 720, 67), (1200, 240, 72), (1440, 480, 67)),
-    ((0, 240, 62), (240, 480, 65), (960, 480, 71), (1440, 480, 67)),
+    ((0, 480, 60), (480, 480, 64), (960, 480, 67), (1440, 480, 69)),
+    ((0, 480, 67), (480, 480, 64), (960, 480, 62), (1440, 480, 60)),
+    ((0, 480, 64), (480, 480, 67), (960, 480, 69), (1440, 480, 72)),
+    ((0, 480, 71), (480, 480, 69), (960, 480, 67), (1440, 480, 60)),
+)
+CHORDS = (
+    (48, 52, 55),
+    (45, 48, 52),
+    (41, 45, 48),
+    (43, 47, 50),
 )
 
 
@@ -40,19 +46,18 @@ def melody_track() -> Track:
     return Track(events)
 
 
-def drum_track() -> Track:
+def accompaniment_track() -> Track:
     events = [
-        Event(0, "meta", meta_type=0x03, payload="鼓组·GM 通道 10".encode("utf-8"), order=0),
+        Event(0, "meta", meta_type=0x03, payload="雨后散步·钢琴和弦伴奏".encode("utf-8"), order=0),
+        Event(0, "midi", status=0xC0, data=bytes((0,)), order=1),
     ]
-    order = 1
-    for bar_index in range(len(BARS)):
+    order = 2
+    for bar_index, chord in enumerate(CHORDS):
         bar_start = bar_index * 4 * TICKS_PER_QUARTER
-        hits = ((0, 36, 100), (480, 42, 65), (960, 38, 92), (960, 42, 65), (1440, 42, 65))
-        for beat_tick, pitch, velocity in hits:
-            tick = bar_start + beat_tick
+        for pitch in chord:
             events.extend((
-                Event(tick, "midi", status=0x99, data=bytes((pitch, velocity)), order=order),
-                Event(tick + 60, "midi", status=0x89, data=bytes((pitch, 0)), order=order + 1),
+                Event(bar_start, "midi", status=0x90, data=bytes((pitch, 54)), order=order),
+                Event(bar_start + 4 * TICKS_PER_QUARTER, "midi", status=0x80, data=bytes((pitch, 0)), order=order + 1),
             ))
             order += 2
     events.append(Event(len(BARS) * 4 * TICKS_PER_QUARTER, "meta", meta_type=0x2F, order=order))
@@ -61,8 +66,8 @@ def drum_track() -> Track:
 
 def main() -> int:
     output = Path(__file__).with_name("雨后散步.mid")
-    output.write_bytes(write_smf(MidiFile(1, TICKS_PER_QUARTER, [melody_track(), drum_track()])))
-    print(f"已生成四小节旋律与鼓轨示例：{output}")
+    output.write_bytes(write_smf(MidiFile(1, TICKS_PER_QUARTER, [melody_track(), accompaniment_track()])))
+    print(f"已生成四小节旋律与钢琴伴奏示例：{output}")
     return 0
 
 

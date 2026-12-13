@@ -261,15 +261,15 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const parent = revision?.parent_id ? revisions.find(entry => entry.id === revision.parent_id) : undefined
   const diff = parent && revision ? compareScores(parent.score, revision.score) : null
   const notify = (value: string) => { setMessage(value); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setMessage(''), 3000) }
-  const applyWorkTranspose = (nextScore: Score, semitones: number) => {
+  const applyWorkTranspose = (nextScore: Score, semitones: number, syncHarmony: boolean) => {
     try {
-      const nextChordConfig = transposeChordConfig(chordConfig, semitones)
+      const nextChordConfig = syncHarmony ? transposeChordConfig(chordConfig, semitones) : chordConfig
 
       stop()
       commit(nextScore, nextChordConfig)
       setPosition(0)
       setError('')
-      notify(`转调已应用，作品已从 ${score.key} 转到 ${nextScore.key}`)
+      notify(syncHarmony ? `转调已应用，作品已从 ${score.key} 转到 ${nextScore.key}` : `已将当前旋律轨移调 ${semitones} 个半音`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '无法应用转调结果。')
     }
@@ -1092,7 +1092,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       <div ref={chordSheetRef}>
         <ChordSheetPanel key={score.title.trim().toLocaleLowerCase()} score={score} />
       </div>
-      <WorkTransposePanel score={score}
+      <WorkTransposePanel score={score} trackIndex={trackIndex}
         onPreview={target => { setPosition(0); void playScore(target, 0, trackMix) }}
         onCancelPreview={() => { stop(); setPosition(0) }}
         onApply={applyWorkTranspose} />
