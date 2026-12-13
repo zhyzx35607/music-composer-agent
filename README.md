@@ -204,6 +204,28 @@ npm run test:e2e -- e2e/piano-roll.spec.mjs --grep '截取两小节练习四次'
 
 ### 和弦伴奏与伴奏乐队
 
+#### 用 MIDI 快速生成和弦伴奏
+
+首次试用可从仓库根目录启动本地工作站（需要 Node.js 22 或更高版本）：
+
+```sh
+cd frontend && npm ci && npm run dev
+```
+
+打开 <http://localhost:3000/#/workstation>，点击“导入 MIDI”并选择 [四小节旋律示例](examples/piano_roll/short-melody.mid)。在检测到的轨道中选中命名旋律轨，点击“在工作站中编辑选中轨道”；载入后，在左侧音轨列表中点击该旋律轨旁的“和弦伴奏”按钮。
+
+在“和弦伴奏”面板选择 C 大调、C3 附近音区和“柱式和弦”，按小节填写 `C`、`Am`、`F`、`G`，再点击“生成并试听”。满意后点击顶部“导出 MIDI”，下载的文件会保留导入的 MIDI 轨道并加入“钢琴和弦伴奏”轨。导入、生成、试听和导出都在浏览器本地完成，无需 API 密钥、后端服务或外部音源。
+
+若想从仓库根目录直接生成可试听的 WAV 和可编辑的多轨 MIDI，可用以下伴奏乐队命令。需要 Python 3.10+ 和 `ffplay`（随 FFmpeg 提供）；不需要安装 Python 第三方依赖、API 密钥或 SoundFont：
+
+```sh
+python3 -m music_composer_agent.backing_band arrange examples/melody.mid \
+  --chords "C Am F G" --style pop --out ./first-arrangement
+ffplay -nodisp -autoexit ./first-arrangement.wav
+```
+
+输出为 `first-arrangement.mid` 和 `first-arrangement.wav`。MIDI 保留原旋律并加入贝斯、和弦与鼓轨；WAV 为本地程序合成。若只需要钢琴和弦伴奏轨，下面的“命令行工具”示例可导出 MIDI，但不生成 WAV。
+
 #### 为旋律推荐和弦
 
 在工作站打开[原创四小节示例《雨后小径》](examples/track_mix/after-rain.music.json)，按以下步骤生成和弦伴奏：
