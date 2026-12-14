@@ -23,7 +23,7 @@ import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
-import { encodeAccompanimentMidi, encodeMidi } from './midi'
+import { encodeAccompanimentMidi, encodeMidi, encodeMidiStems, type MidiStemExport } from './midi'
 import { parseMidi } from './midiImport'
 import { transposeChordConfig } from './rangeTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
@@ -67,6 +67,7 @@ const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N
 type AudioFormat = 'wav' | 'mp3'
 type AudioExportRange = 'all' | 'range' | 'loop'
 type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig }
+type MidiStemFile = Pick<MidiStemExport, 'trackIndex' | 'trackName' | 'name'> & { url: string }
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -156,6 +157,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [midiImportError, setMidiImportError] = useState('')
   const [variationsSourceVersion, setVariationsSourceVersion] = useState(0)
   const [audioExportOpen, setAudioExportOpen] = useState(Boolean(initialAudioFormat))
+  const [midiStemsOpen, setMidiStemsOpen] = useState(false)
+  const [midiStemFiles, setMidiStemFiles] = useState<MidiStemFile[]>([])
   const [audioExportFormat, setAudioExportFormat] = useState<AudioFormat>(initialAudioFormat ?? 'wav')
   const [audioExportFilename, setAudioExportFilename] = useState('')
   const [audioExportTrack, setAudioExportTrack] = useState('all')
@@ -230,6 +233,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   useEffect(() => () => {
     audioTrackExports.forEach(file => URL.revokeObjectURL(file.url))
   }, [audioTrackExports])
+  useEffect(() => () => {
+    midiStemFiles.forEach(file => URL.revokeObjectURL(file.url))
+  }, [midiStemFiles])
   useEffect(() => {
     setAudioPreview(null)
     setAudioTrackExports(current => current.length ? [] : current)
@@ -786,6 +792,29 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const closeMidiStems = () => {
+    setMidiStemsOpen(false)
+    setMidiStemFiles([])
+  }
+  const generateMidiStems = () => {
+    try {
+      const stems = encodeMidiStems(score, arrangement)
+      setMidiStemFiles(stems.map(({ trackIndex, trackName, name, midi }) => ({
+        trackIndex,
+        trackName,
+        name,
+        url: URL.createObjectURL(new Blob([midi], { type: 'audio/midi' })),
+      })))
+      setError('')
+    } catch (cause) {
+      setMidiStemFiles([])
+      setError(cause instanceof Error ? cause.message : '无法导出独立 MIDI 声部。')
+    }
+  }
+  const exportMidiStemManifest = () => saveBlob(new Blob([JSON.stringify({
+    title: score.title,
+    files: midiStemFiles.map(file => ({ track: file.trackIndex + 1, trackName: file.trackName, file: file.name })),
+  }, null, 2)], { type: 'application/json' }), `${filename(score.title)}-MIDI声部清单.json`)
   const exportAccompanimentMidi = () => {
     try {
       const midi = encodeAccompanimentMidi(score, arrangement)
@@ -958,6 +987,28 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
         </div>
       </section>
     </div>}
+    {midiStemsOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget) closeMidiStems() }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="midi-stems-export-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <div><h2 id="midi-stems-export-title" className="text-base font-semibold">导出独立 MIDI 声部</h2><p className="mt-1 text-xs text-slate-500">按当前作品与编曲生成每个声部的独立 MIDI 文件。</p></div>
+          <button type="button" className="tool" onClick={closeMidiStems}>取消</button>
+        </div>
+        {midiStemFiles.length > 0 && <div data-testid="midi-stem-files" className="mt-4 rounded-xl border border-slate-200 p-3">
+          <p className="text-xs font-medium text-slate-700">已生成 {midiStemFiles.length} 个独立 MIDI 声部</p>
+          <ul className="mt-2 space-y-2">
+            {midiStemFiles.map(file => <li key={file.trackIndex} className="flex items-center justify-between gap-3 text-xs">
+              <span className="min-w-0"><span className="block truncate font-medium text-slate-700">声部 {file.trackIndex + 1} · {file.trackName}</span><span className="block truncate text-slate-500">{file.name}</span></span>
+              <a data-testid={`midi-stem-${file.trackIndex}-download`} href={file.url} download={file.name} className="shrink-0 text-violet-700 hover:underline">下载 MIDI</a>
+            </li>)}
+          </ul>
+        </div>}
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" className="tool" onClick={closeMidiStems}>关闭</button>
+          {midiStemFiles.length > 0 && <button type="button" data-testid="midi-stem-manifest-download" className="tool" onClick={exportMidiStemManifest}>下载声部清单 JSON</button>}
+          <button type="button" data-testid="midi-stems-export-generate" className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={generateMidiStems}>生成独立 MIDI 声部</button>
+        </div>
+      </section>
+    </div>}
     {audioExportOpen && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !audioExporting) setAudioExportOpen(false) }}>
       <section role="dialog" aria-modal="true" aria-labelledby="audio-export-title" className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
@@ -1040,6 +1091,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           <button data-testid="open-practice-excerpt" className="tool" onClick={() => practiceExcerptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>练习选段</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />导出 JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />导出 MIDI</button>
+          <button data-testid="open-midi-stems-export" className="tool" onClick={() => { setMidiStemFiles([]); setMidiStemsOpen(true) }}><FileMusic size={14} />导出独立 MIDI</button>
           <button className="tool" onClick={exportAccompanimentMidi}><FileMusic size={14} />导出伴奏 MIDI</button>
           <button data-testid="open-audio-export" className="tool" onClick={() => setAudioExportOpen(true)}><Download size={14} />导出音频</button>
           <button data-testid="numbered-score-toggle" className="tool" aria-expanded={numberedScoreOpen} onClick={() => {

@@ -1,4 +1,4 @@
-"""Run the real workstation stem-export Playwright smoke test.
+"""Run the real-workstation MIDI stems export-and-reload Playwright smoke test.
 
 The script intentionally does not install npm dependencies or browsers.  It
 uses the dependencies and Chromium already available in the checkout, keeps
@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 PLAYWRIGHT_CONFIG = FRONTEND / "playwright.config.ts"
-SPEC = FRONTEND / "e2e" / "stem-export.spec.mjs"
+SPEC = FRONTEND / "e2e" / "midi-stems-export.spec.mjs"
 FIXTURE = ROOT / "examples" / "track_mix" / "after-rain.music.json"
 
 
@@ -85,7 +85,7 @@ def check_prerequisites(environment: dict[str, str]) -> tuple[dict[str, object],
 
     for path, label in (
         (PLAYWRIGHT_CONFIG, "Playwright 配置"),
-        (SPEC, "分轨导出端到端测试"),
+        (SPEC, "MIDI 声部导出与重载端到端测试"),
         (FIXTURE, "分轨导出示例作品"),
     ):
         if not path.is_file():
@@ -132,7 +132,7 @@ def run_playwright(
     temporary: Path,
     environment: dict[str, str],
 ) -> tuple[subprocess.CompletedProcess[str], Path, Path, Path]:
-    """Run only the stem-export spec through the repository Playwright config."""
+    """Run only the MIDI stems export-and-reload spec through Playwright."""
 
     playwright = FRONTEND / "node_modules" / ".bin" / "playwright"
     artifacts = temporary / "playwright-artifacts"
@@ -183,7 +183,7 @@ def passed_test_count(output: str) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "用现有 Playwright 配置和已缓存的 Chromium，验证真实工作站三轨 WAV 分轨导出。"
+            "用现有 Playwright 配置和已缓存的 Chromium，从真实作品入口验证 MIDI 声部导出与重载。"
             "脚本不会安装 npm 依赖或浏览器。"
         )
     )
@@ -224,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
             "summary": str(summary_path),
         }
         write_summary(summary_path, summary, arguments.evidence_output)
-        print("分轨导出烟测未运行：前置条件不足。", file=sys.stderr)
+        print("MIDI 声部导出/重载烟测未运行：前置条件不足。", file=sys.stderr)
         for error in errors:
             print(f"- {error}", file=sys.stderr)
         print(f"摘要与产物目录：{temporary}", file=sys.stderr)
@@ -266,12 +266,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"烟测产物目录：{temporary}")
         print(f"烟测摘要：{summary_path}")
         if status == "passed":
-            print("分轨导出烟测通过：真实工作站已执行 1 项三轨 WAV 导出测试。")
+            print("MIDI 声部导出/重载烟测通过：真实工作站已执行 1 项作品 MIDI 声部导出与重载测试。")
             return 0
         if result.returncode:
-            print(f"Playwright 烟测失败，退出码为 {result.returncode}。", file=sys.stderr)
+            print(f"MIDI 声部导出/重载 Playwright 烟测失败，退出码为 {result.returncode}。", file=sys.stderr)
             return result.returncode
-        print("Playwright 未确认恰好 1 项测试通过。", file=sys.stderr)
+        print("Playwright 未确认恰好 1 项 MIDI 声部导出与重载测试通过。", file=sys.stderr)
         return 1
     except Exception as error:
         summary = {
@@ -282,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
             "summary": str(summary_path),
         }
         write_summary(summary_path, summary, arguments.evidence_output)
-        print(f"分轨导出烟测失败；产物目录：{temporary}", file=sys.stderr)
+        print(f"MIDI 声部导出/重载烟测失败；产物目录：{temporary}", file=sys.stderr)
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 1
 
