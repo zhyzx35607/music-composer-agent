@@ -164,7 +164,7 @@ def _check_missing(label: str, data: dict[str, Any], required: set[str], errors:
 
 
 def _number(value: Any, label: str, errors: list[str]) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(float(value)):
         errors.append(f"{label} must be a finite number")
         return None
     return float(value)

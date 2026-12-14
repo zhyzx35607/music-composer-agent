@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import sys
 import tempfile
 import unittest
@@ -22,7 +23,10 @@ from revision_plan import (  # noqa: E402
     validate_revision_plan,
 )
 from score_to_gpt_context import score_to_music_json  # noqa: E402
-from validate_music_json import validate_music_json  # noqa: E402
+from validate_music_json import (  # noqa: E402
+    MusicJsonValidationError,
+    validate_music_json,
+)
 
 
 class RevisionPlanTests(unittest.TestCase):
@@ -148,6 +152,25 @@ class RevisionPlanTests(unittest.TestCase):
         self.assertIsInstance(warnings, list)
         self.assertGreater(len(music_json["tracks"]), 0)
         self.assertGreater(sum(len(track["notes"]) for track in music_json["tracks"]), 0)
+
+    def test_finite_numeric_validation_accepts_numbers_and_rejects_invalid_values(self) -> None:
+        valid_plan = deterministic_tempo_plan(self.source, 144)
+        valid_plan["strength"] = 0.5
+        validate_revision_plan(valid_plan, self.source)
+
+        for value in (True, "1", None, math.nan, math.inf, -math.inf):
+            with self.subTest(value=value):
+                plan = copy.deepcopy(valid_plan)
+                plan["strength"] = value
+                with self.assertRaises(RevisionPlanValidationError):
+                    validate_revision_plan(plan, self.source)
+
+        for value in (True, "1", None, math.nan, math.inf, -math.inf):
+            with self.subTest(music_json_value=value):
+                music_json = copy.deepcopy(self.source)
+                music_json["tracks"][0]["notes"][0]["start"] = value
+                with self.assertRaises(MusicJsonValidationError):
+                    validate_music_json(music_json)
 
     def test_revision_pipeline_emits_plan_json_midi_and_wav(self) -> None:
         plan = {

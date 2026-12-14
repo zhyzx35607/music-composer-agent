@@ -12,7 +12,7 @@
 cd frontend && npm ci && npm run dev
 ```
 
-打开 <http://localhost:3000/#/workstation> 即可进入工作站。首次打开会载入内置的八小节原创示例《Afterglow》，默认选中旋律轨；已有本地保存作品时，可点击“重新打开作品”继续编辑。单击钢琴卷帘空白处添加音符，拖动音符调整音高或位置，也可在右侧调整力度和时值；点击“播放作品”试听，点击“保存作品”保存在当前浏览器，点击“导出 MIDI”下载标准 MIDI 文件。导入自己的 MIDI 时，点击“导入 MIDI”并选择 `.mid` 或 `.midi` 文件。下次启动时，在 `frontend/` 目录运行 `npm run dev` 即可。
+打开 <http://localhost:3000/#/workstation> 即可进入工作站。首次打开会载入内置的八小节原创示例《Afterglow》，默认选中旋律轨；已有本地保存作品时，可点击“重新打开作品”继续编辑。单击钢琴卷帘空白处添加音符，拖动音符调整音高或位置，也可在右侧调整力度和时值；点击“播放作品”试听，点击“保存作品”保存在当前浏览器，点击“导出 MIDI”下载标准 MIDI 文件。点击“打开作品”可载入通过“导出 JSON”下载的 `.music.json` 作品文件；导入自己的 MIDI 时，点击“导入 MIDI”并选择 `.mid` 或 `.midi` 文件。下次启动时，在 `frontend/` 目录运行 `npm run dev` 即可。
 
 钢琴卷帘还支持网格吸附、撤销和重做；作品可在之后重新打开继续编辑，也可以导出标准 MIDI 或 `.music.json` 文件。前端的编辑、试听和导出都在浏览器本地完成。
 
@@ -348,13 +348,35 @@ npm run test:e2e -- e2e/track-mix.spec.mjs
 
 ## 命令行工具
 
-### 离线编曲
+### 安装依赖并导出已有整曲 MIDI
 
-安装开发依赖并生成一份固定随机种子的爵士编曲：
+以下 Bash 命令均从仓库根目录执行。推荐用虚拟环境隔离 Python 依赖，并将环境和导出文件放在 `TMPDIR` 下，避免写入源码目录：
 
 ```sh
-python3 -m pip install -r agent/requirements-dev.txt
-python3 -m agent.generators jazz --seed 42 --output agent/gpt_music_pipeline/outputs/demo
+export TMPDIR="${TMPDIR:-/tmp}"
+MUSIC_WORKDIR="$(mktemp -d "$TMPDIR/music-composer-midi.XXXXXX")"
+python -m venv "$MUSIC_WORKDIR/.venv"
+. "$MUSIC_WORKDIR/.venv/bin/activate"
+python -m pip install -r agent/requirements-dev.txt
+```
+
+`agent/requirements-dev.txt` 包含项目声明的运行依赖、pytest 和 Ruff。首次安装依赖需要可访问软件源；以下已有作品的浏览和转换不调用模型，也不需要 API 密钥、后端服务或 SoundFont。
+
+无需先生成新作品：在浏览器工作站点击“打开作品”，选择仓库已有的 [examples/track_mix/after-rain.music.json](examples/track_mix/after-rain.music.json)，即可浏览、编辑和试听《雨后小径》的完整多轨乐谱。在上述已激活虚拟环境的终端中执行：
+
+```sh
+python -m agent.gpt_music_pipeline.music_json_to_midi \
+  examples/track_mix/after-rain.music.json "$MUSIC_WORKDIR/after-rain.mid"
+```
+
+命令将已有 JSON 乐谱的全部音轨写入真实的标准 MIDI 文件，并打印输出路径。随后在 DAW 中打开 `$MUSIC_WORKDIR/after-rain.mid` 即可继续编曲和试听；也可回到浏览器工作站，点击“导入 MIDI”打开该文件。转换过程在本机离线完成，不会上传乐谱。
+
+### 离线编曲
+
+在已按前文安装依赖并激活虚拟环境的终端中，生成一份固定随机种子的爵士编曲：
+
+```sh
+python -m agent.generators jazz --seed 42 --output agent/gpt_music_pipeline/outputs/demo
 ```
 
 命令会生成 `demo.json`、`demo.mid` 和 `demo.theory.json`。相同参数和种子会得到相同结果。可用风格为 `classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
@@ -461,6 +483,18 @@ ruff check agent music_composer_agent
 ```
 
 检查通过后，CI 会为 `main` 分支将浏览器工作站部署到 GitHub Pages。鼓组和和弦伴奏的浏览器端到端烟测命令见前文。
+
+### Ruff 与整曲 MIDI 本地核验
+
+在仓库根目录运行以下一键检查，无需预先手动安装 Python 依赖：
+
+```sh
+bash scripts/smoke_ruff_midi_recovery.sh
+```
+
+脚本会创建隔离虚拟环境，使用 `python -m pip install -r agent/requirements-dev.txt` 安装声明依赖，执行 Ruff 检查，再将已有的 `examples/track_mix/after-rain.music.json` 转为整曲 MIDI，并重新读取导出文件进行核验。虚拟环境和 MIDI 产物位于 `${TMPDIR:-/tmp}` 下，实际路径由脚本打印；如需指定存放位置，可在运行前设置 `TMPDIR`。可将打印出的 `.mid` 路径交给 DAW 打开，核对完整作品。脚本结果仅代表本次本地核验。
+
+2026-12-14 的完整本地 CI 日志、Ruff 分版本复现、实际 MIDI 文件及中文步骤差异见[核验证据包](evidence/ci-ruff-midi-recovery/README.md)。其中单独说明了原失败云端日志因访问限制尚未取得，不能用本地复现冒充原运行日志。
 
 ## 许可
 
