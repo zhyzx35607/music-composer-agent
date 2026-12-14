@@ -8,7 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from music_backend.midi_timeline.midi_timeline import Event, MidiFile, Track, read_smf, write_smf
 from music_composer_agent.audio_preview_export.core import _composition, render_wav
+
+_GLOBAL_META_TYPES = frozenset((0x51, 0x54, 0x58, 0x59))
 
 
 @dataclass(frozen=True)
@@ -71,3 +74,58 @@ def write_stems(score: Mapping[str, Any], directory: str | Path) -> list[Path]:
         path.write_bytes(stem.audio)
         paths.append(path)
     return paths
+
+
+def export_midi_track(
+    source: bytes | bytearray | memoryview | str | Path,
+    track_index: int,
+) -> bytes:
+    """Export one zero-based source track as a single-track Standard MIDI File."""
+    if isinstance(source, (str, Path)):
+        midi = read_smf(Path(source).read_bytes())
+    elif isinstance(source, (bytes, bytearray, memoryview)):
+        midi = read_smf(source)
+    else:
+        raise TypeError("MIDI 输入必须是文件路径或 MIDI 字节数据")
+
+    if isinstance(track_index, bool) or not isinstance(track_index, int):
+        raise ValueError("轨道编号必须是整数")
+    if not 0 <= track_index < len(midi.tracks):
+        raise ValueError(f"轨道编号必须在 0 到 {len(midi.tracks) - 1} 之间")
+
+    selected_events: list[tuple[int, int, int, int, Event]] = []
+    sequence = 0
+    for source_index, track in enumerate(midi.tracks):
+        for event in track.events:
+            if event.kind == "meta" and event.meta_type == 0x2F:
+                continue
+            is_selected = source_index == track_index
+            is_global_meta = (
+                event.kind == "meta"
+                and event.meta_type in _GLOBAL_META_TYPES
+            )
+            if not is_selected and not is_global_meta:
+                continue
+            selected_events.append((
+                event.tick,
+                0 if is_global_meta and not is_selected else 1,
+                source_index,
+                event.order,
+                event,
+            ))
+            sequence += 1
+
+    selected_events.sort(key=lambda entry: entry[:4])
+    events = [
+        Event(
+            event.tick,
+            event.kind,
+            status=event.status,
+            data=event.data,
+            meta_type=event.meta_type,
+            payload=event.payload,
+            order=order,
+        )
+        for order, (*_, event) in enumerate(selected_events)
+    ]
+    return write_smf(MidiFile(0, midi.division, [Track(events)]))
