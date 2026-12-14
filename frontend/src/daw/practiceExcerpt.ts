@@ -1,4 +1,5 @@
-import { MAX_BEATS, measureBeats, type Note, type Score } from './score'
+import { MAX_BEATS, measureBeats, type Score } from './score'
+import { clipNoteToBeatRange } from './barLoop'
 
 export interface PracticeExcerptOptions {
   /** First bar to include, counted from 1. */
@@ -43,17 +44,15 @@ export function buildPracticeExcerpt(score: Score, options: PracticeExcerptOptio
   const sourceEnd = Math.min(score.total_beats, options.endBar * beatsPerBar)
   const excerptBeats = excerptBars * beatsPerBar
   const selected = new Set(options.trackIndexes)
+  const sourceRange = { startBeat: sourceStart, endBeat: sourceEnd }
   const tracks = score.tracks.flatMap((track, trackIndex) => {
     if (!selected.has(trackIndex)) return []
-    const notes: Note[] = []
+    const notes = []
     for (let repetition = 0; repetition < options.repeatCount; repetition++) {
       const offset = repetition * (excerptBeats + options.restBars * beatsPerBar)
       for (const note of track.notes) {
-        const start = Math.max(note.start, sourceStart)
-        const end = Math.min(note.start + note.duration, sourceEnd)
-        if (end > start) {
-          notes.push({ ...note, start: offset + start - sourceStart, duration: end - start })
-        }
+        const clipped = clipNoteToBeatRange(note, sourceRange)
+        if (clipped) notes.push({ ...clipped, start: offset + clipped.start })
       }
     }
     return [{ ...track, notes }]

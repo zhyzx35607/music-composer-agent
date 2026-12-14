@@ -1,6 +1,7 @@
-import { parseMeter, type Score, type Track } from './score'
+import { measureBeats, parseMeter, type Score, type Track } from './score'
 import { flattenArrangement, type SongArrangement } from './sectionArranger'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_MIDI_MARKER } from './drumAccompaniment'
+import { barRangeToBeats, clipNoteToBeatRange, normalizeBarRange, totalBarsFor, type BarRange } from './barLoop'
 
 const encoder = new TextEncoder()
 const bytes = (text: string) => Array.from(encoder.encode(text))
@@ -36,6 +37,34 @@ export function encodeMidi(score: Score, arrangement?: SongArrangement): Uint8Ar
   validateMidiPitches(score)
   if (score.midi_source) return encodeImportedMidi(score)
   return encodeNewMidi(score, score.ticks_per_beat)
+}
+
+/** Exports an inclusive bar range as a standalone MIDI file starting at tick zero. */
+export function encodeMidiRange(
+  score: Score,
+  range: BarRange,
+  arrangement?: SongArrangement,
+): Uint8Array<ArrayBuffer> {
+  const arranged = arrangement?.instances.length ? flattenArrangement(score, arrangement) : score
+  const beatsPerBar = measureBeats(arranged.time_signature)
+  const bars = totalBarsFor(arranged.total_beats, beatsPerBar)
+  const bounded = normalizeBarRange(range.startBar, range.endBar, bars)
+  const beats = barRangeToBeats(bounded, beatsPerBar, arranged.total_beats)
+  const totalBeats = beats.endBeat - beats.startBeat
+  const excerpt: Score = {
+    ...arranged,
+    tracks: arranged.tracks.map(track => ({
+      ...track,
+      notes: track.notes.flatMap(note => {
+        const clipped = clipNoteToBeatRange(note, beats)
+        return clipped ? [clipped] : []
+      }),
+    })),
+    total_beats: totalBeats,
+    duration_seconds: totalBeats * 60 / arranged.tempo_bpm,
+    midi_source: undefined,
+  }
+  return encodeMidi(excerpt)
 }
 
 function validateMidiPitches(score: Score) {

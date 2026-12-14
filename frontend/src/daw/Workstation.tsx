@@ -22,7 +22,7 @@ import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
-import { encodeMidi } from './midi'
+import { encodeMidi, encodeMidiRange } from './midi'
 import { parseMidi } from './midiImport'
 import { transposeChordConfig } from './rangeTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
@@ -773,6 +773,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const exportBarRangeMidi = () => saveBlob(
+    new Blob([encodeMidiRange(playbackScore, boundedBarLoop)], { type: 'audio/midi' }),
+    `${filename(`${score.title} - 小节 ${boundedBarLoop.startBar}-${boundedBarLoop.endBar}`)}.mid`,
+  )
   const exportNumberedScoreHtml = () => {
     if (numberedResult.errors.length || !numberedPages.length) return
     const html = numberedScoreHtml(numberedPages, numberedTitleValue, numberedPageSize)
@@ -1166,7 +1170,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           <div className="border-b border-slate-200 p-3">
             <BarLoopControls totalBars={barLoopTotalBars} startBar={boundedBarLoop.startBar} endBar={boundedBarLoop.endBar}
               enabled={barLoopEnabled} onRangeChange={changeBarLoopRange} onEnabledChange={toggleBarLoop}
-              onReset={restoreWholeSongPlayback} />
+              onReset={restoreWholeSongPlayback} onExportRange={exportBarRangeMidi} />
             <output data-testid="bar-loop-wraps" aria-live="polite" className="mt-2 block text-right text-[10px] tabular-nums text-slate-500">
               已循环 {barLoopWraps} 次
             </output>

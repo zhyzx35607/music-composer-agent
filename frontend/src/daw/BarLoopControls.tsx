@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Repeat2, RotateCcw } from 'lucide-react'
+import { Download, Repeat2, RotateCcw } from 'lucide-react'
 
 interface BarLoopControlsProps {
   totalBars: number
@@ -9,12 +9,13 @@ interface BarLoopControlsProps {
   onRangeChange: (startBar: number, endBar: number) => void
   onEnabledChange: (enabled: boolean) => void
   onReset: () => void
+  onExportRange: () => void
 }
 
 type DragEdge = 'start' | 'end'
 
 export default function BarLoopControls({ totalBars, startBar, endBar, enabled,
-  onRangeChange, onEnabledChange, onReset }: BarLoopControlsProps) {
+  onRangeChange, onEnabledChange, onReset, onExportRange }: BarLoopControlsProps) {
   const ruler = useRef<HTMLDivElement>(null)
   const [dragEdge, setDragEdge] = useState<DragEdge | null>(null)
   const bars = Math.max(1, Math.floor(totalBars))
@@ -52,7 +53,7 @@ export default function BarLoopControls({ totalBars, startBar, endBar, enabled,
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 className="flex items-center gap-1.5 text-xs font-semibold text-slate-800"><Repeat2 size={14} className="text-violet-600" />小节循环</h2>
-        <p className="mt-0.5 text-[10px] text-slate-500">拖动边界或填写小节，循环播放所选片段。</p>
+        <p className="mt-0.5 text-[10px] text-slate-500">拖动边界或填写小节以循环试听；可将所选片段导出为 MIDI，边界长音会裁切在选段内。</p>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid gap-1 text-[10px] text-slate-500">起始小节
@@ -70,6 +71,9 @@ export default function BarLoopControls({ totalBars, startBar, endBar, enabled,
         </button>
         <button data-testid="bar-loop-reset" type="button" className="tool h-8" onClick={onReset}>
           <RotateCcw size={13} />恢复整曲播放
+        </button>
+        <button data-testid="bar-loop-export" type="button" className="tool h-8" onClick={onExportRange}>
+          <Download size={13} />导出所选小节 MIDI
         </button>
       </div>
     </div>

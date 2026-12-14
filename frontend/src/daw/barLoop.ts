@@ -30,9 +30,21 @@ export function normalizeBarRange(startBar: number, endBar: number, totalBars: n
 export function barRangeToBeats(range: BarRange, beatsPerBar: number, totalBeats: number): BeatRange {
   const barLength = Number.isFinite(beatsPerBar) && beatsPerBar > 0 ? beatsPerBar : 1
   const endOfWork = Math.max(0, Number.isFinite(totalBeats) ? totalBeats : 0)
-  const startBeat = Math.min(endOfWork, (Math.max(1, Math.round(range.startBar)) - 1) * barLength)
-  const endBeat = Math.min(endOfWork, Math.max(1, Math.round(range.endBar)) * barLength)
+  const bounded = normalizeBarRange(range.startBar, range.endBar, totalBarsFor(endOfWork, barLength))
+  const startBeat = Math.min(endOfWork, (bounded.startBar - 1) * barLength)
+  const endBeat = Math.min(endOfWork, bounded.endBar * barLength)
   return { startBeat, endBeat: Math.max(startBeat, endBeat) }
+}
+
+/** Clips a note to a half-open beat range and shifts its start to range-relative time. */
+export function clipNoteToBeatRange<T extends { start: number; duration: number }>(
+  note: T,
+  range: BeatRange,
+): T | undefined {
+  const start = Math.max(note.start, range.startBeat)
+  const end = Math.min(note.start + note.duration, range.endBeat)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return undefined
+  return { ...note, start: start - range.startBeat, duration: end - start }
 }
 
 /** 将到达或越过循环末尾的播放位置折回循环起点。 */
