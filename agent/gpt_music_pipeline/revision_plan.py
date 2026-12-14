@@ -704,7 +704,7 @@ def _finite_number(value: Any, label: str, errors: list[str]) -> float | None:
 
 
 def _not_finite_number(value: Any) -> bool:
-    return isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value))
+    return isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(float(value))
 
 
 def _valid_track_index(value: Any, track_count: int) -> bool:

@@ -122,7 +122,7 @@ def main() -> None:
 
     data = json.loads(Path(args.input_json).read_text(encoding="utf-8"))
     output = write_midi_from_music_json(data, args.output_midi)
-    print(f"saved: {output}")
+    print(f"已导出 MIDI：{output}")
 
 
 if __name__ == "__main__":
