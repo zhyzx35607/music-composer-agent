@@ -124,23 +124,87 @@ def expected_note_signature(track: dict[str, Any], division: int) -> list[tuple[
     )
 
 
+def expected_tempo_payload(tempo_bpm: float) -> bytes:
+    microseconds_per_beat = math.floor(60_000_000 / tempo_bpm + 0.5)
+    return microseconds_per_beat.to_bytes(3, "big")
+
+
+def expected_meter_payload(signature: str) -> bytes:
+    numerator_text, denominator_text = signature.split("/", 1)
+    numerator = int(numerator_text)
+    denominator = int(denominator_text)
+    if denominator <= 0 or denominator & (denominator - 1):
+        raise ValueError(f"Time signature denominator must be a power of two: {signature!r}")
+    exponent = denominator.bit_length() - 1
+    return bytes((numerator, exponent, 24, 8))
+
+
+def midi_events(track: Any) -> list[Any]:
+    return [event for event in track.events if event.kind == "midi"]
+
+
+def program_changes(track: Any) -> list[tuple[int, int, int]]:
+    return [
+        (event.tick, event.status & 0x0F, event.data[0])
+        for event in midi_events(track)
+        if event.status & 0xF0 == 0xC0 and event.data
+    ]
+
+
+def note_channels(track: Any) -> set[int]:
+    return {
+        event.status & 0x0F
+        for event in midi_events(track)
+        if event.status & 0xF0 in (0x80, 0x90) and len(event.data) >= 2
+    }
+
+
 def validate_midi(
     data: bytes,
     expected_tracks: list[dict[str, Any]],
-    division: int,
+    source: dict[str, Any],
     description: str,
 ) -> None:
     midi = read_smf(data)
+    division = source["ticks_per_beat"]
     if midi.format not in (0, 1) or midi.division != division:
         raise AssertionError(
             f"{description} has an unexpected MIDI header: "
             f"format={midi.format}, division={midi.division}."
         )
+
+    tempo_payloads = [
+        event.payload
+        for track in midi.tracks
+        for event in track.events
+        if event.kind == "meta" and event.meta_type == 0x51
+    ]
+    expected_tempo = expected_tempo_payload(source["tempo_bpm"])
+    if not tempo_payloads or any(payload != expected_tempo for payload in tempo_payloads):
+        raise AssertionError(
+            f"{description} does not preserve tempo {source['tempo_bpm']} BPM: "
+            f"expected {expected_tempo.hex()}, got {[payload.hex() for payload in tempo_payloads]}."
+        )
+
+    meter_payloads = [
+        event.payload
+        for track in midi.tracks
+        for event in track.events
+        if event.kind == "meta" and event.meta_type == 0x58
+    ]
+    expected_meter = expected_meter_payload(source["time_signature"])
+    if not meter_payloads or any(payload != expected_meter for payload in meter_payloads):
+        raise AssertionError(
+            f"{description} does not preserve time signature {source['time_signature']}: "
+            f"expected {expected_meter.hex()}, got {[payload.hex() for payload in meter_payloads]}."
+        )
+
     paired_notes, findings = pair_notes(midi, same_pitch_overlap="error")
     if findings:
         raise AssertionError(f"{description} contains malformed note events: {findings}")
 
     expected_by_name: dict[str, list[tuple[int, int, int, int, int]]] = {}
+    expected_track_by_name: dict[str, dict[str, Any]] = {}
     for track in expected_tracks:
         name = track["name"]
         if name in expected_by_name:
@@ -148,6 +212,45 @@ def validate_midi(
         if not track["notes"]:
             raise AssertionError(f"Fixture track {name!r} must contain notes.")
         expected_by_name[name] = expected_note_signature(track, division)
+        expected_track_by_name[name] = track
+
+    named_tracks: dict[str, list[Any]] = {}
+    for track in midi.tracks:
+        name = track_name(track)
+        if name:
+            named_tracks.setdefault(name, []).append(track)
+    for name, expected in expected_track_by_name.items():
+        matching_tracks = named_tracks.get(name, [])
+        if len(matching_tracks) != 1:
+            raise AssertionError(
+                f"{description} must contain exactly one named track {name!r}; "
+                f"found {len(matching_tracks)}."
+            )
+        exported_track = matching_tracks[0]
+        expected_channel = expected["channel"]
+        changes = program_changes(exported_track)
+        if expected["is_drum"]:
+            if note_channels(exported_track) != {9}:
+                raise AssertionError(
+                    f"{description} drum track {name!r} must use only MIDI channel 10; "
+                    f"got channels {sorted(note_channels(exported_track))}."
+                )
+            if changes:
+                raise AssertionError(
+                    f"{description} drum track {name!r} must not contain program changes; got {changes}."
+                )
+        else:
+            expected_change = (0, expected_channel, expected["program"])
+            if changes != [expected_change]:
+                raise AssertionError(
+                    f"{description} instrument program for {name!r} differs from the fixture: "
+                    f"expected {[expected_change]}, got {changes}."
+                )
+            if note_channels(exported_track) != {expected_channel}:
+                raise AssertionError(
+                    f"{description} track {name!r} uses unexpected MIDI channels: "
+                    f"expected {[expected_channel]}, got {sorted(note_channels(exported_track))}."
+                )
 
     actual_by_name: dict[str, list[tuple[int, int, int, int, int]]] = {}
     for note in paired_notes:
@@ -200,14 +303,14 @@ def run_browser_check(base_url: str, source: dict[str, Any], artifacts: Path) ->
             f"requestfailed: {request.method} {request.url}: {request.failure}\n"
         ))
         page.goto(f"{base_url}/#/workstation", wait_until="domcontentloaded")
-        page.get_by_label("打开乐谱或版本记录").set_input_files(str(EXAMPLE))
+        page.get_by_label("打开乐谱或版本记录").set_input_files(str(source["fixture_path"]))
 
         tracks = source["tracks"]
         full_before_path = artifacts / "full-before.mid"
         full_after_path = artifacts / "full-after.mid"
         full_export = page.get_by_role("button", name="导出 MIDI", exact=True)
         full_before = download(page, full_export, full_before_path)
-        validate_midi(full_before, tracks, source["ticks_per_beat"], "Full MIDI before per-track export")
+        validate_midi(full_before, tracks, source, "Full MIDI before per-track export")
 
         track_selector = page.get_by_test_id("midi-export-track")
         track_selector.wait_for(state="visible")
@@ -217,12 +320,12 @@ def run_browser_check(base_url: str, source: dict[str, Any], artifacts: Path) ->
             track_selector.select_option(value=str(index))
             track_path = artifacts / f"track-{index}.mid"
             track_bytes = download(page, track_export, track_path)
-            validate_midi(track_bytes, [track], source["ticks_per_beat"], f"Track MIDI {track['name']!r}")
+            validate_midi(track_bytes, [track], source, f"Track MIDI {track['name']!r}")
 
         full_after = download(page, full_export, full_after_path)
         if full_after != full_before:
             raise AssertionError("Full MIDI download changed after per-track exports.")
-        validate_midi(full_after, tracks, source["ticks_per_beat"], "Full MIDI after per-track export")
+        validate_midi(full_after, tracks, source, "Full MIDI after per-track export")
         print(
             f"Browser per-track MIDI smoke passed: {len(tracks)} track downloads match the fixture; "
             "full MIDI bytes are unchanged."
@@ -245,11 +348,32 @@ def run_browser_check(base_url: str, source: dict[str, Any], artifacts: Path) ->
 
 def main() -> None:
     source = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    source["tracks"] = [
+        *source["tracks"],
+        {
+            "name": "鼓轨 · 雨声",
+            "role": "drums",
+            "instrument": "standard_drum_kit",
+            "channel": 9,
+            "program": 118,
+            "is_drum": True,
+            "notes": [
+                {"pitch": 36, "start": 0, "duration": 0.5, "velocity": 100},
+                {"pitch": 42, "start": 2, "duration": 0.25, "velocity": 72},
+            ],
+        },
+    ]
     tracks = source["tracks"]
     if not tracks or any(not track.get("notes") for track in tracks):
         raise RuntimeError("Fixture must contain populated tracks for every per-track MIDI export.")
 
     artifacts = Path(tempfile.mkdtemp(prefix="midi-track-export-", dir=tempfile.gettempdir()))
+    fixture = artifacts / "browser-fixture.music.json"
+    fixture.write_text(
+        json.dumps({key: value for key, value in source.items() if key != "fixture_path"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    source["fixture_path"] = fixture
     server: subprocess.Popen[bytes] | None = None
     success = False
     try:
