@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeLocally, keyClasses, readReport } from '../../daw/analysis'
-import { encodeMidi, variableLength } from '../../daw/midi'
+import { encodeMidi, encodeMidiTrack, variableLength } from '../../daw/midi'
 import { parseMidi } from '../../daw/midiImport'
 import { transposeTrack } from '../../daw/rangeTranspose'
 import { defaultDrumAccompaniment, DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from '../../daw/drumAccompaniment'
@@ -58,6 +58,31 @@ describe('MIDI and offline synthesis helpers', () => {
   it('rejects negative MIDI delta times', () => { expect(() => variableLength(-1)).toThrow() })
   it('writes a format-1 standard MIDI header and all parts', () => { const midi = encodeMidi(initial); expect(String.fromCharCode(...midi.slice(0, 4))).toBe('MThd'); expect(midi[11]).toBe(5); expect(String.fromCharCode(...midi.slice(14, 18))).toBe('MTrk') })
   it('encodes MIDI meter events', () => { const score = { ...initial, time_signature: '6/8' }; const midi = encodeMidi(score); expect(midi).toContain(88) })
+  it('exports only one imported track while preserving its source timing and instrument metadata', () => {
+    const source = clone(initial)
+    source.ticks_per_beat = 960
+    source.tracks = [
+      { ...clone(source.tracks[0]), name: 'Strings Lead', channel: 4, program: 48,
+        notes: [{ pitch: 67, start: 0.375, duration: 0.625, velocity: 91 }] },
+      { ...clone(source.tracks[1]), name: 'Electric Pad', channel: 7, program: 4,
+        notes: [{ pitch: 48, start: 2, duration: 1, velocity: 73 }] },
+    ]
+    const imported = parseMidi(encodeMidi(source).buffer as ArrayBuffer)
+    const exported = encodeMidiTrack(imported, 0)
+    const reopened = parseMidi(exported.buffer as ArrayBuffer)
+
+    expect(new DataView(exported.buffer).getUint16(12)).toBe(960)
+    expect(reopened.tracks).toHaveLength(1)
+    expect(reopened.tracks[0]).toMatchObject({ name: 'Strings Lead', channel: 4, program: 48, is_drum: false })
+    expect(reopened.tracks[0].notes).toEqual([{ pitch: 67, start: 0.375, duration: 0.625, velocity: 91 }])
+    expect(imported.tracks).toHaveLength(2)
+  })
+  it('rejects a missing or empty single-track MIDI export selection', () => {
+    expect(() => encodeMidiTrack(initial, -1)).toThrow(/有效的 MIDI 轨道/)
+    const score = clone(initial)
+    score.tracks[0].notes = []
+    expect(() => encodeMidiTrack(score, 0)).toThrow(/没有可导出的音符/)
+  })
   it('restores the generated drum marker without mistaking a same-name user track', () => {
     const userTrack = { ...clone(initial.tracks[3]), name: DRUM_ACCOMPANIMENT_TRACK }
     const score = withDrumAccompaniment({ ...clone(initial), tracks: [clone(initial.tracks[0]), userTrack] }, defaultDrumAccompaniment(initial))

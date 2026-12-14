@@ -1,6 +1,14 @@
 from __future__ import annotations
 
-from music_backend.midi_timeline.midi_timeline import Event, MidiFile, Track, read_smf, write_smf
+import pytest
+
+from music_backend.midi_timeline.midi_timeline import (
+    Event,
+    MidiFile,
+    Track,
+    read_smf,
+    write_smf,
+)
 from music_composer_agent.stem_export import export_midi_track
 
 
@@ -51,6 +59,11 @@ def test_export_selected_track_preserves_timing_instrument_and_global_metadata()
         (360, "midi", 0x81, b"+\x11", None, b""),
         (960, "meta", 0, b"", 0x51, b"\x06\x1a\x80"),
     )
+    end_event = next(
+        event for event in exported.tracks[0].events
+        if event.kind == "meta" and event.meta_type == 0x2F
+    )
+    assert end_event.tick == 960
     assert not any(event.kind == "midi" and event.status & 0x0F == 9 for event in exported.tracks[0].events)
 
 
@@ -67,15 +80,35 @@ def test_export_drum_track_keeps_channel_timing_and_track_name() -> None:
     )
 
 
+def test_export_preserves_selected_track_end_after_last_event() -> None:
+    source = write_smf(MidiFile(1, 480, [
+        Track([
+            Event(0, "meta", meta_type=0x51, payload=b"\x07\xa1\x20"),
+        ]),
+        Track([
+            Event(120, "midi", status=0x91, data=bytes((43, 87))),
+            Event(360, "midi", status=0x81, data=bytes((43, 17))),
+            Event(840, "meta", meta_type=0x2F),
+        ]),
+    ]))
+
+    exported = read_smf(export_midi_track(source, 1))
+
+    end_event = next(
+        event for event in exported.tracks[0].events
+        if event.kind == "meta" and event.meta_type == 0x2F
+    )
+    assert end_event.tick == 840
+
+
 def test_export_accepts_paths_and_rejects_invalid_track_indexes(tmp_path) -> None:
     source_path = tmp_path / "source.mid"
     source_path.write_bytes(_source())
 
     assert read_smf(export_midi_track(source_path, 1)).tracks[0].events
-    for invalid_index in (-1, 3, True, 1.0):
-        try:
+    for invalid_index in (-1, 3):
+        with pytest.raises(ValueError):
             export_midi_track(_source(), invalid_index)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("invalid track index should be rejected")
+    for invalid_index in (True, 1.0):
+        with pytest.raises(TypeError):
+            export_midi_track(_source(), invalid_index)

@@ -8,7 +8,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from music_backend.midi_timeline.midi_timeline import Event, MidiFile, Track, read_smf, write_smf
+from music_backend.midi_timeline.midi_timeline import (
+    Event,
+    MidiFile,
+    Track,
+    read_smf,
+    write_smf,
+)
 from music_composer_agent.audio_preview_export.core import _composition, render_wav
 
 _GLOBAL_META_TYPES = frozenset((0x51, 0x54, 0x58, 0x59))
@@ -89,7 +95,7 @@ def export_midi_track(
         raise TypeError("MIDI 输入必须是文件路径或 MIDI 字节数据")
 
     if isinstance(track_index, bool) or not isinstance(track_index, int):
-        raise ValueError("轨道编号必须是整数")
+        raise TypeError("轨道编号必须是整数")
     if not 0 <= track_index < len(midi.tracks):
         raise ValueError(f"轨道编号必须在 0 到 {len(midi.tracks) - 1} 之间")
 
@@ -128,4 +134,17 @@ def export_midi_track(
         )
         for order, (*_, event) in enumerate(selected_events)
     ]
+    selected_track_end = max(
+        (
+            event.tick
+            for event in midi.tracks[track_index].events
+            if event.kind == "meta" and event.meta_type == 0x2F
+        ),
+        default=0,
+    )
+    terminal_tick = max(
+        selected_track_end,
+        max((event.tick for event in events), default=0),
+    )
+    events.append(Event(terminal_tick, "meta", meta_type=0x2F, order=len(events)))
     return write_smf(MidiFile(0, midi.division, [Track(events)]))

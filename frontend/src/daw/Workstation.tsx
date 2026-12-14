@@ -22,7 +22,7 @@ import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
-import { encodeMidi } from './midi'
+import { encodeMidi, encodeMidiTrack } from './midi'
 import { parseMidi } from './midiImport'
 import { transposeChordConfig } from './rangeTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
@@ -76,6 +76,7 @@ function saveBlob(blob: Blob, name: string) {
 }
 
 const firstMelodyTrack = (score: Score) => Math.max(0, score.tracks.findIndex(track => !track.is_drum && track.notes.length > 0))
+const firstMidiExportTrack = (score: Score) => score.tracks.findIndex(track => track.notes.length > 0)
 const pitchRange = (notes: Note[]) => notes.reduce((range, note) => ({
   low: Math.min(range.low, note.pitch), high: Math.max(range.high, note.pitch),
 }), { low: 127, high: 0 })
@@ -114,6 +115,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [past, setPast] = useState<WorkSnapshot[]>([])
   const [future, setFuture] = useState<WorkSnapshot[]>([])
   const [trackIndex, setTrackIndex] = useState(() => firstMelodyTrack(score))
+  const [midiExportTrackIndex, setMidiExportTrackIndex] = useState(() => firstMidiExportTrack(score))
   const [rhythmPatterns, setRhythmPatterns] = useState<RhythmPattern[]>(loadRhythmPatterns)
   const [chordSourceTrackIndex, setChordSourceTrackIndex] = useState(() => firstMelodyTrack(score))
   const [numberedScoreOpen, setNumberedScoreOpen] = useState(showNumberedScore)
@@ -245,6 +247,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setMetronomeSettings(current => current.beatsPerMeasure === beatsPerMeasure
       ? current : { ...current, beatsPerMeasure })
   }, [score.time_signature])
+  useEffect(() => {
+    if (score.tracks[midiExportTrackIndex]?.notes.length) return
+    setMidiExportTrackIndex(firstMidiExportTrack(score))
+  }, [score.tracks, midiExportTrackIndex])
   useEffect(() => {
     setBarLoopRange(current => normalizeBarRange(current.startBar, current.endBar,
       totalBarsFor(playbackScore.total_beats, measureBeats(playbackScore.time_signature))))
@@ -773,6 +779,18 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const exportMidiTrack = () => {
+    const track = score.tracks[midiExportTrackIndex]
+    if (!track) return
+    try {
+      saveBlob(new Blob([encodeMidiTrack(score, midiExportTrackIndex)], { type: 'audio/midi' }),
+        `${filename(score.title)}-${filename(track.name)}.mid`)
+      setError('')
+      notify(`已导出轨道：${track.name}`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法导出所选 MIDI 轨道。')
+    }
+  }
   const exportNumberedScoreHtml = () => {
     if (numberedResult.errors.length || !numberedPages.length) return
     const html = numberedScoreHtml(numberedPages, numberedTitleValue, numberedPageSize)
@@ -1017,6 +1035,15 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           <button data-testid="open-practice-excerpt" className="tool" onClick={() => practiceExcerptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>练习选段</button>
           <button className="tool" onClick={exportJson}><FileJson size={14} />导出 JSON</button>
           <button className="tool" onClick={exportMidi}><FileMusic size={14} />导出 MIDI</button>
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 p-1">
+            <select aria-label="单轨 MIDI 导出轨道" data-testid="midi-export-track" className="max-w-40 rounded-md bg-white px-2 py-1.5 text-xs" value={midiExportTrackIndex < 0 ? '' : midiExportTrackIndex} onChange={event => setMidiExportTrackIndex(Number(event.target.value))}>
+              {midiExportTrackIndex < 0 && <option value="">无可导出音轨</option>}
+              {score.tracks.map((track, index) => track.notes.length > 0
+                ? <option key={index} value={index}>{track.name}</option>
+                : null)}
+            </select>
+            <button type="button" data-testid="midi-track-export" className="tool whitespace-nowrap" disabled={midiExportTrackIndex < 0} onClick={exportMidiTrack}><FileMusic size={14} />导出单轨 MIDI</button>
+          </div>
           <button data-testid="open-audio-export" className="tool" onClick={() => setAudioExportOpen(true)}><Download size={14} />导出音频</button>
           <button data-testid="numbered-score-toggle" className="tool" aria-expanded={numberedScoreOpen} onClick={() => {
             if (!numberedScoreOpen) {

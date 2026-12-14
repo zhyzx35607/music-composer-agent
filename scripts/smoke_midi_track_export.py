@@ -1,4 +1,4 @@
-"""Export one practice track in the browser and verify the downloaded MIDI."""
+"""Export every MIDI track in the browser and verify the full score stays unchanged."""
 
 from __future__ import annotations
 
@@ -12,16 +12,16 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 EXAMPLE = ROOT / "examples" / "track_mix" / "after-rain.music.json"
 VITE_ENTRY = FRONTEND / "node_modules" / "vite" / "bin" / "vite.js"
-SELECTED_TRACK_NAME = "低音 · 脚步"
 
 sys.path.insert(0, str(ROOT / "music_backend" / "midi_timeline"))
 from midi_timeline import pair_notes, read_smf  # noqa: E402
@@ -37,7 +37,7 @@ def require_playwright() -> Any:
         ) from error
 
 
-def start_frontend() -> tuple[subprocess.Popen[bytes], str]:
+def start_frontend(log_file: TextIO) -> tuple[subprocess.Popen[bytes], str]:
     node = shutil.which("node")
     if node is None:
         raise RuntimeError("Node.js is unavailable; install Node.js to run the frontend smoke.")
@@ -55,15 +55,15 @@ def start_frontend() -> tuple[subprocess.Popen[bytes], str]:
     process = subprocess.Popen(
         command,
         cwd=FRONTEND,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=log_file,
+        stderr=subprocess.STDOUT,
         start_new_session=(os.name != "nt"),
     )
     url = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         if process.poll() is not None:
-            raise RuntimeError("Vite exited before becoming ready; check the frontend dependency setup.")
+            raise RuntimeError("Vite exited before becoming ready; check the temporary Vite log.")
         try:
             with urllib.request.urlopen(url, timeout=1):
                 return process, url
@@ -89,7 +89,16 @@ def stop_frontend(process: subprocess.Popen[bytes]) -> None:
     try:
         process.wait(timeout=5)
     except subprocess.TimeoutExpired:
-        process.kill()
+        if os.name == "nt":
+            process.kill()
+        else:
+            import signal
+
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        process.wait(timeout=5)
 
 
 def track_name(track: Any) -> str:
@@ -115,121 +124,153 @@ def expected_note_signature(track: dict[str, Any], division: int) -> list[tuple[
     )
 
 
+def validate_midi(
+    data: bytes,
+    expected_tracks: list[dict[str, Any]],
+    division: int,
+    description: str,
+) -> None:
+    midi = read_smf(data)
+    if midi.format not in (0, 1) or midi.division != division:
+        raise AssertionError(
+            f"{description} has an unexpected MIDI header: "
+            f"format={midi.format}, division={midi.division}."
+        )
+    paired_notes, findings = pair_notes(midi, same_pitch_overlap="error")
+    if findings:
+        raise AssertionError(f"{description} contains malformed note events: {findings}")
+
+    expected_by_name: dict[str, list[tuple[int, int, int, int, int]]] = {}
+    for track in expected_tracks:
+        name = track["name"]
+        if name in expected_by_name:
+            raise AssertionError(f"Fixture track names must be unique; found {name!r} more than once.")
+        if not track["notes"]:
+            raise AssertionError(f"Fixture track {name!r} must contain notes.")
+        expected_by_name[name] = expected_note_signature(track, division)
+
+    actual_by_name: dict[str, list[tuple[int, int, int, int, int]]] = {}
+    for note in paired_notes:
+        name = track_name(midi.tracks[note.track])
+        if name not in expected_by_name:
+            raise AssertionError(f"{description} contains unexpected note track {name!r}.")
+        actual_by_name.setdefault(name, []).append(
+            (note.channel, note.pitch, note.velocity, note.start, note.duration)
+        )
+
+    if set(actual_by_name) != set(expected_by_name):
+        missing = sorted(set(expected_by_name) - set(actual_by_name))
+        raise AssertionError(f"{description} is missing expected note tracks: {missing}.")
+    for name, expected in expected_by_name.items():
+        actual = sorted(actual_by_name[name])
+        if actual != expected:
+            raise AssertionError(
+                f"{description} note signature for {name!r} differs from the fixture: "
+                f"expected {expected}, got {actual}."
+            )
+
+
+def download(page: Any, locator: Any, path: Path) -> bytes:
+    with page.expect_download() as download_info:
+        locator.click()
+    download_info.value.save_as(str(path))
+    return path.read_bytes()
+
+
+def run_browser_check(base_url: str, source: dict[str, Any], artifacts: Path) -> None:
+    playwright_api = require_playwright()
+    browser_log = (artifacts / "browser.log").open("w", encoding="utf-8")
+    browser = None
+    playwright = None
+    page = None
+    try:
+        try:
+            playwright = playwright_api.sync_playwright().start()
+            browser = playwright.chromium.launch(headless=True)
+        except Exception as error:
+            raise RuntimeError(
+                "Chromium is unavailable. Set it up manually with "
+                "`python -m playwright install chromium`; this script will not install it."
+            ) from error
+
+        page = browser.new_page(accept_downloads=True)
+        page.on("console", lambda message: browser_log.write(f"console {message.type}: {message.text}\n"))
+        page.on("pageerror", lambda error: browser_log.write(f"pageerror: {error}\n"))
+        page.on("requestfailed", lambda request: browser_log.write(
+            f"requestfailed: {request.method} {request.url}: {request.failure}\n"
+        ))
+        page.goto(f"{base_url}/#/workstation", wait_until="domcontentloaded")
+        page.get_by_label("打开乐谱或版本记录").set_input_files(str(EXAMPLE))
+
+        tracks = source["tracks"]
+        full_before_path = artifacts / "full-before.mid"
+        full_after_path = artifacts / "full-after.mid"
+        full_export = page.get_by_role("button", name="导出 MIDI", exact=True)
+        full_before = download(page, full_export, full_before_path)
+        validate_midi(full_before, tracks, source["ticks_per_beat"], "Full MIDI before per-track export")
+
+        track_selector = page.get_by_test_id("midi-export-track")
+        track_selector.wait_for(state="visible")
+        track_export = page.get_by_test_id("midi-track-export")
+        track_export.wait_for(state="visible")
+        for index, track in enumerate(tracks):
+            track_selector.select_option(value=str(index))
+            track_path = artifacts / f"track-{index}.mid"
+            track_bytes = download(page, track_export, track_path)
+            validate_midi(track_bytes, [track], source["ticks_per_beat"], f"Track MIDI {track['name']!r}")
+
+        full_after = download(page, full_export, full_after_path)
+        if full_after != full_before:
+            raise AssertionError("Full MIDI download changed after per-track exports.")
+        validate_midi(full_after, tracks, source["ticks_per_beat"], "Full MIDI after per-track export")
+        print(
+            f"Browser per-track MIDI smoke passed: {len(tracks)} track downloads match the fixture; "
+            "full MIDI bytes are unchanged."
+        )
+    except Exception:
+        browser_log.flush()
+        if page is not None:
+            try:
+                page.screenshot(path=str(artifacts / "failure.png"), full_page=True)
+            except Exception as screenshot_error:
+                browser_log.write(f"screenshot failed: {screenshot_error}\n")
+        raise
+    finally:
+        browser_log.close()
+        if browser is not None:
+            browser.close()
+        if playwright is not None:
+            playwright.stop()
+
+
 def main() -> None:
     source = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-    source_tracks = source["tracks"]
-    selected_tracks = [track for track in source_tracks if track["name"] == SELECTED_TRACK_NAME]
-    if len(selected_tracks) != 1 or not selected_tracks[0]["notes"]:
-        raise RuntimeError(f"Fixture must contain one populated {SELECTED_TRACK_NAME!r} track.")
-    selected_track = selected_tracks[0]
-    selected_index = source_tracks.index(selected_track)
+    tracks = source["tracks"]
+    if not tracks or any(not track.get("notes") for track in tracks):
+        raise RuntimeError("Fixture must contain populated tracks for every per-track MIDI export.")
 
-    playwright_api = require_playwright()
+    artifacts = Path(tempfile.mkdtemp(prefix="midi-track-export-", dir=tempfile.gettempdir()))
     server: subprocess.Popen[bytes] | None = None
+    success = False
     try:
-        server, base_url = start_frontend()
-        with tempfile.TemporaryDirectory(prefix="midi-track-export-") as directory:
-            download_path = Path(directory) / "practice-track.mid"
-            with playwright_api.sync_playwright() as playwright:
-                try:
-                    browser = playwright.chromium.launch(headless=True)
-                except Exception as error:
-                    raise RuntimeError(
-                        "Chromium is unavailable. Set it up manually with "
-                        "`python -m playwright install chromium`; this script will not install it."
-                    ) from error
-
-                try:
-                    page = browser.new_page(accept_downloads=True)
-                    page.goto(f"{base_url}/#/workstation", wait_until="domcontentloaded")
-                    page.get_by_label("打开乐谱或版本记录").set_input_files(str(EXAMPLE))
-
-                    panel = page.get_by_test_id("practice-excerpt-panel")
-                    panel.wait_for(state="visible")
-                    for index, track in enumerate(source_tracks):
-                        checkbox = page.get_by_test_id(f"practice-track-{index}")
-                        checkbox.wait_for(state="attached")
-                        if index == selected_index:
-                            checkbox.check()
-                        else:
-                            checkbox.uncheck()
-
-                    page.get_by_test_id("practice-start-bar").fill("1")
-                    page.get_by_test_id("practice-end-bar").fill(
-                        str(math.ceil(source["total_beats"] / 4))
-                    )
-                    page.get_by_test_id("practice-repeat-count").fill("1")
-                    page.get_by_test_id("practice-rest-bars").fill("0")
-                    selected_count = sum(
-                        page.get_by_test_id(f"practice-track-{index}").is_checked()
-                        for index in range(len(source_tracks))
-                    )
-                    if selected_count != 1 or not page.get_by_test_id(
-                        f"practice-track-{selected_index}"
-                    ).is_checked():
-                        raise AssertionError("Practice export must have exactly the fixture bass track selected.")
-
-                    with page.expect_download() as download_info:
-                        page.get_by_test_id("practice-export").click()
-                    download_info.value.save_as(str(download_path))
-                    browser.close()
-                finally:
-                    if not browser.is_closed():
-                        browser.close()
-
-            midi = read_smf(download_path.read_bytes())
-            if midi.format != 1 or midi.division != source["ticks_per_beat"]:
-                raise AssertionError(
-                    f"Unexpected MIDI header: format={midi.format}, division={midi.division}."
-                )
-            paired_notes, findings = pair_notes(midi, same_pitch_overlap="error")
-            if findings:
-                raise AssertionError(f"Downloaded MIDI contains malformed note events: {findings}")
-
-            note_track_indexes = {note.track for note in paired_notes}
-            if len(note_track_indexes) != 1:
-                raise AssertionError(
-                    f"Expected notes in exactly one MIDI track, found {len(note_track_indexes)}."
-                )
-            note_track_index = next(iter(note_track_indexes))
-            exported_name = track_name(midi.tracks[note_track_index])
-            if exported_name != SELECTED_TRACK_NAME:
-                raise AssertionError(
-                    f"Expected exported track {SELECTED_TRACK_NAME!r}, got {exported_name!r}."
-                )
-
-            actual_signature = sorted(
-                (note.channel, note.pitch, note.velocity, note.start, note.duration)
-                for note in paired_notes
-            )
-            expected_signature = expected_note_signature(selected_track, midi.division)
-            if actual_signature != expected_signature:
-                raise AssertionError(
-                    "Exported MIDI note signature differs from the selected fixture track: "
-                    f"expected {expected_signature}, got {actual_signature}."
-                )
-
-            unexpected_names = {
-                track_name(midi.tracks[index])
-                for index in note_track_indexes
-                if track_name(midi.tracks[index]) != SELECTED_TRACK_NAME
-            }
-            if unexpected_names:
-                raise AssertionError(f"Unselected tracks leaked into the MIDI export: {unexpected_names}")
-
-            print(
-                f"Browser MIDI track-export smoke passed: {exported_name!r}, "
-                f"{len(actual_signature)} notes match the fixture; no other tracks contain notes."
-            )
-            print("Temporary download was parsed and automatically removed after validation.")
+        with (artifacts / "vite.log").open("w", encoding="utf-8") as vite_log:
+            server, base_url = start_frontend(vite_log)
+            run_browser_check(base_url, source, artifacts)
+        success = True
+    except Exception:
+        (artifacts / "smoke.log").write_text(traceback.format_exc(), encoding="utf-8")
+        raise
     finally:
         if server is not None:
             stop_frontend(server)
+        if success:
+            shutil.rmtree(artifacts)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (AssertionError, RuntimeError) as error:
+    except Exception as error:
         print(f"Smoke failed: {error}", file=sys.stderr)
+        print("Temporary browser artifacts were retained under $TMPDIR.", file=sys.stderr)
         raise SystemExit(1) from error

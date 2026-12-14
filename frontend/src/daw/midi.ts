@@ -38,8 +38,22 @@ export function encodeMidi(score: Score, arrangement?: SongArrangement): Uint8Ar
   return encodeNewMidi(score, score.ticks_per_beat)
 }
 
+export function encodeMidiTrack(score: Score, trackIndex: number): Uint8Array<ArrayBuffer> {
+  const track = score.tracks[trackIndex]
+  if (!track) throw new Error('请选择一个有效的 MIDI 轨道。')
+  if (!track.notes.length) throw new Error('所选轨道中没有可导出的音符。')
+  validateTrackPitches([track])
+  const division = score.midi_source?.division ?? score.ticks_per_beat
+  const trackEnd = track.notes.reduce((end, note) => Math.max(end, note.start + note.duration), 0)
+  return encodeNewMidi({ ...score, total_beats: trackEnd, tracks: [track] }, division)
+}
+
 function validateMidiPitches(score: Score) {
-  const invalid = score.tracks.flatMap(track => track.notes.flatMap((note, noteIndex) =>
+  validateTrackPitches(score.tracks)
+}
+
+function validateTrackPitches(tracks: Track[]) {
+  const invalid = tracks.flatMap(track => track.notes.flatMap((note, noteIndex) =>
     Number.isInteger(note.pitch) && note.pitch >= 0 && note.pitch <= 127
       ? []
       : [`“${track.name}”第 ${noteIndex + 1} 个音符（音高 ${note.pitch}）`]))
