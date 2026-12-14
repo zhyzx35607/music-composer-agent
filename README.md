@@ -60,12 +60,11 @@ python3 scripts/smoke_range_transpose.py
 
 可用原创作品[《雨后小径》](examples/track_mix/after-rain.music.json)试用。示例为 C 大调并带有 `C`、`Am`、`F`、`G` 和弦进行。先在“和弦伴奏”面板生成“钢琴和弦伴奏”轨并保存，再选择整首作品，以 `+2` 半音预览并应用；作品调性会变为 D 大调，和弦进行会同步变为 `D`、`Bm`、`G`、`A`。再次打开原始示例后，也可改用目标调操作，例如转到 E 大调，再试听、保存并导出 MIDI。
 
-真实工作站的 Chromium 冒烟测试会使用该示例，检查升半音与目标调操作、试听和取消预览、确认保存、重新打开作品以及 MIDI 导出：
+真实工作站的 Chromium 冒烟测试会导入该示例，试听并撤销预览、确认应用升半音，分别下载移调前后的 MIDI，再回读文件逐轨核对音高、时序、力度和鼓轨。测试报告、MIDI 文件、浏览器跟踪和失败截图会保留在临时产物目录中：
 
 ```sh
-cd frontend
-npm run e2e:install
-npm run test:e2e -- e2e/work-transpose.spec.mjs
+npm ci --prefix frontend
+bash scripts/smoke_transpose_song.sh
 ```
 
 ## 工作站功能

@@ -76,7 +76,6 @@ async function auditionTranspose(page) {
   await page.getByRole('button', { name: '试听转调结果', exact: true }).click()
   await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__transposeAudioStarts)).toBeGreaterThan(scheduledBefore)
-  await page.getByRole('button', { name: '停止播放', exact: true }).click()
 }
 
 test('整部作品升半音与目标调转调可试听、撤销、保存、重开并导出 MIDI', async ({ page }) => {
@@ -118,11 +117,14 @@ test('整部作品升半音与目标调转调可试听、撤销、保存、重�
   await expect(keySummary).toContainText('目标调：降 D 大调')
   await auditionTranspose(page)
   await panel.getByRole('button', { name: '撤销预览', exact: true }).click()
+  await expect(page.getByRole('button', { name: '暂停播放', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const unchanged = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
-  expect(unchanged.tracks).toEqual(original.tracks)
+  expect(unchanged).toEqual(original)
 
   await auditionTranspose(page)
   await panel.getByRole('button', { name: '确认并应用转调', exact: true }).click()
+  await expect(page.getByRole('button', { name: '暂停播放', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const raised = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
   expect(raised.key).toBe('Db major')
@@ -137,6 +139,7 @@ test('整部作品升半音与目标调转调可试听、撤销、保存、重�
   await expect(keySummary).toContainText('目标调：D 大调')
   await auditionTranspose(page)
   await panel.getByRole('button', { name: '确认并应用转调', exact: true }).click()
+  await expect(page.getByRole('button', { name: '暂停播放', exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')))
   expect(saved.score.key).toBe('D major')

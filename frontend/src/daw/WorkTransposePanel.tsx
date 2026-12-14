@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Headphones, RotateCcw } from 'lucide-react'
 import { CHORD_KEYS, CHORD_TRACK_NAME } from './accompaniment'
-import { getKeyTransposeSemitones, normalizeKey, transposeKey, transposeScore } from './rangeTranspose'
+import { getKeyTransposeSemitones, isDrumTrack, normalizeKey, transposeKey, transposeScore } from './rangeTranspose'
 import type { Score } from './score'
 
 type Props = {
@@ -31,7 +31,7 @@ const keyForShift = (key: string, semitones: number) => {
 
 export default function WorkTransposePanel({ score, trackIndex, onPreview, onCancelPreview, onApply }: Props) {
   const melodyTracks = useMemo(() => score.tracks.flatMap((track, index) =>
-    track.is_drum || track.name === CHORD_TRACK_NAME ? [] : [{ track, index }]), [score.tracks])
+    isDrumTrack(track) || track.name === CHORD_TRACK_NAME ? [] : [{ track, index }]), [score.tracks])
   const normalizedSourceKey = (() => {
     try {
       return normalizeKey(score.key)
