@@ -494,6 +494,8 @@ bash scripts/smoke_ruff_midi_recovery.sh
 
 脚本会创建隔离虚拟环境，使用 `python -m pip install -r agent/requirements-dev.txt` 安装声明依赖，执行 Ruff 检查，再将已有的 `examples/track_mix/after-rain.music.json` 转为整曲 MIDI，并重新读取导出文件进行核验。虚拟环境和 MIDI 产物位于 `${TMPDIR:-/tmp}` 下，实际路径由脚本打印；如需指定存放位置，可在运行前设置 `TMPDIR`。可将打印出的 `.mid` 路径交给 DAW 打开，核对完整作品。脚本结果仅代表本次本地核验。
 
+2026-12-14 的完整本地 CI 日志、Ruff 分版本复现、实际 MIDI 文件及中文步骤差异见[核验证据包](evidence/ci-ruff-midi-recovery/README.md)。其中单独说明了原失败云端日志因访问限制尚未取得，不能用本地复现冒充原运行日志。
+
 ## 许可
 
 项目代码采用 [MIT 许可](LICENSE)。打包的第三方组件适用各自许可，详见[第三方声明](THIRD_PARTY_NOTICES.md)。
