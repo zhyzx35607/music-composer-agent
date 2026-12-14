@@ -224,7 +224,7 @@ export function transposeScore(
   if (syncHarmony) {
     for (const [index, track] of score.tracks.entries()) {
       const isChordTrack = track.name === CHORD_TRACK_NAME || track.role === 'harmony'
-      if (isChordTrack && !track.is_drum && !selectedIndexes.includes(index)) {
+      if (isChordTrack && !isDrumTrack(track) && !selectedIndexes.includes(index)) {
         selectedIndexes.push(index)
       }
     }
@@ -250,7 +250,6 @@ export function transposeScore(
   if (syncHarmony) {
     transposedScore.key = nextKey!
     transposedScore.chord_progression = chordSymbols!
-    delete transposedScore.midi_source
   }
   return { score: transposedScore, outOfRange }
 }
