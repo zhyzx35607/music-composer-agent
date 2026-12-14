@@ -6,6 +6,7 @@ import AccompanimentPanel from './AccompanimentPanel'
 import BackingBandPanel from './BackingBandPanel'
 import TapRhythmPanel from './TapRhythmPanel'
 import VariationsPanel, { type VariationsPanelHandle } from './VariationsPanel'
+import SectionVariationPanel from './SectionVariationPanel'
 import LeadSheetPanel from './LeadSheetPanel'
 import ChordSheetPanel from './ChordSheetPanel'
 import SectionArrangerPanel from './SectionArrangerPanel'
@@ -175,6 +176,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const midiFile = useRef<HTMLInputElement>(null)
   const reportFile = useRef<HTMLInputElement>(null)
   const variationsRef = useRef<HTMLDivElement>(null)
+  const sectionVariationRef = useRef<HTMLDivElement>(null)
   const variationsImportRef = useRef<VariationsPanelHandle>(null)
   const arrangerRef = useRef<HTMLDivElement>(null)
   const practiceExcerptRef = useRef<HTMLDivElement>(null)
@@ -1032,6 +1034,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           <button className="tool" onClick={() => scoreFile.current?.click()}><Upload size={14} />打开作品</button>
           <button className="tool" onClick={() => midiFile.current?.click()}><Upload size={14} />导入 MIDI</button>
           <button className="tool" onClick={() => variationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />变奏</button>
+          <button className="tool" onClick={() => sectionVariationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Sparkles size={14} />段落变奏</button>
           <button data-testid="open-chord-sheets" className="tool" onClick={() => chordSheetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>和弦谱</button>
           <button className="tool" onClick={() => arrangerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>编曲</button>
           <button data-testid="open-practice-excerpt" className="tool" onClick={() => practiceExcerptRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>练习选段</button>
@@ -1104,6 +1107,18 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           </>}
         </div>}
       </section>}
+      <div ref={sectionVariationRef}>
+        <SectionVariationPanel score={score} trackIndex={trackIndex} onTrackChange={setTrackIndex}
+          onPreview={target => {
+            setPosition(0)
+            void playScore(target, 0, defaultMixFor(target), null, false, undefined, false)
+            const request = playbackRequest.current
+            return () => {
+              if (playbackRequest.current === request) { stop(); setPosition(0) }
+            }
+          }}
+          onApply={next => { stop(); commit(next); setPosition(0); notify('段落变奏已应用，可撤销；请点击“保存作品”保存修改') }} />
+      </div>
       <div ref={variationsRef}>
         <VariationsPanel key={variationsSourceVersion} ref={variationsImportRef} initialScore={score} onImported={(loaded, index) => {
           stop(); commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setTrackIndex(index); setChordSourceTrackIndex(index); setReport(null); notify('MIDI 旋律已载入')
