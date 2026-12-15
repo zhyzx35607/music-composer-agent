@@ -1,3 +1,5 @@
+import type { Note, Score } from './score'
+
 export interface SectionMarker {
   id: string
   name: string
@@ -58,6 +60,31 @@ export function updateSectionMarker(markers: readonly SectionMarker[], id: strin
 
 export function removeSectionMarker(markers: readonly SectionMarker[], id: string): SectionMarker[] {
   return markers.filter(marker => marker.id !== id)
+}
+
+export function buildSectionExcerpt(score: Score, section: SectionMarker): Score {
+  const selected = validateSectionMarker(section, score.total_beats)
+  const tracks = score.tracks.map(track => {
+    const notes: Note[] = []
+    for (const note of track.notes) {
+      const start = Math.max(note.start, selected.startBeat)
+      const end = Math.min(note.start + note.duration, selected.endBeat)
+      if (end > start) {
+        notes.push({ ...note, start: start - selected.startBeat, duration: end - start })
+      }
+    }
+    return { ...track, notes }
+  })
+  const totalBeats = selected.endBeat - selected.startBeat
+  const { midi_source: _midiSource, drum_accompaniment: _drumAccompaniment, ...metadata } = score
+  return {
+    ...metadata,
+    title: `${score.title} - ${selected.name}`,
+    tracks,
+    section_markers: [],
+    total_beats: totalBeats,
+    duration_seconds: totalBeats * 60 / score.tempo_bpm,
+  }
 }
 
 function beatPosition(beat: number, beatsPerBar: number) {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addSectionMarker,
+  buildSectionExcerpt,
   formatSectionMarkers,
   parseSectionMarkers,
   removeSectionMarker,
@@ -8,6 +9,8 @@ import {
   validateSectionMarker,
   type SectionMarker,
 } from '../../daw/songSections'
+import { encodeMidi } from '../../daw/midi'
+import { parseMidi } from '../../daw/midiImport'
 import { demoScore, parseScore } from '../../daw/score'
 
 const marker = (overrides: Partial<SectionMarker> = {}): SectionMarker => ({
@@ -73,6 +76,60 @@ describe('歌曲段落标记', () => {
     ].join('\n'))
     expect(markers.map(value => value.id)).toEqual(['chorus', 'intro'])
     expect(() => formatSectionMarkers(markers, 0)).toThrow('每小节拍数无效')
+  })
+
+  it('裁剪并平移段落内的音符，保留长度并可重新导出 MIDI', () => {
+    const score = demoScore()
+    score.tempo_bpm = 120
+    score.total_beats = 16
+    score.tracks = score.tracks.map((track, index) => ({
+      ...track,
+      notes: index === 0 ? [
+        { pitch: 60, start: 3, duration: 2, velocity: 91 },
+        { pitch: 62, start: 4, duration: 2, velocity: 73 },
+        { pitch: 64, start: 7, duration: 2, velocity: 80 },
+        { pitch: 66, start: 8, duration: 1, velocity: 80 },
+        { pitch: 67, start: 1, duration: 1, velocity: 80 },
+      ] : [{ pitch: 48, start: 0, duration: 1, velocity: 70 }],
+    }))
+    score.section_markers = [marker({ startBeat: 4, endBeat: 8 })]
+    score.midi_source = {
+      format: 1, division: 480, track_chunks: ['original full-song track'],
+      score_track_sources: [0], score_track_channels: [score.tracks[0].channel],
+    }
+    score.drum_accompaniment = {
+      enabled: true, pattern: 'pop', bpm: 120, intensity: 1, volume: 1,
+      startBar: 1, endBar: 4, muted: false,
+    }
+    const original = structuredClone(score)
+
+    const excerpt = buildSectionExcerpt(score, score.section_markers[0])
+
+    expect(excerpt.title).toBe(`${score.title} - Verse`)
+    expect(excerpt.total_beats).toBe(4)
+    expect(excerpt.duration_seconds).toBe(2)
+    expect(excerpt.section_markers).toEqual([])
+    expect(excerpt).not.toHaveProperty('midi_source')
+    expect(excerpt).not.toHaveProperty('drum_accompaniment')
+    expect(excerpt.tracks[0].notes).toEqual([
+      { pitch: 60, start: 0, duration: 1, velocity: 91 },
+      { pitch: 62, start: 0, duration: 2, velocity: 73 },
+      { pitch: 64, start: 3, duration: 1, velocity: 80 },
+    ])
+    expect(excerpt.tracks[1].notes).toEqual([])
+    expect(score).toEqual(original)
+
+    const exported = parseMidi(encodeMidi(excerpt).buffer as ArrayBuffer)
+    expect(exported.tracks).toHaveLength(1)
+    expect(exported.tracks[0].notes.map(({ pitch, start, duration }) => [pitch, start, duration])).toEqual([
+      [60, 0, 1], [62, 0, 2], [64, 3, 1],
+    ])
+  })
+
+  it('拒绝超出作品范围的段落选段', () => {
+    const score = demoScore()
+    expect(() => buildSectionExcerpt(score, marker({ startBeat: score.total_beats, endBeat: score.total_beats + 1 })))
+      .toThrow('段落起止拍数无效')
   })
 
   it('兼容缺少标记字段的旧作品，并在作品序列化往返中保留标记', () => {
