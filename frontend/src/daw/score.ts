@@ -1,3 +1,5 @@
+import { parseSectionMarkers, type SectionMarker } from './songSections'
+
 export interface Note {
   pitch: number
   start: number
@@ -49,6 +51,7 @@ export interface Score {
   mood: string[]
   chord_progression: string[]
   tracks: Track[]
+  section_markers: SectionMarker[]
   midi_source?: MidiSource
   drum_accompaniment?: DrumAccompanimentConfig
 }
@@ -223,6 +226,7 @@ export function parseScore(value: unknown): Score {
     }
   })
   const total = Math.max(number(data.total_beats, 0.125, MAX_BEATS, 'score length'), endBeat(tracks))
+  const sectionMarkers = parseSectionMarkers(data.section_markers, total)
   let midiSource: MidiSource | undefined
   if (data.midi_source !== undefined) {
     const source = record(data.midi_source, 'MIDI source')
@@ -256,7 +260,7 @@ export function parseScore(value: unknown): Score {
     key: string(data.key, 'C major'), time_signature: meter, ticks_per_beat: 480,
     total_beats: total, style: string(data.style, 'Piano roll'),
     mood: strings(data.mood, ['original']), chord_progression: strings(data.chord_progression, ['N.C.']),
-    tracks,
+    tracks, section_markers: sectionMarkers,
     ...(drumAccompaniment ? { drum_accompaniment: drumAccompaniment } : {}),
     ...(midiSource ? { midi_source: midiSource } : {}),
   }
@@ -291,6 +295,6 @@ export function demoScore(): Score {
   return withTiming({
     version: '1.0', title: 'Afterglow', description: 'Original procedural demo', tempo_bpm: 104,
     duration_seconds: 0, key: 'C major', time_signature: '4/4', ticks_per_beat: 480, total_beats: 32,
-    style: 'Lo-fi', mood: ['warm'], chord_progression: ['Cmaj7', 'Am7', 'Fmaj7', 'Gadd9'], tracks,
+    style: 'Lo-fi', mood: ['warm'], chord_progression: ['Cmaj7', 'Am7', 'Fmaj7', 'Gadd9'], tracks, section_markers: [],
   })
 }

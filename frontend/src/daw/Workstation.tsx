@@ -10,6 +10,7 @@ import SectionVariationPanel from './SectionVariationPanel'
 import LeadSheetPanel from './LeadSheetPanel'
 import ChordSheetPanel from './ChordSheetPanel'
 import SectionArrangerPanel from './SectionArrangerPanel'
+import SongSectionMarkersPanel from './SongSectionMarkersPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
 import RhythmPatternsPanel from './RhythmPatternsPanel'
@@ -27,6 +28,7 @@ import { encodeAccompanimentMidi, encodeMidi } from './midi'
 import { parseMidi } from './midiImport'
 import { transposeChordConfig } from './rangeTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
+import { addSectionMarker, formatSectionMarkers, parseSectionMarkers, removeSectionMarker, updateSectionMarker } from './songSections'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
 import { Synth, type MetronomeSettings } from './synth'
 import { barRangeToBeats, normalizeBarRange, totalBarsFor, type BarRange } from './barLoop'
@@ -284,6 +286,25 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     }
     setPast(values => [...values.slice(-99), { score: copy(score), chordConfig: copy(chordConfig) }])
     setFuture([]); setScore(withTiming(next)); setChordConfig(nextChordConfig); setSelection(null)
+  }
+  const addSongSection = (name: string, startBeat: number, endBeat: number) => {
+    try {
+      const section_markers = addSectionMarker(score.section_markers, name, startBeat, endBeat, score.total_beats)
+      commit({ ...score, section_markers })
+      setError('')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法添加段落标记。') }
+  }
+  const updateSongSection = (id: string, name: string, startBeat: number, endBeat: number) => {
+    try {
+      const section_markers = updateSectionMarker(score.section_markers, id, { name, startBeat, endBeat }, score.total_beats)
+      commit({ ...score, section_markers })
+      setError('')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '无法更新段落标记。') }
+  }
+  const deleteSongSection = (id: string) => {
+    const section_markers = removeSectionMarker(score.section_markers, id)
+    commit({ ...score, section_markers })
+    setError('')
   }
   const beginEdit = () => { editSession.current ??= { score: copy(score), chordConfig: copy(chordConfig) } }
   const endEdit = () => {
@@ -763,8 +784,14 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     try {
       const saved = localStorage.getItem(PROJECT_STORAGE_KEY)
       if (!saved) throw new Error('此浏览器中没有已保存的作品。')
-      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown; track_mix?: unknown; chord_accompaniment?: unknown }
-      const next = parseScore(project.score ?? project)
+      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown; section_markers?: unknown; track_mix?: unknown; chord_accompaniment?: unknown }
+      const scoreValue = project.score ?? project
+      const parsedScore = parseScore(scoreValue)
+      const scoreMarkers = scoreValue && typeof scoreValue === 'object' && !Array.isArray(scoreValue)
+        ? (scoreValue as Record<string, unknown>).section_markers
+        : undefined
+      const markerSource = scoreMarkers ?? project.section_markers
+      const next = { ...parsedScore, section_markers: parseSectionMarkers(markerSource, parsedScore.total_beats) }
       const nextArrangement = parseArrangement(project.arrangement, next)
       const nextChordConfig = parseChordAccompanimentConfig(project.chord_accompaniment, next)
       const track = typeof project.selected_track === 'number' && project.selected_track >= 0 && project.selected_track < next.tracks.length
@@ -783,6 +810,16 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       notify('作品已重新打开')
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法重新打开作品。') }
+  }
+  const exportSectionMarkers = () => {
+    const beatsPerBar = measureBeats(score.time_signature)
+    const ranges = score.section_markers.map(marker => {
+      const firstBar = Math.floor(marker.startBeat / beatsPerBar) + 1
+      const lastBar = Math.max(firstBar, Math.ceil(marker.endBeat / beatsPerBar))
+      return `${marker.name}\t第 ${firstBar}–${lastBar} 小节`
+    })
+    const content = [formatSectionMarkers(score.section_markers, beatsPerBar), '', '段落名称\t小节范围', ...ranges].join('\n')
+    saveBlob(new Blob([content], { type: 'text/plain;charset=utf-8' }), `${filename(score.title)}-段落清单.txt`)
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
@@ -1148,6 +1185,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           onChange={next => { stop(); setPosition(0); setArrangement(next) }}
           onExport={exportMidi} />
       </div>
+      <SongSectionMarkersPanel markers={score.section_markers} totalBeats={score.total_beats}
+        timeSignature={score.time_signature} playbackBeat={playhead} onAdd={addSongSection}
+        onUpdate={updateSongSection} onDelete={deleteSongSection} onSeek={seek} onExport={exportSectionMarkers} />
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="关闭错误提示">×</button></div>}
       <TrackMixPanel score={score} settings={trackMix} onChange={updateTrackMix} />
       <RangeTransposePanel score={playbackScore} trackIndex={trackIndex} onTrackChange={index => { setTrackIndex(index); setSelection(null) }}

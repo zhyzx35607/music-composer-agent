@@ -104,6 +104,38 @@ export default function PianoRoll({ score, activeTrack, selected, cursor, muted,
         context.fillText(pitchName(pitch), LABEL - 10, y + ROW / 2)
       }
     }
+    score.section_markers.forEach(marker => {
+      const startBeat = Math.max(0, marker.startBeat)
+      const endBeat = Math.min(maxBeat, marker.endBeat)
+      if (endBeat <= startBeat) return
+      const startX = gridLeft + startBeat * beatWidth
+      const endX = gridLeft + endBeat * beatWidth
+      const visibleStartX = Math.max(gridLeft, startX)
+      const visibleEndX = Math.min(dimensions.width, endX)
+      if (visibleEndX <= visibleStartX) return
+
+      context.globalAlpha = 0.12
+      context.fillStyle = '#8b5cf6'
+      context.fillRect(visibleStartX, 0, visibleEndX - visibleStartX, Math.min(dimensions.height, gridTop + gridHeight))
+      context.globalAlpha = 1
+      context.strokeStyle = '#a78bfa'
+      context.lineWidth = 1
+      context.beginPath()
+      if (startX >= gridLeft && startX <= dimensions.width) {
+        context.moveTo(startX, gridTop)
+        context.lineTo(startX, Math.min(dimensions.height, gridTop + gridHeight))
+      }
+      if (endX >= gridLeft && endX <= dimensions.width) {
+        context.moveTo(endX, gridTop)
+        context.lineTo(endX, Math.min(dimensions.height, gridTop + gridHeight))
+      }
+      context.stroke()
+      context.fillStyle = '#c4b5fd'
+      context.textAlign = 'left'
+      context.textBaseline = 'middle'
+      context.font = '9px system-ui'
+      context.fillText(marker.name, visibleStartX + 3, 8, Math.max(0, visibleEndX - visibleStartX - 6))
+    })
     context.textAlign = 'center'
     for (let beat = 0; beat <= maxBeat; beat += bar) {
       const x = gridLeft + beat * beatWidth
@@ -113,7 +145,7 @@ export default function PianoRoll({ score, activeTrack, selected, cursor, muted,
       context.lineTo(x, Math.min(dimensions.height, gridTop + gridHeight))
       context.stroke()
       context.fillStyle = '#b9c0ce'
-      context.fillText(String(Math.floor(beat / bar) + 1), x + beatWidth * bar / 2, HEAD / 2)
+      context.fillText(String(Math.floor(beat / bar) + 1), x + beatWidth * bar / 2, HEAD * 0.75)
     }
     const subdivisions = beatWidth >= 74 ? 4 : beatWidth >= 42 ? 2 : 1
     for (let beat = 0; beat <= maxBeat; beat += 1 / subdivisions) {
