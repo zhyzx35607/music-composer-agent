@@ -168,6 +168,10 @@ describe('Synth loop scheduling', () => {
     contextOf(synth).currentTime = 2.3
     expect(synth.position()).toBeCloseTo(4)
 
+    contextOf(synth).currentTime = 6.31
+    vi.advanceTimersByTime(10)
+    expect(synth.position()).toBeCloseTo(4.01)
+
     synth.dispose()
   })
 })

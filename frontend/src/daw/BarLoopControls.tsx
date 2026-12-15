@@ -17,17 +17,28 @@ export default function BarLoopControls({ totalBars, startBar, endBar, enabled,
   onRangeChange, onEnabledChange, onReset }: BarLoopControlsProps) {
   const ruler = useRef<HTMLDivElement>(null)
   const [dragEdge, setDragEdge] = useState<DragEdge | null>(null)
+  const [rangeError, setRangeError] = useState('')
   const bars = Math.max(1, Math.floor(totalBars))
   const start = Math.max(1, Math.min(bars, Math.floor(startBar)))
   const end = Math.max(start, Math.min(bars, Math.floor(endBar)))
 
   const changeStart = (value: string) => {
     const next = Number(value)
-    if (Number.isInteger(next) && next >= 1 && next <= end) onRangeChange(next, end)
+    if (!Number.isInteger(next) || next < 1 || next > end) {
+      setRangeError(`无效段落：起始小节必须为 1 至 ${end} 的整数。`)
+      return
+    }
+    setRangeError('')
+    onRangeChange(next, end)
   }
   const changeEnd = (value: string) => {
     const next = Number(value)
-    if (Number.isInteger(next) && next >= start && next <= bars) onRangeChange(start, next)
+    if (!Number.isInteger(next) || next < start || next > bars) {
+      setRangeError(`无效段落：结束小节必须为 ${start} 至 ${bars} 的整数。`)
+      return
+    }
+    setRangeError('')
+    onRangeChange(start, next)
   }
   const beginDrag = (event: ReactPointerEvent<HTMLButtonElement>, edge: DragEdge) => {
     event.preventDefault()
@@ -73,6 +84,7 @@ export default function BarLoopControls({ totalBars, startBar, endBar, enabled,
         </button>
       </div>
     </div>
+    {rangeError && <p data-testid="bar-loop-error" role="alert" className="mt-2 text-[11px] text-rose-700">{rangeError}</p>}
 
     <div className="mt-3 overflow-x-auto pb-1">
       <div ref={ruler} data-testid="bar-loop-ruler" role="group" aria-label={`小节循环时间线，共 ${bars} 小节`}
