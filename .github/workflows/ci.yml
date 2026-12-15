@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'ai/**']
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -62,6 +62,8 @@ jobs:
           VITE_DEFAULT_WORKSTATION: 'true'
       - run: npm run test:e2e -- e2e/song-section-markers.spec.mjs
       - run: python scripts/smoke_song_section_markers.py
+        working-directory: .
+      - run: python scripts/smoke_section_export.py
         working-directory: .
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'

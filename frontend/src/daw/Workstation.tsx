@@ -28,7 +28,7 @@ import { encodeAccompanimentMidi, encodeMidi } from './midi'
 import { parseMidi } from './midiImport'
 import { transposeChordConfig } from './rangeTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
-import { addSectionMarker, formatSectionMarkers, parseSectionMarkers, removeSectionMarker, updateSectionMarker } from './songSections'
+import { addSectionMarker, buildSectionExcerpt, formatSectionMarkers, parseSectionMarkers, removeSectionMarker, updateSectionMarker, type SectionMarker } from './songSections'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
 import { Synth, type MetronomeSettings } from './synth'
 import { barRangeToBeats, normalizeBarRange, totalBarsFor, type BarRange } from './barLoop'
@@ -826,6 +826,17 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     const content = [formatSectionMarkers(score.section_markers, beatsPerBar), '', '段落名称\t小节范围', ...ranges].join('\n')
     saveBlob(new Blob([content], { type: 'text/plain;charset=utf-8' }), `${filename(score.title)}-段落清单.txt`)
   }
+  const previewSongSection = (marker: SectionMarker) => {
+    const excerpt = buildSectionExcerpt(score, marker)
+    setPosition(0)
+    setBarLoopEnabled(false)
+    setBarLoopWraps(0)
+    void playScore(excerpt, 0, trackMix, null, false, undefined, false)
+  }
+  const exportSongSectionMidi = (marker: SectionMarker) => {
+    const excerpt = buildSectionExcerpt(score, marker)
+    saveBlob(new Blob([encodeMidi(excerpt)], { type: 'audio/midi' }), `${filename(excerpt.title)}.mid`)
+  }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
   const exportAccompanimentMidi = () => {
@@ -1191,8 +1202,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           onExport={exportMidi} />
       </div>
       <SongSectionMarkersPanel markers={score.section_markers} totalBeats={score.total_beats}
-        timeSignature={score.time_signature} playbackBeat={playhead} onAdd={addSongSection}
-        onUpdate={updateSongSection} onDelete={deleteSongSection} onSeek={seek} onExport={exportSectionMarkers} />
+        timeSignature={score.time_signature} tempoBpm={score.tempo_bpm} playbackBeat={playhead} onAdd={addSongSection}
+        onUpdate={updateSongSection} onDelete={deleteSongSection} onSeek={seek} onExport={exportSectionMarkers}
+        onPreview={previewSongSection} onExportMarker={exportSongSectionMidi} />
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="关闭错误提示">×</button></div>}
       <TrackMixPanel score={score} settings={trackMix} onChange={updateTrackMix} />
       <RangeTransposePanel score={playbackScore} trackIndex={trackIndex} onTrackChange={index => { setTrackIndex(index); setSelection(null) }}

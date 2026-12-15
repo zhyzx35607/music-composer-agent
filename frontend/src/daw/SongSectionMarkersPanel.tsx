@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Check, Download, Music2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Check, Download, Music2, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
 import type { SectionMarker } from './songSections'
 import { measureBeats } from './score'
 
@@ -7,16 +7,19 @@ interface SongSectionMarkersPanelProps {
   markers: SectionMarker[]
   totalBeats: number
   timeSignature: string
+  tempoBpm: number
   playbackBeat: number
   onAdd: (name: string, startBeat: number, endBeat: number) => void
   onUpdate: (id: string, name: string, startBeat: number, endBeat: number) => void
   onDelete: (id: string) => void
   onSeek: (beat: number) => void
   onExport: () => void
+  onPreview: (marker: SectionMarker) => void
+  onExportMarker: (marker: SectionMarker) => void
 }
 
 export default function SongSectionMarkersPanel({ markers, totalBeats, timeSignature, playbackBeat,
-  onAdd, onUpdate, onDelete, onSeek, onExport }: SongSectionMarkersPanelProps) {
+  tempoBpm, onAdd, onUpdate, onDelete, onSeek, onExport, onPreview, onExportMarker }: SongSectionMarkersPanelProps) {
   const [name, setName] = useState('主歌')
   const [startBar, setStartBar] = useState('1')
   const [endBar, setEndBar] = useState('2')
@@ -27,6 +30,13 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
   const [error, setError] = useState('')
   const beatsPerBar = measureBeats(timeSignature)
   const barTotal = Math.max(1, Math.ceil(totalBeats / beatsPerBar))
+  const formatBeat = (beat: number) => Number(beat.toFixed(3)).toString()
+  const formatDuration = (beatSpan: number) => {
+    const seconds = Math.round(beatSpan * 60 / tempoBpm * 10) / 10
+    const minutes = Math.floor(seconds / 60)
+    const remainingSeconds = (seconds - minutes * 60).toFixed(1)
+    return minutes ? `${minutes} 分 ${remainingSeconds} 秒` : `${remainingSeconds} 秒`
+  }
 
   const addMarker = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -113,6 +123,7 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
       {markers.map(marker => {
         const firstBar = Math.floor(marker.startBeat / beatsPerBar) + 1
         const lastBar = Math.max(firstBar, Math.ceil(marker.endBeat / beatsPerBar))
+        const duration = formatDuration(marker.endBeat - marker.startBeat)
         const current = playbackBeat >= marker.startBeat - 1e-6 && playbackBeat < marker.endBeat - 1e-6
         const editing = editingId === marker.id
         return <li key={marker.id} data-testid="section-marker" className={`flex flex-wrap items-center gap-2 rounded-xl border p-3 ${current ? 'border-violet-300 bg-violet-50' : 'border-slate-200'}`}>
@@ -121,6 +132,7 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
             className="mr-auto min-w-32 rounded-lg px-1 py-1 text-left outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-violet-400">
             {editing ? <span className="text-xs font-semibold text-slate-800">{marker.name}</span> : <span className="block text-xs font-semibold text-slate-800">{marker.name}</span>}
             <span className="block text-[10px] text-slate-500">第 {firstBar}–{lastBar} 小节</span>
+            <span className="block text-[10px] text-slate-500">{formatBeat(marker.startBeat)}–{formatBeat(marker.endBeat)} 拍 · {duration}</span>
           </button>
           {editing ? <>
             <label className="sr-only" htmlFor={`section-marker-name-${marker.id}`}>编辑段落名称：{marker.name}</label>
@@ -143,6 +155,12 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
             <button type="button" className="tool !p-1.5" aria-label={`保存${marker.name}修改`} onClick={() => saveEdit(marker)}><Check size={13} /></button>
             <button type="button" className="tool !p-1.5" aria-label="取消重命名" onClick={() => setEditingId(null)}><X size={13} /></button>
           </> : <>
+            <button type="button" className="tool !p-1.5" aria-label={`试听${marker.name}`} onClick={() => onPreview(marker)}>
+              <Play size={13} />试听
+            </button>
+            <button type="button" className="tool !p-1.5" aria-label={`导出 ${marker.name} MIDI`} onClick={() => onExportMarker(marker)}>
+              <Download size={13} />MIDI
+            </button>
             <button type="button" className="tool !p-1.5" aria-label={`重命名${marker.name}`} onClick={() => beginRename(marker)}><Pencil size={13} /></button>
             <button type="button" className="tool !p-1.5" aria-label={`删除${marker.name}`} onClick={() => onDelete(marker.id)}><Trash2 size={13} /></button>
           </>}
