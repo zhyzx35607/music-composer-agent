@@ -16,6 +16,83 @@ cd frontend && npm ci && npm run dev
 
 钢琴卷帘还支持网格吸附、撤销和重做；作品可在之后重新打开继续编辑，也可以导出标准 MIDI 或 `.music.json` 文件。前端的编辑、试听和导出都在浏览器本地完成。
 
+### 安装、启动与故障恢复（实测路径）
+
+以下步骤针对本地浏览器工作站。它只需要 Node.js 22.12 或更高版本和 npm，不需要 Java、Python、`MUSIC_API_KEY`、后端服务或 SoundFont；只有使用 API 生成、历史版本等后端功能时，才需要继续阅读“运行完整服务”。
+
+#### 1. 安装前端依赖
+
+在仓库根目录确认 Node.js 与 npm 版本，然后按锁文件安装依赖：
+
+```sh
+node --version
+npm --version
+npm --prefix frontend ci
+```
+
+`npm ci` 会严格使用 `frontend/package-lock.json`，不要为了修复安装错误手动删除或修改锁文件。首次安装需要访问 npm 软件源；网络中断时，恢复网络后重新运行同一条命令即可。
+
+#### 2. 启动并确认工作站
+
+保持终端运行，在另一个终端或浏览器打开工作站：
+
+```sh
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 3000
+```
+
+看到 Vite 输出 `Local: http://127.0.0.1:3000/` 后，打开 <http://localhost:3000/#/workstation>。页面能显示钢琴卷帘和“播放作品”按钮即表示前端启动成功；点击“播放作品”可确认浏览器音频权限正常。停止服务使用 `Ctrl+C`。
+
+端到端测试会自己启动临时 Vite 服务（默认端口 `4173`），不需要先启动上面的开发服务器。首次运行先安装 Chromium，再执行一个针对性的恢复烟测：
+
+```sh
+npm --prefix frontend run e2e:install
+npm --prefix frontend run test:e2e -- e2e/song-section-markers.spec.mjs
+```
+
+测试失败时，查看 `frontend/test-results/` 中的截图、日志和 `trace.zip`；不要把这些临时产物提交到仓库。Linux 缺少浏览器系统库时，可在有管理员权限的终端运行 `npm --prefix frontend run e2e:install -- --with-deps`。
+
+#### 3. 常见故障恢复
+
+- **依赖目录损坏或 `npm ci` 报完整性错误**：先确认 `node --version` 满足要求，再删除依赖目录并重装；不要删除 `package-lock.json`。
+
+  ```sh
+  rm -rf frontend/node_modules
+  npm cache verify
+  npm --prefix frontend ci
+  ```
+
+  Windows PowerShell 可使用 `Remove-Item -Recurse -Force frontend/node_modules`，随后运行 `npm.cmd --prefix frontend ci`。
+
+- **`EADDRINUSE` 或 3000 端口被占用**：优先使用其他端口，不必杀掉未知进程。
+
+  ```sh
+  npm --prefix frontend run dev -- --host 127.0.0.1 --port 3001
+  ```
+
+  然后打开 <http://localhost:3001/#/workstation>。Linux/macOS 可用 `lsof -nP -iTCP:3000 -sTCP:LISTEN` 查找自己启动的进程；Windows PowerShell 可用 `Get-NetTCPConnection -LocalPort 3000 -State Listen` 查找并仅停止自己的进程。
+
+- **Playwright 测试端口冲突**：默认测试端口是 `4173`，可临时改用其他端口。Linux/macOS 示例：
+
+  ```sh
+  PLAYWRIGHT_PORT=4174 npm --prefix frontend run test:e2e -- e2e/song-section-markers.spec.mjs
+  ```
+
+  Windows PowerShell 示例：`$env:PLAYWRIGHT_PORT='4174'; npm.cmd --prefix frontend run test:e2e -- e2e/song-section-markers.spec.mjs`。
+
+- **页面仍显示旧代码或 Vite 缓存异常**：先停止开发服务器，再删除 `frontend/node_modules/.vite`，重新执行启动命令；不要先清除浏览器站点数据，以免丢失浏览器中保存的作品。仍无法恢复时，用无痕窗口打开同一个 URL，以区分缓存问题和代码问题。
+
+- **完整服务健康检查失败**：浏览器工作站本身仍可离线使用；需要 API 时，先查看容器状态和日志，再重建服务：
+
+  ```sh
+  docker compose ps
+  docker compose logs --tail=200 composer
+  docker compose down --remove-orphans
+  docker compose up --build --wait
+  curl -fsS http://127.0.0.1:8080/api/health
+  ```
+
+  健康检查响应中的 `healthy` 应为 `true`。只有确认数据库、上传文件和生成结果都可以丢弃时，才使用 `docker compose down --remove-orphans -v`；`-v` 会删除 Compose 数据卷。
+
 ### 导入已有 MIDI 继续编辑
 
 在工作站点击“导入 MIDI”并选择 `.mid` 或 `.midi` 文件。“检测到 MIDI 轨道”列表会显示轨道名称、音符数、音域（音名与 MIDI 音高范围）以及鼓轨标记；列表同时显示文件的基础速度 BPM。没有名称的轨道会按顺序编号。选中要继续创作的旋律轨道后，点击“在工作站中编辑选中轨道”，即可将它载入钢琴卷帘；文件中的其他轨道也会保留，所选轨道会成为当前编辑轨。你可以像编辑新作品一样修改音符、调整速度，点击“播放作品”试听完整编曲，也可以继续添加和弦或鼓组伴奏、导出 MIDI。导入和试听在浏览器本地进行，文件不会上传。
