@@ -1,28 +1,21 @@
-# 音乐编曲智能体
+# 音乐编曲工作站
 
-音乐编曲智能体提供离线编曲工具和浏览器音乐工作站。你可以导入 MIDI、编辑多轨音符、按自己的音域试听移调、制作伴奏、检查乐理，并导出 MIDI、WAV、MP3、MusicXML、SVG 或 PDF。工作站可按完整作品或当前小节循环范围生成可试听、可分享的音频文件。浏览器工作站可直接在本机运行，试听由 Web Audio 合成，不需要 API 密钥、后端服务或 SoundFont。
+音乐编曲工作站提供一个可离线使用的浏览器音乐编辑器，以及一组 Python 命令行工具。你可以导入和导出标准 MIDI，编辑多轨钢琴卷帘，制作和弦、鼓组与伴奏，按音域试听移调，检查乐理，并导出 WAV、MP3、MusicXML、SVG、简谱或 PDF。
 
-[打开在线工作站](https://zhyzx35607.github.io/music-composer-agent/#/workstation)
+浏览器端的编辑、试听和导出都在本机完成。试听使用 Web Audio 合成，不需要账号、网络接口密钥或 SoundFont。作品可以保存在当前浏览器，也可以导出为 MIDI 或 `.music.json` 文件后备份。
 
-## 快速开始
+## 安装
 
-本地运行工作站需要 Node.js 22.12 或更高版本。在仓库根目录执行以下命令，首次运行会安装前端依赖并启动工作站：
+### 必需环境
 
-```sh
-cd frontend && npm ci && npm run dev
-```
+- Node.js 22.12 或更高版本
+- npm（随 Node.js 一起安装）
 
-打开 <http://localhost:3000/#/workstation> 即可进入工作站。首次打开会载入内置的八小节原创示例《Afterglow》，默认选中旋律轨；已有本地保存作品时，可点击“重新打开作品”继续编辑。单击钢琴卷帘空白处添加音符，拖动音符调整音高或位置，也可在右侧调整力度和时值；点击“播放作品”试听，点击“保存作品”保存在当前浏览器，点击“导出 MIDI”下载标准 MIDI 文件。点击“打开作品”可载入通过“导出 JSON”下载的 `.music.json` 作品文件；导入自己的 MIDI 时，点击“导入 MIDI”并选择 `.mid` 或 `.midi` 文件。下次启动时，在 `frontend/` 目录运行 `npm run dev` 即可。
+Python 命令行工具需要 Python 3.10 或更高版本。导出 MP3 或使用伴奏乐队的 WAV 时，还需要安装 FFmpeg。需要启动可选 API 服务时，另外安装 Docker Compose。
 
-钢琴卷帘还支持网格吸附、撤销和重做；作品可在之后重新打开继续编辑，也可以导出标准 MIDI 或 `.music.json` 文件。前端的编辑、试听和导出都在浏览器本地完成。
+### 安装前端依赖
 
-### 安装、启动与故障恢复（实测路径）
-
-以下步骤针对本地浏览器工作站。它只需要 Node.js 22.12 或更高版本和 npm，不需要 Java、Python、`MUSIC_API_KEY`、后端服务或 SoundFont；只有使用 API 生成、历史版本等后端功能时，才需要继续阅读“运行完整服务”。
-
-#### 1. 安装前端依赖
-
-在仓库根目录确认 Node.js 与 npm 版本，然后按锁文件安装依赖：
+在项目根目录执行以下命令：
 
 ```sh
 node --version
@@ -30,563 +23,189 @@ npm --version
 npm --prefix frontend ci
 ```
 
-`npm ci` 会严格使用 `frontend/package-lock.json`，不要为了修复安装错误手动删除或修改锁文件。首次安装需要访问 npm 软件源；网络中断时，恢复网络后重新运行同一条命令即可。
+`npm ci` 会按 `frontend/package-lock.json` 安装完全一致的依赖。网络中断后恢复连接，再执行同一条命令即可。Windows PowerShell 可将 `npm` 替换为 `npm.cmd`。
 
-#### 2. 启动并确认工作站
+### 安装 Python 工具（可选）
 
-保持终端运行，在另一个终端或浏览器打开工作站：
+需要使用 MIDI 转换、移调、伴奏或乐谱导出命令时，可创建独立的虚拟环境：
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r agent/requirements-dev.txt
+python -m pip install -e .
+```
+
+Windows PowerShell 的激活命令是 `.venv\Scripts\Activate.ps1`。不使用 Python 工具时，可以跳过这一步。
+
+## 启动
+
+### 浏览器工作站
+
+在项目根目录执行：
 
 ```sh
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 3000
 ```
 
-看到 Vite 输出 `Local: http://127.0.0.1:3000/` 后，打开 <http://localhost:3000/#/workstation>。页面能显示钢琴卷帘和“播放作品”按钮即表示前端启动成功；点击“播放作品”可确认浏览器音频权限正常。停止服务使用 `Ctrl+C`。
+看到 Vite 输出本地地址后，打开 <http://localhost:3000/#/workstation>。页面显示钢琴卷帘和“播放作品”按钮后即可开始编辑。停止服务使用 `Ctrl+C`。
 
-端到端测试会自己启动临时 Vite 服务（默认端口 `4173`），不需要先启动上面的开发服务器。首次运行先安装 Chromium，再执行一个针对性的恢复烟测：
+首次打开会载入八小节示例《Afterglow》。你可以在钢琴卷帘中单击空白处添加音符，拖动音符调整音高和位置，在右侧修改力度与时值，再使用“播放作品”“保存作品”和“导出 MIDI”。“打开作品”可载入通过“导出 JSON”得到的 `.music.json` 文件，“导入 MIDI”可载入 `.mid` 或 `.midi` 文件。
+
+浏览器还提供以下功能：
+
+- 选中单轨或全部有音高轨道移调，并比较原版与移调版
+- 按小节循环试听、节拍器、节拍对齐、撤销和重做
+- 生成和弦建议、钢琴和弦伴奏、伴奏乐队与鼓组
+- 保存独立版本并在版本树中恢复
+- 预览和导出简谱、总谱、和弦谱、MIDI、WAV、MP3、SVG、MusicXML 或 PDF
+
+### 端到端实测路径
+
+端到端测试会自行启动临时 Vite 服务，不需要先启动上面的开发服务器。首次运行先安装 Chromium：
 
 ```sh
 npm --prefix frontend run e2e:install
 npm --prefix frontend run test:e2e -- e2e/song-section-markers.spec.mjs
 ```
 
-测试失败时，查看 `frontend/test-results/` 中的截图、日志和 `trace.zip`；不要把这些临时产物提交到仓库。Linux 缺少浏览器系统库时，可在有管理员权限的终端运行 `npm --prefix frontend run e2e:install -- --with-deps`。
+该测试会在真实 Chromium 中添加、编辑、保存、恢复并导出段落标记。通过时终端会显示 `1 passed`。失败时查看 `frontend/test-results/` 中的截图、日志和 `trace.zip`，这些文件不需要加入版本控制。
 
-#### 3. 常见故障恢复
-
-- **依赖目录损坏或 `npm ci` 报完整性错误**：先确认 `node --version` 满足要求，再删除依赖目录并重装；不要删除 `package-lock.json`。
-
-  ```sh
-  rm -rf frontend/node_modules
-  npm cache verify
-  npm --prefix frontend ci
-  ```
-
-  Windows PowerShell 可使用 `Remove-Item -Recurse -Force frontend/node_modules`，随后运行 `npm.cmd --prefix frontend ci`。
-
-- **`EADDRINUSE` 或 3000 端口被占用**：优先使用其他端口，不必杀掉未知进程。
-
-  ```sh
-  npm --prefix frontend run dev -- --host 127.0.0.1 --port 3001
-  ```
-
-  然后打开 <http://localhost:3001/#/workstation>。Linux/macOS 可用 `lsof -nP -iTCP:3000 -sTCP:LISTEN` 查找自己启动的进程；Windows PowerShell 可用 `Get-NetTCPConnection -LocalPort 3000 -State Listen` 查找并仅停止自己的进程。
-
-- **Playwright 测试端口冲突**：默认测试端口是 `4173`，可临时改用其他端口。Linux/macOS 示例：
-
-  ```sh
-  PLAYWRIGHT_PORT=4174 npm --prefix frontend run test:e2e -- e2e/song-section-markers.spec.mjs
-  ```
-
-  Windows PowerShell 示例：`$env:PLAYWRIGHT_PORT='4174'; npm.cmd --prefix frontend run test:e2e -- e2e/song-section-markers.spec.mjs`。
-
-- **页面仍显示旧代码或 Vite 缓存异常**：先停止开发服务器，再删除 `frontend/node_modules/.vite`，重新执行启动命令；不要先清除浏览器站点数据，以免丢失浏览器中保存的作品。仍无法恢复时，用无痕窗口打开同一个 URL，以区分缓存问题和代码问题。
-
-- **完整服务健康检查失败**：浏览器工作站本身仍可离线使用；需要 API 时，先查看容器状态和日志，再重建服务：
-
-  ```sh
-  docker compose ps
-  docker compose logs --tail=200 composer
-  docker compose down --remove-orphans
-  docker compose up --build --wait
-  curl -fsS http://127.0.0.1:8080/api/health
-  ```
-
-  健康检查响应中的 `healthy` 应为 `true`。只有确认数据库、上传文件和生成结果都可以丢弃时，才使用 `docker compose down --remove-orphans -v`；`-v` 会删除 Compose 数据卷。
-
-### 导入已有 MIDI 继续编辑
-
-在工作站点击“导入 MIDI”并选择 `.mid` 或 `.midi` 文件。“检测到 MIDI 轨道”列表会显示轨道名称、音符数、音域（音名与 MIDI 音高范围）以及鼓轨标记；列表同时显示文件的基础速度 BPM。没有名称的轨道会按顺序编号。选中要继续创作的旋律轨道后，点击“在工作站中编辑选中轨道”，即可将它载入钢琴卷帘；文件中的其他轨道也会保留，所选轨道会成为当前编辑轨。你可以像编辑新作品一样修改音符、调整速度，点击“播放作品”试听完整编曲，也可以继续添加和弦或鼓组伴奏、导出 MIDI。导入和试听在浏览器本地进行，文件不会上传。
-
-完成修改后，点击顶部“保存版本”可将当前乐谱另存为独立版本；版本会显示在“版本树”中，并保存在当前浏览器。刷新或重新启动工作站后，在版本树中选中该版本并点击“恢复到编辑器”，即可继续创作。顶部“保存作品”则用于更新当前浏览器中可通过“重新打开作品”载入的工作副本；它不会替代版本树中的独立版本。需要在其他设备打开或长期备份时，请点击“导出 MIDI”或“导出 JSON”下载完整作品。
-
-可以用项目自写的[多轨 MIDI 示例《雨天散步》](examples/range_transpose/after-rain.mid)试用导入流程。示例含旋律、和弦铺底和鼓点轨道，适合比较轨道信息并选择旋律继续编辑。
-
-## 音轨或全曲移调并对比试听
-
-打开在线工作站或本地工作站并载入、导入作品后，在页面中找到“音轨移调与对比试听”面板。可以只移调选中的有音高轨道（例如旋律或低音），也可以一次移调全部有音高的非鼓轨；鼓轨始终保持不变。面板会显示移调前后的最低音、最高音和超出目标音域的音符数，并列出可行偏移量及移调后的音域。舒适音域以 MIDI 音高表示，范围为 0–127（C4 = 60）。如果移调会让音符超出 0–127，面板会列出轨道名称、音符位置和越界前后的音高，并阻止试听移调版、另存和导出，不会截断音符。移调保留节奏、力度和未选轨道。使用项目原创的四小节多轨 MIDI [examples/melody_transpose/雨后散步.mid](examples/melody_transpose/雨后散步.mid)：
-
-示例含 16 音旋律与一条非鼓的钢琴和弦伴奏轨。旋律为 `C4 E4 G4 A4 | G4 E4 D4 C4 | E4 G4 A4 C5 | B4 A4 G4 C4`，竖线分隔小节。旋律音域为 C4–C5（MIDI 60–72），伴奏和弦依次为 C、Am、F、G。
-
-1. 在工作站导入示例，并在 MIDI 轨道选择对话框中选中“雨后散步·旋律”；打开后在“音轨移调与对比试听”面板继续选择这条轨道。若要连同伴奏一起移调，可选择“全部有音高轨道（鼓轨保持不变）”。
-2. 将舒适音域最低音、最高音设为 D4–D5（MIDI 音高 62–74）。面板应显示旋律移调前为 C4–C5、3 个音符超出目标音域，并列出 `+2` 半音候选，移调后为 D4–D5。
-3. 将目标音域缩窄为 E4–G4（MIDI 音高 64–67）。旋律跨度为 12 半音，目标音域跨度为 3 半音，无法仅靠整体移调让所有音符落入其中；仍可手动输入偏移量试听。
-4. 选择偏移量后点击“试听原版”和“试听移调版”对比；满意时点击“另存为独立版本”，新版本会出现在版本树中，原作品保持不变。也可点击“导出移调 MIDI”下载。
-5. 要让旋律和钢琴伴奏一起降调，可选择全部有音高轨道并输入负半音数，例如 `-2`；选中的有音高轨道会移调，鼓轨（如有）保持不变。
-
-在仓库根目录运行以下真实命令，可分析示例并生成移调后的 MIDI；轨道编号从 0 开始：
+Linux 缺少浏览器系统库时，可以运行：
 
 ```sh
-python3 -m music_composer_agent range-transpose examples/melody_transpose/雨后散步.mid \
-  --track 0 --target-low 62 --target-high 74
-python3 -m music_composer_agent range-transpose examples/melody_transpose/雨后散步.mid \
-  --track 0 --target-low 62 --target-high 74 --semitones 2 \
-  --out .tmp/melody-transpose/雨后散步-D4-D5.mid
-```
-
-完整算法烟测命令会检查音域分析、窄音域限制、移调 MIDI 重新导入，以及力度、节奏、伴奏轨和原文件保持情况：
-
-```sh
-python3 scripts/smoke_range_transpose.py
-```
-
-如需检查速度变化的 MIDI 往返，可另打开 [examples/piano_roll/short-melody.mid](examples/piano_roll/short-melody.mid)。
-
-## 整首作品或指定轨道整体转调
-
-整体转调适合直接改变作品调性，或让指定旋律与已有和弦伴奏一起升降音高。在工作站打开作品后，使用整体转调工具选择整首作品或一条旋律轨，再按半音调整，或选择目标调。操作前会显示原调和目标调。点击“试听转调结果”检查效果；点击“撤销预览”会停止试听并恢复原作。确认后应用转调并点击“保存作品”，之后可重新打开、继续编辑或导出 MIDI。移调保留音符的时值和力度，鼓轨不受影响。
-
-可用原创作品[《雨后小径》](examples/track_mix/after-rain.music.json)试用。示例为 C 大调并带有 `C`、`Am`、`F`、`G` 和弦进行。先在“和弦伴奏”面板生成“钢琴和弦伴奏”轨并保存，再选择整首作品，以 `+2` 半音预览并应用；作品调性会变为 D 大调，和弦进行会同步变为 `D`、`Bm`、`G`、`A`。再次打开原始示例后，也可改用目标调操作，例如转到 E 大调，再试听、保存并导出 MIDI。
-
-真实工作站的 Chromium 冒烟测试会导入该示例，试听并撤销预览、确认应用升半音，分别下载移调前后的 MIDI，再回读文件逐轨核对音高、时序、力度和鼓轨。测试报告、MIDI 文件、浏览器跟踪和失败截图会保留在临时产物目录中：
-
-```sh
-npm ci --prefix frontend
-bash scripts/smoke_transpose_song.sh
-```
-
-## 工作站功能
-
-### 段落旋律变体
-
-在工作站打开作品，选中要处理的旋律轨和小节范围，再生成该段的变体候选。逐个试听候选并与原段落比较；试听不会修改作品。选定后确认应用候选，再点击“保存作品”保存到当前浏览器。之后可点击“重新打开作品”继续编辑，或点击“导出 MIDI”下载包含已确认修改的作品。
-
-起始小节和结束小节须为作品范围内的整数，结束小节不能早于起始小节。段落变奏只能用于包含音符的有音高轨道，鼓轨不支持此功能，所选范围还须至少包含一个音符。输入无效时，生成按钮会停用并显示相应提示，例如“请输入 1–N 之间的起止小节，结束小节不能早于起始小节。”或“所选小节没有音符，请选择其他范围。”修改轨道、范围或变奏设置后，需要重新生成候选。
-
-在仓库根目录运行以下命令，可用真实工作站流程检查段落变体的生成、试听、确认、保存、重新打开和 MIDI 导出：
-
-```sh
-python scripts/smoke_section_variation.py
-```
-
-### 选中小节循环试听
-
-在工作站钢琴卷帘上方的小节循环区可拖动起止边界，或直接填写小节编号来选择试听范围；小节编号从 1 开始，起止小节均包含在循环中。开启循环后，作品通过现有播放器播放所选区间，到达末尾会回到起点。循环期间可以照常编辑音符，修改会在下一轮播放时生效；点击“整曲播放”可关闭循环并从头播放完整作品。导出音频时可选择完整作品或当前循环区间；循环区间只导出一遍，不会重复播放多轮。
-
-应用段落变奏或其他音符编辑后，请点击“保存作品”。保存作品会保存乐谱、循环起止小节及循环启用状态，之后点击“重新打开作品”可恢复已保存的作品。需要长期备份或在其他设备使用时，可导出 MIDI 或 JSON 文件。
-
-真实工作站的 Chromium 冒烟测试会导入短旋律，在 Web Audio 实际播放中确认循环至少回到起点两次，检查暂停、退出循环、无效范围提示，以及保存后重开恢复第 2 至第 3 小节和循环启用状态：
-
-```sh
-python scripts/smoke_section_loop.py
-```
-
-首次运行前，请在 `frontend` 目录执行 `npm ci`，并运行 `npx playwright install chromium` 安装 Chromium。
-
-### 常用节奏型
-
-在钢琴卷帘选择音轨，在“个人节奏型”面板设置包含首尾小节的范围，命名并保存即可。节奏型只记录范围内音符的起点和时值，不保存音高或力度；它保存在当前浏览器，可跨作品复用，清除浏览器站点数据会一并删除。
-
-应用时选择节奏型和目标范围。目标范围内的音符数须与节奏型相同，范围也须足以容纳节奏型，否则无法应用。工具按音符起点顺序对应，只替换目标音符的起点和时值，保留其音高、力度及其他属性。可先试听，再继续编辑并按需保存作品或导出 WAV、MIDI；节奏型单独保存在浏览器中，不会写入作品或导出文件。
-
-可以用项目原创的[四小节 MIDI 示例](examples/piano_roll/short-melody.mid)试用：
-
-1. 按“快速开始”启动工作站，点击“导入 MIDI”，选择 `examples/piano_roll/short-melody.mid`，再选中旋律轨并点击“在工作站中编辑选中轨道”。
-2. 在面板把起始和结束小节都设为 `1`，输入名称“短旋律-第1小节”，点击“命名并保存当前范围节奏”。
-3. 选择该节奏型，把起止小节都设为 `2`，点击“应用到范围”再点“试听范围”。示例的前两小节音符数相同；应用后第二小节音符的音高和力度保持不变。
-4. 可继续编辑并保存作品，或导出 WAV、MIDI；节奏型仍保存在当前浏览器中，可供其他作品复用。
-
-### 跟拍节拍器
-
-练习时先在工作站打开或导入作品，在播放控制区设好作品 BPM 和拍号，再开启“节拍器”。“每小节拍数”会随拍号同步，也可手动设为 1–12 拍；“强拍声音”可选高音或木鱼音，第一拍会突出显示，后续拍较轻。点击播放后跟着强弱拍数拍；暂停、继续以及播放中切换节拍器或调整设置，都会与旋律同步，并从当前拍接续。节拍器只参与试听，速度沿用作品当前 BPM，不会改写音符或 MIDI 等导出文件。
-
-首次运行浏览器烟测时，先安装前端依赖和 Chromium；之后直接执行测试即可。测试会导入示例旋律，在播放、暂停和继续期间切换节拍器与强拍声音、调整速度和拍号，并检查音符及 MIDI 导出未改变：
-
-```sh
-cd frontend
-npm ci
-npm run e2e:install
-npm run test:e2e -- e2e/metronome.spec.mjs
-```
-
-### 旋律节拍对齐与试听
-
-在工作站打开一份作品并选中要整理的旋律轨，在钢琴卷帘工具栏点击“节拍对齐”，再从“对齐网格”选择八分音符或十六分音符。工具按作品当前 BPM 将所选轨的音符起点移至最近网格线，同时保留音高、力度和时值，并显示将移动的音符数量。点击“试听原版”和“试听对齐版”比较，取消预览可点击“取消”。确认后点击“应用对齐”，再点“保存作品”保存修改。重新打开作品即可继续编辑或导出 MIDI，其他轨道保持原样。
-
-可打开 [轻微偏拍旋律样例](examples/quantize_preview/轻微偏拍旋律.music.json) 试用。样例速度为 100 BPM，包含轻微偏拍的旋律和一条和弦参照轨。选择八分或十六分网格时都会移动 15 个旋律音符。试听两版后先取消，确认起点仍与原样例一致，再次预览并应用，保存后重新打开作品核对旋律与和弦轨。详细步骤见[节拍对齐样例说明](examples/quantize_preview/README.md)。
-
-### 简谱预览与打印
-
-在工作站点击“打开作品”，载入 [原创示例《窗沿的晴光》](examples/numbered_score/窗沿的晴光.music.json)，再点击顶部“导出简谱”。选择“窗沿的晴光”旋律轨、主音和页面尺寸，并可修改简谱标题；页面支持 A3、A4、A5、Letter 和 Legal。生成预览后，可下载自包含 HTML、导出 SVG，或用浏览器打印并另存为 PDF。对于已生成或历史列表中有真实 MIDI 的作品，也可在作品详情中点击“简谱预览”，直接载入该作品。
-
-首版支持单声部旋律、4/4 拍、全音符、二分音符、四分音符、八分音符、十六分音符及附点，可显示休止符、升降记号、八度点和跨小节延音。重叠音符、三连音等无法准确表示的节奏会提示小节与拍点并阻止导出；鼓轨和非 4/4 拍作品暂不支持。主音按大调音阶决定数字与升降记号，只改变记谱，不会移调或修改原作品音符。
-
-原创示例首轨共两小节，第 1 小节从高音升 1、低八度 1 开始，随后休止 1 拍，再以 3 延音 2 拍跨入第 2 小节；第 2 小节先延音 2 拍，再奏附点升 4（1.5 拍）与降 3（0.5 拍）。两小节各为 4 拍，合计 8 拍。
-
-也可从命令行导出示例，轨道编号从 0 开始：
-
-```sh
-mkdir -p .tmp/numbered-score
-python3 -m music_composer_agent export-numbered-score examples/numbered_score/窗沿的晴光.music.json \
-  --track 0 --tonic C --title "窗沿的晴光" --page-size A4 \
-  --format html --out .tmp/numbered-score/窗沿的晴光.html
-```
-
-运行真实工作站的 Chromium 浏览器冒烟测试，检查编辑器轨道选择、简谱预览、HTML/SVG 文件下载内容和打印窗口：
-
-```sh
-cd frontend
-npm ci
-npm run e2e:install
-npm run test:e2e -- e2e/numbered-score.spec.mjs
-```
-
-Playwright 会自动启动 Vite 并导入仓库内的原创示例，无需启动后端或配置 API。测试会在编辑器中选择轨道、核对原创首轨两个小节的音符、休止与时值，下载并解析自包含 HTML/SVG，再离线打开确认无需网络资源。它也会实际调用 Chromium 打印、核对打印样式并生成 PDF；下载文件和 PDF 保存在 `frontend/test-results/`。系统打印对话框和实体打印机不属于无界面测试范围。错误输入会验证重叠音符、不支持时值和非节拍线起点的中文位置提示阻止导出，切换到有效轨道后可恢复。
-
-也可运行精简的命令行冒烟检查，逐小节核对总拍数与记谱要素，并实际导出自包含 HTML、SVG，检查页面声明与 SVG 结构：
-
-```sh
-python3 scripts/smoke_numbered_score.py
-```
-
-逐小节的音符与时值核对表、命令行 HTML/SVG 示例见[简谱原创示例说明](examples/numbered_score/README.md)。
-
-### 和弦谱
-
-在工具栏打开“和弦谱”，创建主歌、副歌等段落，编辑歌词并将和弦标记放到对应位置。A4 预览支持长谱分页，可下载 PDF 或 ChordPro。和弦谱会随作品保存在当前浏览器中；“导入作品和弦”会创建不带歌词的草稿，不会覆盖编曲。示例：[examples/chord_sheets/after_the_rain.cho](examples/chord_sheets/after_the_rain.cho)。
-
-### 鼓组伴奏
-
-导入 MIDI 旋律，或打开 [原创鼓组示例](examples/drum_accompaniment/original_melody.mid)。示例为八小节、104 BPM；当前鼓组生成功能面向全曲 4/4 拍作品。
-
-在“鼓组伴奏”面板选择流行、摇滚或轻节奏，设置起止小节、力度和音量，再试听所选小节。流行节奏使用稳定底鼓与八分镲，摇滚节奏加入切分底鼓与 Crash 镲，轻节奏采用边击与四分镲。满意后点击“加入作品”；重新生成会更新带有本功能标记的鼓轨。鼓轨可以在“逐轨混音”中单独静音、独奏或调节音量。
-
-导出 MIDI 会保留原曲并加入标准 MIDI 第 10 通道鼓轨；导出 WAV 会采用当前混音。浏览器使用 Web Audio 实时合成本项目的原创鼓声，不需要外部音源。内置鼓声音色、合成实现、八小节旋律和三种节奏采用项目 MIT 许可。详见[鼓组示例与说明](examples/drum_accompaniment/)和[第三方许可](THIRD_PARTY_NOTICES.md)。外部 MIDI 播放器需要 GM 兼容鼓组音色；可选的服务端 FluidSynth 渲染需要自行提供 GM 兼容 `.sf2` 文件。
-
-运行鼓组命令行示例，在第 2 至第 7 小节添加摇滚鼓点并导出工程与 MIDI：
-
-```sh
-mkdir -p .tmp/drum-accompaniment-examples
-python3 -m music_composer_agent drum-accompaniment examples/drum_accompaniment/original_melody.mid \
-  --pattern rock --bpm 108 --intensity 100 --volume 0.8 \
-  --start-bar 2 --end-bar 7 \
-  --project-out .tmp/drum-accompaniment-examples/after-rain-rock.drum.json \
-  --midi-out .tmp/drum-accompaniment-examples/after-rain-rock.mid
-```
-
-`--pattern` 还支持 `pop`（流行）和 `light`（轻节奏）。命令行烟测会检查三种鼓型、小节范围、鼓轨替换、工程重新打开和 MIDI 内容：
-
-```sh
-python3 scripts/smoke_drum_accompaniment.py
-```
-
-浏览器端到端烟测会启动真实工作站，检查试听、改速、轨道保留、混音以及 MIDI/WAV 导出。首次运行先安装 Playwright Chromium：
-
-```sh
-cd frontend
-npm run e2e:install
-npm run test:e2e -- e2e/drum-accompaniment.spec.mjs
-```
-
-### MIDI 练习片段
-
-在工作站打开 [原创多轨示例《雨天散步》](examples/range_transpose/after-rain.mid)，使用“练习片段”面板选择起止小节、要练习的轨道、重复次数和重复间隔的小节数。小节编号从 1 开始且包含起止小节；轨道复选框会列出各 MIDI 轨道。面板会显示预计练习长度。试听会使用工作站现有播放器，导出会另存独立 MIDI，不会改写当前作品。各轨道与每小节音符见[练习片段示例说明](examples/practice_excerpt/README.md)。
-
-示例 MIDI 为 4/4 拍、96 BPM，包含旋律、和弦铺底和轻节奏鼓轨。选择第 2–3 小节和“雨天散步 - 旋律”轨，设置重复 4 次、间隔 1 小节，可练习 `G4 E4 D4 C5 | C4 E4 G4 A4`。每轮两小节，三处轮间休息各一小节，预计总长为 11 小节。起止边界上的长音会截在选段内，因此不会延伸进下一轮。
-
-命令行也可导出相同片段，参数说明与示例见下方“命令行工具”中的“MIDI 练习片段”。
-
-浏览器烟测会在真实工作站载入 [两小节旋律示例](examples/piano_roll/short-melody.mid)，选择一条轨道并截取两小节，设重复 4 次和一小节间隔，再试听、导出、重新导入并检查 MIDI 内容及原作品未变：
-
-```sh
-cd frontend
-npm run test:e2e -- e2e/piano-roll.spec.mjs --grep '截取两小节练习四次'
-```
-
-### 和弦伴奏与伴奏乐队
-
-#### 用 MIDI 快速生成和弦伴奏
-
-首次试用可从仓库根目录启动本地工作站（需要 Node.js 22.12 或更高版本）：
-
-```sh
-cd frontend && npm ci && npm run dev
-```
-
-打开 <http://localhost:3000/#/workstation>，点击“导入 MIDI”并选择 [四小节旋律示例](examples/piano_roll/short-melody.mid)。在检测到的轨道中选中命名旋律轨，点击“在工作站中编辑选中轨道”；载入后，在左侧音轨列表中点击该旋律轨旁的“和弦伴奏”按钮。
-
-在“和弦伴奏”面板选择 C 大调、C3 附近音区和“柱式和弦”，按小节填写 `C`、`Am`、`F`、`G`，再点击“生成并试听”。满意后点击顶部“导出 MIDI”，下载的文件会保留导入的 MIDI 轨道并加入“钢琴和弦伴奏”轨。导入、生成、试听和导出都在浏览器本地完成，无需 API 密钥、后端服务或外部音源。
-
-若想从仓库根目录直接生成可试听的 WAV 和可编辑的多轨 MIDI，可用以下伴奏乐队命令。需要 Python 3.10+ 和 `ffplay`（随 FFmpeg 提供）；不需要安装 Python 第三方依赖、API 密钥或 SoundFont：
-
-```sh
-python3 -m music_composer_agent.backing_band arrange examples/melody.mid \
-  --chords "C Am F G" --style pop --out ./first-arrangement
-ffplay -nodisp -autoexit ./first-arrangement.wav
-```
-
-输出为 `first-arrangement.mid` 和 `first-arrangement.wav`。MIDI 保留原旋律并加入贝斯、和弦与鼓轨；WAV 为本地程序合成。若只需要钢琴和弦伴奏轨，下面的“命令行工具”示例可导出 MIDI，但不生成 WAV。
-
-#### 为旋律推荐和弦
-
-在工作站打开[原创四小节示例《雨后小径》](examples/track_mix/after-rain.music.json)，按以下步骤生成和弦伴奏：
-
-1. 在“和弦建议”面板选择“旋律一 · 雨滴”轨。示例调性会自动选为 C 大调；作品调性不在支持列表中时，请在面板中选择合适的调性。
-2. 设置起始和结束小节。小节编号从 1 开始，首尾都包含在范围内；本例可保留第 1 至第 4 小节。
-3. 点击“生成和弦建议”，比较按旋律音符匹配度排序的四种和弦走向，再选中一组。匹配度供参考，最终可用“试听建议”与原曲一同试听。
-4. 选择柱式或分解节奏以及 C2–C5 伴奏音区，点击“保存为伴奏轨”。和弦会写入独立的钢琴轨，可以在钢琴卷帘中继续编辑，也可在逐轨混音中单独调节音量或静音。
-5. 点击工作站顶部的“保存作品”保存修改。之后点击“重新打开作品”，即可恢复已保存的伴奏轨；导出 MIDI 时也会包含该轨。
-
-建议会结合所选旋律轨在指定小节内的音符与调性生成候选。试听不会改动作品，保存伴奏后原旋律及其他轨道的音符保持不变。整个流程在浏览器本地运行，不需要后端服务或 API 密钥。
-
-运行真实浏览器冒烟测试，检查生成候选、试听、保存并重新打开作品后伴奏轨仍存在，以及原旋律保持不变：
-
-```sh
-cd frontend
-npm run e2e:install
-npm run test:e2e -- e2e/chord-suggestions.spec.mjs
-```
-
-也可从命令行查看候选，并将选中的方案写入新的多轨 MIDI；轨道编号从 1 开始，示例中的旋律轨编号为 2：
-
-```sh
-python3 -m music_composer_agent chord-suggestions examples/range_transpose/after-rain.mid \
-  --key "C major" --track 2 --start-bar 1 --end-bar 4 --choice 2 \
-  --style broken --out ./after-rain-with-chords.mid
-```
-
-#### 从旋律轨道生成和弦伴奏
-
-可打开仓库原创作品[《雨后小径》](examples/track_mix/after-rain.music.json)试用。它是 C 大调、4/4 拍、92 BPM 的四小节作品，包含两条旋律和一条低音；主旋律“旋律一 · 雨滴”依次为 `C5 E5 G5 | E5 D5 C5 | A4 C5 E5 | D5 B4 C5`，竖线表示小节分界。
-
-1. 在工作站顶部点击“打开作品”，选择 `examples/track_mix/after-rain.music.json`。
-2. 在钢琴卷帘左侧找到“旋律一 · 雨滴”，点击轨道旁的“和弦伴奏”按钮；工作站会选中这条旋律并显示“和弦伴奏”面板。
-3. 选择“D 大调”、`D4` 附近音区和“柱式和弦”，再按小节填写 `D`、`A`、`Bm`、`G`。留空表示该小节休止；本例每小节一个和弦。这里选择的调性只用于新生成的伴奏，不会移调原有旋律。
-4. 点击“生成并试听”，即可听到新建的“钢琴和弦伴奏”轨与旋律及作品其他轨道共同播放。使用顶部播放控件中的“完整合奏”和“仅伴奏”切换试听范围；“仅伴奏”会静音所有旋律角色轨道，并保留低音等其他伴奏轨。两种模式只改变试听用的静音覆盖，不会改变调性、速度、音符或伴奏节奏型。
-5. 将节奏型切换为“分解和弦”，把第 4 小节改为 `Dm`，再点击“重新生成轨道”，即可更新现有伴奏而不增加重复轨。柱式和分解伴奏都可分别切换“完整合奏”与“仅伴奏”试听；清空任一小节则表示该小节休止。
-6. 点击“导出伴奏 MIDI”下载原有低音与新生成的和弦伴奏；它会排除所有 `role=melody` 轨道，并保留低音及其他非旋律伴奏轨。文件另有一条不含音符的标题与速度、拍号信息轨。若作品没有任何可导出的非旋律音轨，工作站会提示“作品中没有可导出的伴奏音轨。”试听模式不会改变导出的轨道范围；若要连同旋律导出完整作品，可使用顶部“导出 MIDI”。
-7. 点击顶部“保存作品”，再点击“重新打开作品”，确认生成的伴奏轨仍在作品中。和弦设置、节奏型及编辑后的伴奏音符都会随作品保存；选中伴奏轨后，也可在钢琴卷帘中继续编辑，或点击“删除和弦伴奏轨”移除整条轨道。
-
-完整操作步骤见[和弦伴奏示例说明](examples/chord_accompaniment/README.md)。
-
-从干净环境运行端到端烟测，需要 Python 3.10 或更高版本（含 `venv`）、Node.js 22.12 或更高版本及 npm。以下为 Linux 或 macOS 的终端命令，均从仓库根目录执行；Linux 首次安装 Chromium 时，`--with-deps` 还会安装浏览器所需的系统库，可能需要管理员权限：
-
-```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-npm --prefix frontend ci
 npm --prefix frontend run e2e:install -- --with-deps
-export TMPDIR="$(mktemp -d)"
-python scripts/smoke_accompaniment_solo.py
 ```
 
-烟测在真实 Chromium 工作站中打开《雨后小径》，以 D 大调生成 `D`、`A`、`Bm`、`G` 柱式伴奏，再将第 4 小节改为 `Dm` 并生成分解伴奏；两种模式都会切换“完整合奏”与“仅伴奏”试听。随后编辑伴奏音符、保存并重新打开作品，再检查两次伴奏 MIDI 下载和一次完整作品 MIDI 下载。它会核对音符的音高、起始时间、时值、速度、拍号，以及原旋律和原有低音是否保持不变，并检查无伴奏时的提示。下载文件、验证摘要 `summary.json`、浏览器日志和失败追踪均保留在 `$TMPDIR/accompaniment-solo-smoke-*/`，不必把生成文件写进仓库。“仅伴奏”只在试听时静音所有旋律角色轨道，保留低音等其他非旋律轨道，不会改变作品设置或导出轨道范围；若要只听钢琴和弦轨，可另用逐轨“独奏”。脱敏真实入口核查记录见 [docs/evidence/accompaniment-solo-smoke.json](docs/evidence/accompaniment-solo-smoke.json) 和 [docs/evidence/accompaniment-solo-smoke.log](docs/evidence/accompaniment-solo-smoke.log)。
+### 可选 API 服务
 
-也可以从命令行生成和弦轨：
-
-```sh
-python -m music_composer_agent.chord_accompaniment examples/melody.mid \
-  --chords "C Am F G" --style broken --out "$TMPDIR/melody-with-chords.mid"
-```
-
-#### 伴奏乐队
-
-“添加伴奏乐队”可以为每个 4/4 小节输入一个和弦，选择流行、摇滚或摇摆风格，生成独立的贝斯、和弦和鼓轨，并试听或下载多轨 MIDI 和程序合成 WAV。详细说明见[伴奏乐队文档](music_composer_agent/backing_band/README.md)。
-
-### 逐轨混音与 WAV/MP3 导出
-
-“逐轨混音”面板可分别调节音量、静音或独奏，播放时立即应用设置。混音状态与乐谱分开保存在当前浏览器，重新打开作品后仍可恢复。编辑器顶部点击“导出音频”，设置文件名并选择 WAV 或 MP3，即可生成混合音频。导出范围可设为“全部作品”或“当前循环区间”，也可选择“指定时间范围”并填写起止时间。生成后可在对话框中直接试听，再下载文件。点击“分别导出全部轨道”还可按同一格式与范围批量生成各轨道音频，文件名会包含轨道名称。生成结果详情提供“导出 WAV”和“导出 MP3”入口，会将对应作品载入工作站并打开导出对话框。导出使用作品当前速度、乐器与逐轨混音设置，不会覆盖作品数据或 MIDI 文件。
-
-使用逐轨导出时，先在工作站打开或导入多轨作品，再按以下步骤操作：
-
-1. 点击编辑器顶部的“导出音频”。
-2. 设置文件名和 WAV 或 MP3 格式。选择“全部作品”可导出整首；也可选择“当前循环区间”导出当前小节片段，或选择“指定时间范围”并填写起止时间。
-3. 点击导出并使用弹出的播放器试听；满意后下载。若要分轨混音，点击“分别导出全部轨道”，即可按选定格式与范围生成独立音轨。
-4. 分轨文件名包含作品名和轨道名，可直接导入数字音频工作站进行混音。
-
-可导入原创多轨 MIDI 示例 [《雨天散步》](examples/range_transpose/after-rain.mid)，将旋律、和弦铺底和鼓点分别导出为 WAV 或 MP3。轨道同名时文件名会附加轨道序号以避免冲突。
-
-在作品详情点击“导出 WAV”后，可选择导出全曲或按秒指定起止范围，并设置是否包含可用伴奏轨。生成完成后，详情页会提供音频试听和 WAV 下载。这样分享时只需发送 WAV，收听者可用普通播放器播放，不必另行配置 MIDI 音源。可用原创多轨示例 [《雨后小径》](examples/track_mix/after-rain.music.json)检查旋律、节拍和和弦伴奏的渲染效果。
-
-运行真实 Chromium 冒烟测试，可检查作品详情载入原创示例、伴奏轨渲染、范围时长、WAV 试听与下载：
-
-```sh
-cd frontend
-npm ci
-npm run e2e:install
-npm run test:e2e -- e2e/audio-preview-export.spec.mjs
-```
-
-音频由浏览器在本地合成，不依赖 SoundFont、采样数据集或后端服务。WAV 为 22.05 kHz、16 位单声道 PCM；支持钢琴、电钢琴、合成弦乐、合成贝斯和电子打击声。可打开原创三轨示例 [examples/track_mix/after-rain.music.json](examples/track_mix/after-rain.music.json)，试听旋律与伴奏，再分别导出完整混音及单独轨道；示例和试听文件说明见 [examples/track_mix](examples/track_mix/)。
-
-可用真实 Chromium 工作站对示例进行试听，并检查 WAV、MP3 下载与 FFprobe 音频信息（需安装 FFmpeg/FFprobe）：
-
-```sh
-cd frontend
-npm ci
-npm run e2e:install
-npm run test:e2e -- e2e/track-mix.spec.mjs
-```
-
-## 更多功能
-
-- 离线生成可复现的原创编曲，并提供乐理分析。
-- 多轨钢琴卷帘、节奏录入、旋律变奏和版本对比。
-- 按小节生成可编辑的钢琴和弦伴奏，以及流行、摇滚、摇摆伴奏乐队。
-- 导出 MIDI、WAV、MusicXML、SVG、ChordPro 和 PDF。
-- 可选 Spring Boot API，提供 SQLite 历史记录、文件上传和 AI 编曲调度。
-
-离线生成器包含古典钢琴奏鸣曲、Lo-Fi Hip-Hop、爵士 II–V–I 摇摆、日系流行、Synthwave 和电影弦乐风格。乐理报告可检查调内音、小节时值、和弦进行、音域及声部进行。
-
-## 项目组成
-
-| 部分 | 职责 |
-| --- | --- |
-| [Python 编曲引擎](agent/) | 离线编曲、乐理评分、MIDI、确定性修订和 SHA-256 证据 |
-| [React 浏览器工作站](frontend/) | 多轨钢琴卷帘、Web Audio 合成、作品管理与导出 |
-| [Spring Boot 服务](backend/) | 可选 API、SQLite 历史记录、上传和 AI 编曲调度 |
-| [MIDI 时间线库](music_backend/midi_timeline/) | 节拍、音符、量化与标准 MIDI 文件读写 |
-
-## 命令行工具
-
-### 安装依赖并导出已有整曲 MIDI
-
-以下 Bash 命令均从仓库根目录执行。推荐用虚拟环境隔离 Python 依赖，并将环境和导出文件放在 `TMPDIR` 下，避免写入源码目录：
-
-```sh
-export TMPDIR="${TMPDIR:-/tmp}"
-MUSIC_WORKDIR="$(mktemp -d "$TMPDIR/music-composer-midi.XXXXXX")"
-python -m venv "$MUSIC_WORKDIR/.venv"
-. "$MUSIC_WORKDIR/.venv/bin/activate"
-python -m pip install -r agent/requirements-dev.txt
-```
-
-`agent/requirements-dev.txt` 包含项目声明的运行依赖、pytest 和 Ruff。首次安装依赖需要可访问软件源；以下已有作品的浏览和转换不调用模型，也不需要 API 密钥、后端服务或 SoundFont。
-
-无需先生成新作品：在浏览器工作站点击“打开作品”，选择仓库已有的 [examples/track_mix/after-rain.music.json](examples/track_mix/after-rain.music.json)，即可浏览、编辑和试听《雨后小径》的完整多轨乐谱。在上述已激活虚拟环境的终端中执行：
-
-```sh
-python -m agent.gpt_music_pipeline.music_json_to_midi \
-  examples/track_mix/after-rain.music.json "$MUSIC_WORKDIR/after-rain.mid"
-```
-
-命令将已有 JSON 乐谱的全部音轨写入真实的标准 MIDI 文件，并打印输出路径。随后在 DAW 中打开 `$MUSIC_WORKDIR/after-rain.mid` 即可继续编曲和试听；也可回到浏览器工作站，点击“导入 MIDI”打开该文件。转换过程在本机离线完成，不会上传乐谱。
-
-### 离线编曲
-
-在已按前文安装依赖并激活虚拟环境的终端中，生成一份固定随机种子的爵士编曲：
-
-```sh
-python -m agent.generators jazz --seed 42 --output agent/gpt_music_pipeline/outputs/demo
-```
-
-命令会生成 `demo.json`、`demo.mid` 和 `demo.theory.json`。相同参数和种子会得到相同结果。可用风格为 `classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
-
-### 旋律变奏
-
-从格式 0 或格式 1 的标准 MIDI 文件生成旋律变奏，不调用云端模型：
-
-```sh
-python3 -m music_composer_agent.melody_variations examples/original-melody.mid --output melody-variations
-```
-
-输出目录包含原始 `original.mid`、三个 MIDI 变奏和记录音高、节奏变化的 `manifest.json`。可用 `--track N` 选择从零开始编号的输入轨道。
-
-### MIDI 练习片段
-
-从原创多轨示例中截取第 2–3 小节的旋律轨，重复四次并在每轮之间留一小节：
-
-```sh
-python3 -m music_composer_agent practice-excerpt examples/range_transpose/after-rain.mid \
-  --start-bar 2 --end-bar 3 --track 1 --repeat 4 --rest-bars 1 \
-  --output .tmp/practice-excerpt/after-rain-bars-2-3.mid
-```
-
-起止小节从 1 开始并包含结束小节，轨道编号从 0 开始。可多次指定 `--track` 选择多个轨道；`--repeat` 设置重复次数，`--rest-bars` 设置轮间休息小节数，`--output` 指定独立 MIDI 文件。
-
-### 总谱导出
-
-安装本地命令后，可将 MIDI 旋律导出为包含和弦、速度、拍号、调性与段落标记的 MusicXML 或 SVG：
-
-```sh
-python3 -m pip install -e .
-music-composer export-leadsheet examples/melody.mid --format musicxml --out melody.musicxml --key "C major" --section 1=主歌 --section 3=桥段
-music-composer export-leadsheet examples/melody.mid --format svg --out melody.svg --composer "作曲者"
-```
-
-`--track N` 选择旋律轨道；`--quantize` 支持每拍 4、8、16 或 32 个细分。工作站的“总谱”面板也可预览并导出相同格式。运行 `sh scripts/smoke-leadsheet.sh` 可检查示例导入与导出。
-
-### 和弦谱与伴奏乐队
-
-将 ChordPro 排练谱转为 PDF，或根据和弦进行创建无歌词草稿：
-
-```sh
-python3 -m music_composer_agent chord-sheets convert examples/chord_sheets/after_the_rain.cho --format pdf --out after-the-rain.pdf
-python3 -m music_composer_agent chord-sheets draft --title "雨后" --key G --tempo 92 --chords "G D Em C" --out draft.chopro
-```
-
-ChordPro 模块也提供 `parse_chordpro`、`to_chordpro` 和 `to_pdf` 函数。运行 `python3 scripts/smoke-chord-sheets.py` 可检查编辑、重新打开、PDF/ChordPro 导出及往返转换。
-
-每个和弦对应一个 4/4 小节，生成包含原旋律、贝斯、和弦与鼓的 MIDI，以及程序合成 WAV：
-
-```sh
-python3 -m music_composer_agent.backing_band arrange examples/melody.mid \
-  --chords "C Am F G" --style pop --bpm 100 --volume 0.8 --out ./song
-```
-
-`--style` 支持 `pop`、`rock` 和 `swing`。运行 `python3 scripts/smoke-backing-band.py` 可检查三种风格；WAV 可用 `ffplay` 播放。
-
-### 导出 WAV 或 MP3 音频
-
-可将 `music.json` 作品导出为 WAV 或 MP3。默认导出完整作品并包含伴奏轨；也可指定从作品起点计算的秒数范围。下例分别导出完整 MP3 和 0–8 秒的 WAV 片段：
-
-```sh
-python3 -m music_composer_agent audio-export examples/track_mix/after-rain.music.json \
-  --format mp3 --filename after-rain.mp3
-python3 -m music_composer_agent audio-export examples/track_mix/after-rain.music.json \
-  --format wav --range loop --start 0 --end 8 --out after-rain-intro.wav
-```
-
-`--out` 和 `--filename` 可互换；`--range loop` 需要同时提供 `--start` 与 `--end`，两者单位都是秒，区间从作品开头起算。可用 `--no-accompaniment` 排除和弦、低音或鼓组等伴奏轨。命令行导出 MP3 需要安装支持 `libmp3lame` 的 FFmpeg；WAV 和 MP3 文件可用常见播放器试听。
-
-查看命令行帮助：
-
-```sh
-python3 -m music_composer_agent --help
-```
-
-## 运行完整服务
-
-如需启动包含 API 的完整服务，在仓库根目录运行：
+浏览器工作站不依赖 API。需要文件上传、历史记录或服务端生成时，在项目根目录执行：
 
 ```sh
 docker compose up --build --wait
+curl -fsS http://127.0.0.1:8080/api/health
 ```
 
-然后打开 <http://localhost:8080/>。SQLite 数据、上传文件和生成结果保存在 Docker 数据卷中。设置 `MUSIC_API_KEY`、`MUSIC_MODEL` 和兼容服务商需要的 `MUSIC_API_BASE_URL` 可启用 AI 服务。服务端 MIDI 转 WAV 需要 GM SoundFont；使用 Compose 时可只读挂载 `.sf2` 文件，并设置 `MUSIC_PLATFORM_PIPELINE_SOUNDFONT_PATH`。浏览器试听不依赖这些配置。更多信息见[后端 API 说明](backend/API.md)和 [SoundFont 配置](agent/soundfonts/README.md)。
+健康检查返回 `"healthy":true` 后，可打开 <http://localhost:8080/>。需要网络模型的功能时，通过运行环境配置服务商地址、模型和密钥。浏览器本地试听仍然不需要这些配置。
 
-停止服务并清理容器、网络及数据卷：
+停止服务并保留数据卷：
 
 ```sh
-docker compose down --remove-orphans -v
+docker compose down --remove-orphans
 ```
 
-## 检查与测试
+## 故障恢复
 
-CI 使用 Python 3.12、Java 17 和 Node.js 22。以下命令与仓库 GitHub Actions 工作流中的检查一致：
+### 依赖安装失败或完整性校验错误
+
+确认 Node.js 版本满足要求后，删除损坏的依赖目录并重新安装。不要删除锁文件：
 
 ```sh
-python3 -m pip install -r agent/requirements-dev.txt
-python3 -m pytest agent music_composer_agent
-ruff check agent music_composer_agent
-(cd backend && mvn test)
-(cd frontend && npm ci && npm test && npm run build && VITE_DEFAULT_WORKSTATION=true npm run build)
+rm -rf frontend/node_modules
+npm cache verify
+npm --prefix frontend ci
 ```
 
-检查通过后，CI 会为 `main` 分支将浏览器工作站部署到 GitHub Pages。鼓组和和弦伴奏的浏览器端到端烟测命令见前文。
+Windows PowerShell 可运行 `Remove-Item -Recurse -Force frontend/node_modules`，然后执行 `npm.cmd --prefix frontend ci`。
 
-### Ruff 与整曲 MIDI 本地核验
+### 3000 端口被占用
 
-在仓库根目录运行以下一键检查，无需预先手动安装 Python 依赖：
+改用其他端口启动，不必停止不确定来源的进程：
 
 ```sh
-bash scripts/smoke_ruff_midi_recovery.sh
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 3001
 ```
 
-脚本会创建隔离虚拟环境，使用 `python -m pip install -r agent/requirements-dev.txt` 安装声明依赖，执行 Ruff 检查，再将已有的 `examples/track_mix/after-rain.music.json` 转为整曲 MIDI，并重新读取导出文件进行核验。虚拟环境和 MIDI 产物位于 `${TMPDIR:-/tmp}` 下，实际路径由脚本打印；如需指定存放位置，可在运行前设置 `TMPDIR`。可将打印出的 `.mid` 路径交给 DAW 打开，核对完整作品。脚本结果仅代表本次本地核验。
+随后打开 <http://localhost:3001/#/workstation>。Linux 或 macOS 可以用 `lsof -nP -iTCP:3000 -sTCP:LISTEN` 查看占用进程，Windows PowerShell 可以用 `Get-NetTCPConnection -LocalPort 3000 -State Listen` 查看。
 
-2026-12-14 的完整本地 CI 日志、Ruff 分版本复现、实际 MIDI 文件及中文步骤差异见[核验证据包](evidence/ci-ruff-midi-recovery/README.md)。其中单独说明了原失败云端日志因访问限制尚未取得，不能用本地复现冒充原运行日志。
+### 页面显示旧代码或 Vite 缓存异常
+
+停止开发服务器，删除 Vite 缓存后重新启动：
+
+```sh
+rm -rf frontend/node_modules/.vite
+npm --prefix frontend run dev -- --host 127.0.0.1 --port 3000
+```
+
+浏览器中保存的作品位于站点本地存储。恢复时先不要清除站点数据，可以用无痕窗口打开同一个地址来判断是否为缓存问题。
+
+### Playwright 测试端口被占用
+
+测试默认使用 4173 端口，可临时指定其他端口：
+
+```sh
+PLAYWRIGHT_PORT=4174 npm --prefix frontend run test:e2e -- e2e/song-section-markers.spec.mjs
+```
+
+Windows PowerShell 可运行：
+
+```powershell
+$env:PLAYWRIGHT_PORT = '4174'
+npm.cmd --prefix frontend run test:e2e -- e2e/song-section-markers.spec.mjs
+```
+
+### API 服务健康检查失败
+
+先查看容器状态和最近日志，再重新构建服务：
+
+```sh
+docker compose ps
+docker compose logs --tail=200 composer
+docker compose down --remove-orphans
+docker compose up --build --wait
+curl -fsS http://127.0.0.1:8080/api/health
+```
+
+浏览器工作站仍可在没有 API 的情况下离线编辑和试听。只有确认服务数据可以丢弃时，才使用带 `-v` 的 `docker compose down`，因为该选项会删除数据卷。
+
+## 导入 MIDI 并继续编辑
+
+点击“导入 MIDI”并选择文件。轨道选择窗口会显示轨道名称、音符数量、音域、鼓轨标记和基础速度。选中要编辑的轨道后点击“在工作站中编辑选中轨道”，其他轨道会保留。
+
+可用示例 [examples/range_transpose/after-rain.mid](examples/range_transpose/after-rain.mid) 试用多轨导入。编辑完成后使用“保存作品”更新浏览器中的工作副本，使用“保存版本”创建独立版本。需要跨设备备份时，导出 MIDI 或 `.music.json` 文件。
+
+## 移调和音域检查
+
+在“音轨移调与对比试听”面板中选择一条有音高轨道，或选择全部有音高轨道。设置舒适音域后，面板会显示最低音、最高音、超出音符数和可行的半音偏移。鼓轨不会移调。若移调后音符超出 MIDI 的 0–127 范围，试听、另存和导出会被阻止，原作品不会被截断。
+
+可用 [examples/melody_transpose/雨后散步.mid](examples/melody_transpose/雨后散步.mid) 试用旋律与和弦伴奏的整体移调。
+
+## 命令行示例
+
+完成 Python 工具安装并激活虚拟环境后，可以运行以下命令：
+
+```sh
+# 将 MIDI 旋律导出为 MusicXML
+python -m music_composer_agent export-leadsheet examples/melody.mid \
+  --format musicxml --out melody.musicxml
+
+# 分析音域并导出移调后的 MIDI
+python -m music_composer_agent range-transpose \
+  examples/melody_transpose/雨后散步.mid --track 0 \
+  --target-low 60 --target-high 72 --semitones 2 \
+  --out .tmp/雨后散步-升调.mid
+
+# 将作品导出为 WAV 或 MP3
+python -m music_composer_agent audio-export \
+  examples/track_mix/after-rain.music.json --format wav \
+  --out after-rain.wav
+
+# 查看全部命令
+python -m music_composer_agent --help
+```
+
+命令行输出文件建议放在 `.tmp/` 或其他临时目录中，以免覆盖示例文件。使用 `ffplay` 可以试听 WAV，使用常见 DAW 或 MIDI 播放器可以打开导出的 MIDI。
+
+## 项目目录
+
+| 目录 | 内容 |
+| --- | --- |
+| `frontend/` | React 浏览器工作站、单元测试和 Playwright 测试 |
+| `music_composer_agent/` | Python 音乐创作、MIDI、伴奏和导出工具 |
+| `music_backend/` | MIDI 时间线与标准 MIDI 文件读写 |
+| `backend/` | 可选的 Spring Boot API 服务 |
+| `examples/` | MIDI、`music.json`、和弦谱和节奏示例 |
 
 ## 许可
 
-项目代码采用 [MIT 许可](LICENSE)。打包的第三方组件适用各自许可，详见[第三方声明](THIRD_PARTY_NOTICES.md)。
+项目代码采用 [MIT 许可](LICENSE)。打包的第三方组件适用各自许可，详见 [第三方声明](THIRD_PARTY_NOTICES.md)。
