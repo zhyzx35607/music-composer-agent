@@ -207,8 +207,7 @@ def main() -> None:
         raise RuntimeError("Frontend dependencies are missing; run npm ci in frontend first.")
     temp_root = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).resolve()
     temporary = Path(tempfile.mkdtemp(prefix="section-loop-smoke-", dir=temp_root))
-    runtime = temporary / "runtime"
-    runtime.mkdir()
+    runtime = Path(tempfile.mkdtemp(prefix="section-loop-runtime-", dir="/tmp"))
     environment = {**os.environ, "CI": "1", "TMPDIR": str(runtime), "TMP": str(runtime), "TEMP": str(runtime),
                    "PYTHONDONTWRITEBYTECODE": "1"}
     try:
@@ -219,6 +218,8 @@ def main() -> None:
         (temporary / "failure.txt").write_text(f"{type(error).__name__}: {error}\n", encoding="utf-8")
         print(f"小节循环烟测失败；日志、截图与 trace 保留在：{temporary}", file=sys.stderr)
         raise
+    finally:
+        shutil.rmtree(runtime, ignore_errors=True)
     print(f"小节循环真实界面烟测通过：循环回到起点 {evidence['wraps']} 次，暂停与退出循环成功；保存并重开恢复第 2–3 小节和启用状态；无效段落中文提示、Web Audio、无 console/page/5xx 错误。")
     print(f"烟测产物：{temporary}")
 
