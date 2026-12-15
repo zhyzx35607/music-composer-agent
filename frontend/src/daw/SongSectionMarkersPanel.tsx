@@ -82,10 +82,10 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
     setError('')
   }
 
-  return <section aria-label="歌曲段落标记" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+  return <section role="region" aria-labelledby="song-section-markers-heading" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
     <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Music2 size={16} className="text-violet-600" />段落标记</h2>
+        <h2 id="song-section-markers-heading" className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Music2 size={16} className="text-violet-600" />歌曲段落标记</h2>
         <p className="mt-1 text-[10px] text-slate-500">按小节标记歌曲段落，点击段落可跳转播放 · {timeSignature}</p>
       </div>
       <button type="button" className="tool" onClick={onExport}>

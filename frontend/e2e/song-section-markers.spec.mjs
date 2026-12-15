@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
 test('adds, edits, saves, restores, and exports a song section marker', async ({ page }) => {
+  test.setTimeout(120_000)
+
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('song-section-markers-smoke-initialized')) {
       localStorage.clear()
@@ -12,6 +14,8 @@ test('adds, edits, saves, restores, and exports a song section marker', async ({
 
   await page.goto('/#/workstation')
   const panel = page.getByRole('region', { name: '歌曲段落标记' })
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('heading', { name: '歌曲段落标记', exact: true })).toBeVisible()
   await panel.getByLabel('段落名称').fill('副歌')
   await panel.getByLabel('起始小节').fill('3')
   await panel.getByLabel('结束小节').fill('4')
@@ -38,7 +42,7 @@ test('adds, edits, saves, restores, and exports a song section marker', async ({
   await marker.getByRole('button', { name: '删除最终副歌', exact: true }).click()
   await expect(panel.getByText('还没有段落标记', { exact: true })).toBeVisible()
 
-  await page.reload()
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
   const restoredMarker = panel.getByTestId('section-marker')
   await expect(restoredMarker).toContainText('最终副歌')

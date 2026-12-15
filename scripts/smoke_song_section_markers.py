@@ -66,6 +66,8 @@ try {
   })
   await page.goto(`${config.url}/#/workstation`, { waitUntil: 'networkidle' })
   const panel = page.getByRole('region', { name: '歌曲段落标记' })
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('heading', { name: '歌曲段落标记', exact: true })).toBeVisible()
   await panel.getByLabel('段落名称').fill('副歌')
   await panel.getByLabel('起始小节').fill('3')
   await panel.getByLabel('结束小节').fill('4')
