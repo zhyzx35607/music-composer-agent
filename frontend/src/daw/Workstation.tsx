@@ -769,7 +769,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const saveProject = () => {
     try {
-      localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement, track_mix: trackMix, chord_accompaniment: chordConfig }))
+      localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement, track_mix: trackMix,
+        chord_accompaniment: chordConfig, bar_loop: { start_bar: boundedBarLoop.startBar, end_bar: boundedBarLoop.endBar, enabled: barLoopEnabled } }))
       setHasSavedProject(true)
       setError('')
       notify('作品已保存到此浏览器')
@@ -784,16 +785,17 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     try {
       const saved = localStorage.getItem(PROJECT_STORAGE_KEY)
       if (!saved) throw new Error('此浏览器中没有已保存的作品。')
-      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown; section_markers?: unknown; track_mix?: unknown; chord_accompaniment?: unknown }
-      const scoreValue = project.score ?? project
-      const parsedScore = parseScore(scoreValue)
-      const scoreMarkers = scoreValue && typeof scoreValue === 'object' && !Array.isArray(scoreValue)
-        ? (scoreValue as Record<string, unknown>).section_markers
-        : undefined
-      const markerSource = scoreMarkers ?? project.section_markers
-      const next = { ...parsedScore, section_markers: parseSectionMarkers(markerSource, parsedScore.total_beats) }
+      const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown; track_mix?: unknown;
+        chord_accompaniment?: unknown; bar_loop?: { start_bar?: unknown; end_bar?: unknown; enabled?: unknown } }
+      const next = parseScore(project.score ?? project)
       const nextArrangement = parseArrangement(project.arrangement, next)
       const nextChordConfig = parseChordAccompanimentConfig(project.chord_accompaniment, next)
+      const nextBarCount = totalBarsFor(next.total_beats, measureBeats(next.time_signature))
+      const nextBarLoop = normalizeBarRange(
+        typeof project.bar_loop?.start_bar === 'number' ? project.bar_loop.start_bar : 1,
+        typeof project.bar_loop?.end_bar === 'number' ? project.bar_loop.end_bar : nextBarCount,
+        nextBarCount,
+      )
       const track = typeof project.selected_track === 'number' && project.selected_track >= 0 && project.selected_track < next.tracks.length
         ? project.selected_track : 0
       stop()
@@ -802,6 +804,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       setTrackMix(normalizeTrackMixSettings(next, project.track_mix ?? defaultMixFor(next)))
       setArrangement(nextArrangement)
       setChordConfig(nextChordConfig)
+      setBarLoopRange(nextBarLoop)
+      setBarLoopEnabled(project.bar_loop?.enabled === true)
+      setBarLoopWraps(0)
       setTrackIndex(track)
       setChordSourceTrackIndex(firstMelodyTrack(next))
       setPosition(0)

@@ -192,9 +192,10 @@ export class Synth {
     const activeLoop = loop && loopStart !== undefined && loopEnd !== undefined && loopEnd > loopStart
       ? { ...loop, startBeat: loopStart, endBeat: loopEnd }
       : undefined
-    const playFrom = activeLoop ? activeLoop.startBeat : from
+    const playFrom = activeLoop && (!Number.isFinite(from) || from < activeLoop.startBeat || from >= activeLoop.endBeat)
+      ? activeLoop.startBeat : from
     const playEnd = activeLoop ? activeLoop.endBeat : score.total_beats
-    const makeQueue = (currentScore: Score) => arrange(currentScore, playFrom, muted)
+    const makeQueue = (currentScore: Score, queueFrom: number) => arrange(currentScore, queueFrom, muted)
       .filter(({ note }) => note.start < playEnd)
     this.startedAt = context.currentTime + 0.3
     const scale = secondsPerBeat(score.tempo_bpm)
@@ -203,28 +204,32 @@ export class Synth {
     const lookaheadSeconds = 4.5
     const loopPreloadSeconds = 0.06
     let iterationStartedAt = this.startedAt
+    let iterationFrom = playFrom
     let iterationScore = score
-    let queue = makeQueue(iterationScore)
+    let queue = makeQueue(iterationScore, iterationFrom)
     let index = 0
-    let clickBeat = Math.ceil(playFrom - 1e-8)
+    let clickBeat = Math.ceil(iterationFrom - 1e-8)
     let notifiedIterations = 0
+    let nextLoopBoundaryAt = activeLoop
+      ? this.startedAt + (playEnd - iterationFrom) * scale
+      : Infinity
     const schedule = () => {
       const now = context.currentTime
       if (activeLoop) {
-        const completed = Math.max(0, Math.floor((now - this.startedAt) / loopLengthSeconds))
-        while (notifiedIterations < completed) {
+        while (now >= nextLoopBoundaryAt) {
           notifiedIterations++
           activeLoop.onLoop?.(notifiedIterations)
           if (generation !== this.generation) return
+          nextLoopBoundaryAt += loopLengthSeconds
         }
       }
 
       while (true) {
-        const boundaryTime = activeLoop ? iterationStartedAt + loopLengthSeconds : Infinity
+        const boundaryTime = activeLoop ? iterationStartedAt + (playEnd - iterationFrom) * scale : Infinity
         while (index < queue.length) {
           const { note, voice, track } = queue[index]
-          const start = Math.max(note.start, playFrom)
-          const when = iterationStartedAt + (start - playFrom) * scale
+          const start = Math.max(note.start, iterationFrom)
+          const when = iterationStartedAt + (start - iterationFrom) * scale
           if (when > now + lookaheadSeconds) break
           if (activeLoop && now >= boundaryTime) {
             index++
@@ -241,7 +246,7 @@ export class Synth {
 
         if (metronome) {
           while (clickBeat < playEnd) {
-            const when = iterationStartedAt + (clickBeat - playFrom) * scale
+            const when = iterationStartedAt + (clickBeat - iterationFrom) * scale
             if (when > now + lookaheadSeconds) break
             if (activeLoop && now >= boundaryTime) {
               clickBeat++
@@ -261,11 +266,12 @@ export class Synth {
 
         if (!activeLoop || boundaryTime > now + loopPreloadSeconds) break
         iterationStartedAt = boundaryTime
+        iterationFrom = activeLoop.startBeat
         iterationScore = activeLoop.getScore()
         if (generation !== this.generation) return
-        queue = makeQueue(iterationScore)
+        queue = makeQueue(iterationScore, iterationFrom)
         index = 0
-        clickBeat = Math.ceil(playFrom - 1e-8)
+        clickBeat = Math.ceil(iterationFrom - 1e-8)
       }
     }
     schedule()
@@ -276,7 +282,12 @@ export class Synth {
     if (!this.context || !this.params) return 0
     const { from, scale, end, loopStart } = this.params
     const elapsed = Math.max(0, this.context.currentTime - this.startedAt) / scale
-    if (loopStart !== undefined) return loopStart + elapsed % (end - loopStart)
+    if (loopStart !== undefined) {
+      const firstIteration = end - from
+      return elapsed < firstIteration - 1e-8
+        ? from + elapsed
+        : loopStart + Math.max(0, elapsed - firstIteration) % (end - loopStart)
+    }
     return Math.min(end, from + elapsed)
   }
 
