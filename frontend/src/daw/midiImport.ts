@@ -171,7 +171,7 @@ export function parseMidi(buffer: ArrayBuffer, title = '导入的旋律'): Score
   const score: Score = { version: '1.0', title: title.replace(/\.midi?$/i, '') || '导入的旋律',
     description: '从 MIDI 文件导入的作品', tempo_bpm: tempoBpm, duration_seconds: 0, key: 'C major',
     time_signature: meter, ticks_per_beat: 480, total_beats: Math.max(1, endBeat), style: '导入的 MIDI', mood: ['original'],
-    chord_progression: ['N.C.'], tracks,
+    chord_progression: ['N.C.'], tracks, section_markers: [],
     midi_source: { format: format as 0 | 1, division, track_chunks: sourceChunks,
       score_track_sources: scoreTrackSources, score_track_channels: scoreTrackChannels },
   }

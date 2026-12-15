@@ -86,6 +86,6 @@ export function buildBackingScore(chordSymbols: string[], bpm: number, groove: G
     version: '1.0', title: 'Backing track', description: `Original ${groove} backing track`,
     tempo_bpm: bpm, duration_seconds: totalBeats * 60 / bpm, key: 'C major', time_signature: '4/4',
     ticks_per_beat: 480, total_beats: totalBeats, style: groove, mood: ['backing track'],
-    chord_progression: chords.map(chord => chord.symbol), tracks,
+    chord_progression: chords.map(chord => chord.symbol), tracks, section_markers: [],
   }
 }

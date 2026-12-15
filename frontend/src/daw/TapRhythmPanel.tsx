@@ -19,7 +19,7 @@ function rhythmScore(events: readonly TapEvent[], tempo: number, loopBeats: numb
     program: 0, is_drum: true, notes }
   return { version: '1.0', title: 'Tap Rhythm Preview', description: '', tempo_bpm: tempo,
     duration_seconds: loopBeats * 60 / tempo, key: 'C major', time_signature: '4/4', ticks_per_beat: 480,
-    total_beats: loopBeats, style: 'Drums', mood: ['original'], chord_progression: ['N.C.'], tracks: [track] }
+    total_beats: loopBeats, style: 'Drums', mood: ['original'], chord_progression: ['N.C.'], tracks: [track], section_markers: [] }
 }
 
 function Timeline({ events, loopBeats, label }: { events: readonly TapEvent[]; loopBeats: number; label: string }) {
