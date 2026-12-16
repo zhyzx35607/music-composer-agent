@@ -69,6 +69,8 @@ jobs:
         working-directory: .
       - run: python scripts/smoke_section_transpose.py
         working-directory: .
+      - run: python scripts/smoke_rhythm_variants.py
+        working-directory: .
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
