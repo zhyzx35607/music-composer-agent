@@ -24,12 +24,21 @@ test('为示例旋律生成、试听并保存指定小节的和弦', async ({ pa
       const connect = bus.connect.bind(bus)
       bus.connect = (destination, ...rest) => {
         if (destination === context.destination) {
+          const result = connect(destination, ...rest)
           const analyser = context.createAnalyser()
           analyser.fftSize = 2048
           window.__chordAudio.analyser = analyser
+          const sink = context.createGain()
+          sink.gain.value = 0
           connect(analyser)
-          analyser.connect(destination)
-          return analyser
+          analyser.connect(sink).connect(destination)
+          const samples = new Float32Array(analyser.fftSize)
+          const timer = setInterval(() => {
+            analyser.getFloatTimeDomainData(samples)
+            for (const sample of samples) window.__chordAudio.peak = Math.max(window.__chordAudio.peak, Math.abs(sample))
+            if (context.state === 'closed') clearInterval(timer)
+          }, 20)
+          return result
         }
         return connect(destination, ...rest)
       }
@@ -54,20 +63,14 @@ test('为示例旋律生成、试听并保存指定小节的和弦', async ({ pa
   const startsBeforePreview = await page.evaluate(() => window.__chordAudio.starts)
   await panel.getByRole('button', { name: '试听建议' }).click()
   await expect.poll(() => page.evaluate(() => window.__chordAudio.starts)).toBeGreaterThan(startsBeforePreview)
-  await expect.poll(() => page.evaluate(() => {
-    const { analyser } = window.__chordAudio
-    if (!analyser) return 0
-    const samples = new Float32Array(analyser.fftSize)
-    analyser.getFloatTimeDomainData(samples)
-    return Math.max(...samples.map(Math.abs))
-  })).toBeGreaterThan(0.00001)
+  await expect.poll(() => page.evaluate(() => window.__chordAudio.peak)).toBeGreaterThan(0.00001)
   await expect.poll(() => page.evaluate(() => window.__chordAudio.contextStates)).toContain('running')
   await page.getByRole('button', { name: '停止播放', exact: true }).click()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const previewed = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
   assert.deepEqual(previewed.tracks, original.tracks, '试听不得改动旋律或写入伴奏轨')
 
-  await panel.getByRole('button', { name: '保存为伴奏轨' }).click()
+  await panel.getByRole('button', { name: '应用为伴奏轨' }).click()
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.project')).score)
   const accompaniment = saved.tracks.find(track => track.name === '钢琴和弦伴奏')

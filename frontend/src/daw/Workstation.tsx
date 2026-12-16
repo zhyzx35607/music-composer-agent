@@ -733,7 +733,6 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       }
       if (trackToSelect < 0) next.tracks.push(accompaniment)
       else next.tracks[trackToSelect] = accompaniment
-      delete next.midi_source
       stop()
       const updated = withTiming(next)
       commit(updated)

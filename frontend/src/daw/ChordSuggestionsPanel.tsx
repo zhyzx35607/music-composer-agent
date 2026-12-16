@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Headphones, Music2, Save, Sparkles } from 'lucide-react'
+import { Check, Headphones, Music2, Sparkles } from 'lucide-react'
 import { CHORD_KEYS, type ChordAccompanimentStyle } from './accompaniment'
 import { generateChordSuggestions, type ChordSuggestion } from './chordSuggestions'
 import { measureBeats, type Score } from './score'
@@ -89,7 +89,7 @@ export default function ChordSuggestionsPanel({ score, onPreview, onSave }: Prop
   return <section className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm sm:p-5" aria-label="和弦建议">
     <div>
       <h2 className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} className="text-violet-700" />为旋律生成和弦建议</h2>
-      <p className="mt-1 text-xs leading-5 text-slate-500">选择旋律轨、小节范围和调性，生成不同走向的和弦；试听不会改动作品，保存后会写入独立的钢琴伴奏轨。</p>
+      <p className="mt-1 text-xs leading-5 text-slate-500">选择旋律轨、小节范围和调性，生成不同走向的和弦；试听不会改动作品，应用后会写入可编辑的独立钢琴伴奏轨。</p>
     </div>
     <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <label className="block text-xs font-medium text-slate-600">旋律轨道
@@ -155,7 +155,7 @@ export default function ChordSuggestionsPanel({ score, onPreview, onSave }: Prop
           <Headphones size={14} />试听建议
         </button>
         <button type="button" onClick={() => useSuggestion('save')} className="inline-flex items-center gap-2 rounded-lg bg-violet-700 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-800">
-          <Save size={14} />保存为伴奏轨
+          <Check size={14} />应用为伴奏轨
         </button>
       </div>
     </fieldset>}
