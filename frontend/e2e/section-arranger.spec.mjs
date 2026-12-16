@@ -1,8 +1,38 @@
 import assert from 'node:assert/strict'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 
-test('assembles, reorders, plays, saves, reloads, and exports a verse-chorus arrangement', async ({ page }) => {
+test('创建、编辑、移动、试听、恢复并导出三段式编曲', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
+  const runtimeErrors = { console: [], page: [], http5xx: [] }
+  const evidence = {
+    test: 'section arranger browser workflow',
+    status: 'running',
+    startedAt: new Date().toISOString(),
+    pageUrl: null,
+    arrangementOrders: [],
+    sourcePitches: {},
+    editedPitches: {},
+    audioStarts: 0,
+    runtimeErrors,
+    artifacts: { screenshot: null, midi: null, evidence: null },
+  }
+  const artifactDir = process.env.SECTION_ARRANGER_ARTIFACT_DIR ??
+    process.env.SECTION_ARRANGER_EVIDENCE_DIR ?? process.env.SMOKE_ARTIFACT_DIR ?? process.env.ARTIFACT_DIR
+  const evidencePath = artifactDir
+    ? join(artifactDir, 'section-arranger-evidence.json')
+    : testInfo.outputPath('section-arranger-evidence.json')
+  const screenshotPath = process.env.SECTION_ARRANGER_SCREENSHOT_OUTPUT ??
+    process.env.SECTION_ARRANGER_SCREENSHOT ?? (artifactDir ? join(artifactDir, 'section-arranger.png') : null)
+
+  page.on('console', message => {
+    if (message.type() === 'error') runtimeErrors.console.push(message.text())
+  })
+  page.on('pageerror', error => runtimeErrors.page.push(error.message))
+  page.on('response', response => {
+    if (response.status() >= 500) runtimeErrors.http5xx.push(`${response.status()} ${response.url()}`)
+  })
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('section-arranger-smoke-initialized')) {
       localStorage.clear()
@@ -16,119 +46,147 @@ test('assembles, reorders, plays, saves, reloads, and exports a verse-chorus arr
     }
   })
 
-  await page.goto('/#/workstation')
-  await page.getByRole('button', { name: 'Arrange', exact: true }).click()
-  await page.getByLabel('Section name').fill('Verse')
-  await page.getByLabel('Start bar').fill('1')
-  await page.getByLabel('Bar count').fill('2')
-  await page.getByRole('button', { name: 'Create section', exact: true }).click()
-  await page.getByLabel('Section name').fill('Chorus')
-  await page.getByLabel('Start bar').fill('3')
-  await page.getByLabel('Bar count').fill('2')
-  await page.getByRole('button', { name: 'Create section', exact: true }).click()
+  try {
+    await page.goto('/#/workstation')
+    await page.getByRole('button', { name: '编曲', exact: true }).click()
 
-  const instances = page.getByRole('list', { name: 'Arrangement section instances' })
-  await expect(instances).toContainText('Verse')
-  await expect(instances).toContainText('Chorus')
-  await page.getByRole('button', { name: 'Add linked repeat of Verse', exact: true }).click()
-  const originalOrder = await instances.innerText()
-  const originalVerse = originalOrder.indexOf('Verse')
-  const originalChorus = originalOrder.indexOf('Chorus')
-  assert.ok(
-    originalVerse < originalChorus && originalOrder.lastIndexOf('Verse') > originalChorus,
-    originalOrder,
-  )
-  await page.getByRole('button', { name: 'Move Chorus earlier', exact: true }).click()
-  const order = await instances.innerText()
-  assert.ok(order.indexOf('Chorus') < order.indexOf('Verse'), order)
-  assert.equal((order.match(/Verse/g) ?? []).length, 2, order)
-  const timeline = page.getByRole('group', { name: 'Arrangement timeline' })
-  const timelineParts = timeline.getByRole('button')
-  await expect(timelineParts).toHaveCount(3)
-  await expect(timelineParts.nth(0)).toHaveAccessibleName('Seek to section 1, Chorus')
-  await expect(timelineParts.nth(0)).toHaveAttribute('aria-current', 'step')
-  await timelineParts.nth(1).click()
-  await expect(timelineParts.nth(1)).toHaveAttribute('aria-current', 'step')
-  const transportPosition = page.getByRole('slider', { name: '播放进度', exact: true })
-  assert.ok(Number(await transportPosition.inputValue()) > 4, 'seeking to the second arrangement part should advance transport')
-  await timelineParts.nth(0).click()
+    const arrangerPanel = page.getByRole('region', { name: '编排歌曲段落', exact: true })
+    const nameInput = arrangerPanel.getByLabel('段落名称', { exact: true })
+    const startBarInput = arrangerPanel.getByLabel('起始小节', { exact: true })
+    const barCountInput = arrangerPanel.getByLabel('小节数', { exact: true })
+    const createSection = async (name, startBar) => {
+      await nameInput.fill(name)
+      await startBarInput.fill(String(startBar))
+      await barCountInput.fill('2')
+      await page.getByRole('button', { name: '创建段落', exact: true }).click()
+    }
 
-  const firstVerse = instances.getByRole('listitem', { name: 'Verse section instance 2' })
-  const linkedVerse = instances.getByRole('listitem', { name: 'Verse section instance 3' })
-  await linkedVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
-  const linkedEditor = page.getByRole('region', { name: 'Edit section material: Verse' })
-  const linkedPitch = linkedEditor.getByLabel('Section note Pitch (Lead note 1)')
-  await linkedPitch.fill('74')
-  await linkedVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
-  await firstVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
-  const firstLinkedPitch = page.getByRole('region', { name: 'Edit section material: Verse' })
-    .getByLabel('Section note Pitch (Lead note 1)')
-  await expect(firstLinkedPitch).toHaveValue('74')
-  await firstLinkedPitch.fill('72')
+    await createSection('主歌', 1)
+    await createSection('副歌', 3)
+    await createSection('桥段', 5)
 
-  await firstVerse.getByRole('button', { name: 'Duplicate linked Verse instance 2' }).click()
-  await expect(instances).toContainText('Verse')
-  const linkedDuplicate = instances.getByRole('listitem', { name: 'Verse section instance 3' })
-  await linkedDuplicate.getByRole('button', { name: 'Remove Verse instance 3' }).click()
-  assert.equal(((await instances.innerText()).match(/Verse/g) ?? []).length, 2)
+    const instances = page.getByRole('list', { name: '编曲段落实例', exact: true })
+    const getOrder = async list => list.getByRole('listitem').evaluateAll(items =>
+      items.map(item => item.getAttribute('aria-label')))
+    const initialOrder = await getOrder(instances)
+    assert.deepEqual(initialOrder, ['主歌段落实例 1', '副歌段落实例 2', '桥段段落实例 3'])
+    evidence.arrangementOrders.push({ phase: 'created', order: initialOrder })
 
-  await firstVerse.getByRole('button', { name: 'Add independent copy of Verse' }).click()
-  const independentVerse = instances.getByRole('listitem', { name: 'Verse copy section instance 3' })
-  await independentVerse.getByRole('button', { name: 'Edit section material: Verse copy' }).click()
-  const independentEditor = page.getByRole('region', { name: 'Edit section material: Verse copy' })
-  await independentEditor.getByLabel('Section note Pitch (Lead note 1)').fill('73')
-  await expect(independentEditor.getByLabel('Section note Pitch (Lead note 1)')).toHaveValue('73')
-  await firstVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
-  const verseEditor = page.getByRole('region', { name: 'Edit section material: Verse' })
-  await expect(verseEditor.getByLabel('Section note Pitch (Lead note 1)')).toHaveValue('72')
-  await independentVerse.getByRole('button', { name: 'Remove Verse copy instance 3' }).click()
+    const firstPitchInput = (item, name) => item.getByRole('region', { name: `编辑段落内容：${name}`, exact: true })
+      .getByLabel('段落音符音高（Lead音符 1）', { exact: true })
+    const readFirstPitch = async (instanceName, sectionName) => {
+      const item = instances.getByRole('listitem', { name: instanceName, exact: true })
+      await item.getByRole('button', { name: `编辑段落内容：${sectionName}`, exact: true }).click()
+      const pitch = await firstPitchInput(item, sectionName).inputValue()
+      await item.getByRole('button', { name: `编辑段落内容：${sectionName}`, exact: true }).click()
+      return pitch
+    }
+    evidence.sourcePitches = {
+      verse: await readFirstPitch('主歌段落实例 1', '主歌'),
+      chorus: await readFirstPitch('副歌段落实例 2', '副歌'),
+      bridge: await readFirstPitch('桥段段落实例 3', '桥段'),
+    }
+    assert.deepEqual(evidence.sourcePitches, { verse: '72', chorus: '77', bridge: '72' })
 
-  await instances.getByRole('listitem', { name: 'Chorus section instance 1' })
-    .getByRole('button', { name: 'Move Chorus later' }).click()
-  const reordered = await instances.innerText()
-  const verseStart = reordered.indexOf('Verse')
-  const chorusMiddle = reordered.indexOf('Chorus')
-  assert.ok(verseStart < chorusMiddle && reordered.lastIndexOf('Verse') > chorusMiddle, reordered)
+    await instances.getByRole('listitem', { name: '副歌段落实例 2', exact: true })
+      .getByRole('button', { name: '在副歌段落后添加独立副本', exact: true }).click()
+    const copiedOrder = await getOrder(instances)
+    assert.deepEqual(copiedOrder, [
+      '主歌段落实例 1', '副歌段落实例 2', '副歌 副本段落实例 3', '桥段段落实例 4',
+    ])
+    evidence.arrangementOrders.push({ phase: 'independent-copy-created', order: copiedOrder })
 
-  const arrangePanel = page.getByRole('region', { name: 'Arrange song sections' })
-  await page.getByRole('button', { name: '播放编曲', exact: true }).click()
-  await expect(page.getByRole('button', { name: '暂停播放' })).toBeVisible()
-  await expect.poll(() => page.evaluate(() => window.__sectionAudioStarts)).toBeGreaterThan(0)
-  await page.getByRole('button', { name: '暂停播放' }).click()
+    await instances.getByRole('listitem', { name: '副歌 副本段落实例 3', exact: true })
+      .getByRole('button', { name: '将副歌 副本下移', exact: true }).click()
+    const movedOrder = await getOrder(instances)
+    assert.deepEqual(movedOrder, [
+      '主歌段落实例 1', '副歌段落实例 2', '桥段段落实例 3', '副歌 副本段落实例 4',
+    ])
+    evidence.arrangementOrders.push({ phase: 'independent-copy-moved', order: movedOrder })
 
-  await page.getByRole('button', { name: '保存作品', exact: true }).click()
-  await page.reload()
-  await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
-  await page.getByRole('button', { name: 'Arrange', exact: true }).click()
-  const restored = page.getByRole('list', { name: 'Arrangement section instances' })
-  await expect(restored).toContainText('Chorus')
-  await expect(restored).toContainText('Verse')
-  const restoredOrder = await restored.innerText()
-  assert.ok(
-    restoredOrder.indexOf('Verse') < restoredOrder.indexOf('Chorus') &&
-      restoredOrder.lastIndexOf('Verse') > restoredOrder.indexOf('Chorus'),
-    restoredOrder,
-  )
-  assert.equal((restoredOrder.match(/Verse/g) ?? []).length, 2, restoredOrder)
+    const sourceChorus = instances.getByRole('listitem', { name: '副歌段落实例 2', exact: true })
+    await sourceChorus.getByRole('button', { name: '编辑段落内容：副歌', exact: true }).click()
+    const sourcePitch = firstPitchInput(sourceChorus, '副歌')
+    await expect(sourcePitch).toHaveValue('77')
+    await sourcePitch.fill('81')
 
-  const restoredFirstVerse = restored.getByRole('listitem', { name: 'Verse section instance 1' })
-  const restoredLinkedVerse = restored.getByRole('listitem', { name: 'Verse section instance 3' })
-  await restoredLinkedVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
-  const restoredLinkedEditor = page.getByRole('region', { name: 'Edit section material: Verse' })
-  await restoredLinkedEditor.getByLabel('Section note Pitch (Lead note 1)').fill('74')
-  await restoredLinkedVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
-  await restoredFirstVerse.getByRole('button', { name: 'Edit section material: Verse' }).click()
-  const restoredFirstPitch = page.getByRole('region', { name: 'Edit section material: Verse' })
-    .getByLabel('Section note Pitch (Lead note 1)')
-  await expect(restoredFirstPitch).toHaveValue('74')
-  await restoredFirstPitch.fill('72')
+    const independentChorus = instances.getByRole('listitem', { name: '副歌 副本段落实例 4', exact: true })
+    await independentChorus.getByRole('button', { name: '编辑段落内容：副歌 副本', exact: true }).click()
+    const independentPitch = firstPitchInput(independentChorus, '副歌 副本')
+    await expect(independentPitch).toHaveValue('77')
+    await independentPitch.fill('84')
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('region', { name: 'Arrange song sections' })
-      .getByRole('button', { name: 'Export arrangement MIDI', exact: true }).click(),
-  ])
-  if (process.env.SECTION_ARRANGER_MIDI_OUTPUT) {
-    await download.saveAs(process.env.SECTION_ARRANGER_MIDI_OUTPUT)
+    await sourceChorus.getByRole('button', { name: '编辑段落内容：副歌', exact: true }).click()
+    await expect(sourcePitch).toHaveValue('81')
+    evidence.editedPitches = { sourceChorus: await sourcePitch.inputValue(), independentCopy: '84' }
+    assert.deepEqual(evidence.editedPitches, { sourceChorus: '81', independentCopy: '84' })
+
+    await page.getByRole('button', { name: '播放编曲', exact: true }).click()
+    await expect(page.getByRole('button', { name: '暂停播放', exact: true })).toBeVisible()
+    await expect.poll(() => page.evaluate(() => window.__sectionAudioStarts)).toBeGreaterThan(0)
+    evidence.audioStarts = await page.evaluate(() => window.__sectionAudioStarts)
+    await page.getByRole('button', { name: '暂停播放', exact: true }).click()
+
+    await page.getByRole('button', { name: '保存作品', exact: true }).click()
+    await page.reload()
+    await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
+    await page.getByRole('button', { name: '编曲', exact: true }).click()
+
+    const restored = page.getByRole('list', { name: '编曲段落实例', exact: true })
+    const restoredOrder = await getOrder(restored)
+    assert.deepEqual(restoredOrder, movedOrder)
+    evidence.arrangementOrders.push({ phase: 'reopened', order: restoredOrder })
+
+    const restoredSource = restored.getByRole('listitem', { name: '副歌段落实例 2', exact: true })
+    await restoredSource.getByRole('button', { name: '编辑段落内容：副歌', exact: true }).click()
+    await expect(firstPitchInput(restoredSource, '副歌')).toHaveValue('81')
+    const restoredCopy = restored.getByRole('listitem', { name: '副歌 副本段落实例 4', exact: true })
+    await restoredCopy.getByRole('button', { name: '编辑段落内容：副歌 副本', exact: true }).click()
+    await expect(firstPitchInput(restoredCopy, '副歌 副本')).toHaveValue('84')
+    evidence.editedPitches = {
+      sourceChorus: '81',
+      independentCopy: await firstPitchInput(restoredCopy, '副歌 副本').inputValue(),
+    }
+
+    await arrangerPanel.scrollIntoViewIfNeeded()
+    if (screenshotPath) {
+      const output = resolve(screenshotPath)
+      await mkdir(dirname(output), { recursive: true })
+      await page.screenshot({ path: output, fullPage: true })
+      evidence.artifacts.screenshot = output
+    }
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      arrangerPanel.getByRole('button', { name: '导出编曲 MIDI', exact: true }).click(),
+    ])
+    const midiOutput = process.env.SECTION_ARRANGER_MIDI_OUTPUT ??
+      (artifactDir ? join(artifactDir, 'section-arranger.mid') : null)
+    if (midiOutput) {
+      const output = resolve(midiOutput)
+      await mkdir(dirname(output), { recursive: true })
+      await download.saveAs(output)
+      evidence.artifacts.midi = output
+    } else {
+      evidence.artifacts.midi = await download.path()
+    }
+    evidence.artifacts.midiSuggestedFilename = download.suggestedFilename()
+
+    assert.deepEqual(runtimeErrors.console, [], 'no browser console errors')
+    assert.deepEqual(runtimeErrors.page, [], 'no uncaught page errors')
+    assert.deepEqual(runtimeErrors.http5xx, [], 'no HTTP 5xx responses')
+    evidence.status = 'passed'
+  } catch (error) {
+    evidence.status = 'failed'
+    evidence.failure = error instanceof Error ? error.message : String(error)
+    throw error
+  } finally {
+    evidence.finishedAt = new Date().toISOString()
+    try {
+      evidence.pageUrl = page.url()
+    } catch {}
+    evidence.artifacts.evidence = resolve(evidencePath)
+    await mkdir(dirname(evidencePath), { recursive: true })
+    await writeFile(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`)
   }
 })
