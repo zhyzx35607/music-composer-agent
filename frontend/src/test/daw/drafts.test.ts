@@ -51,6 +51,21 @@ describe('workstation drafts', () => {
     expect(loadDraft(saved.id)?.score).toEqual(saved.score)
   })
 
+  it('restores chord notes on a harmony track after reopening a draft', () => {
+    const draft = emptyDraft('Harmony notes')
+    const harmony = draft.score.tracks.find(track => track.role === 'harmony')!
+    harmony.notes = [
+      { pitch: 60, start: 0, duration: 2, velocity: 72 },
+      { pitch: 64, start: 0, duration: 2, velocity: 72 },
+      { pitch: 67, start: 0, duration: 2, velocity: 72 },
+    ]
+
+    const saved = saveDraft(draft)
+
+    expect(loadDraft(saved.id)?.score.tracks.find(track => track.role === 'harmony')?.notes)
+      .toEqual(harmony.notes)
+  })
+
   it('persists section transpose snapshots for restore after reopening', () => {
     const draft = emptyDraft('Transposed section')
     draft.score.section_markers = [{ id: 'verse', name: 'Verse', startBeat: 0, endBeat: 4 }]
