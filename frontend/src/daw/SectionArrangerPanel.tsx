@@ -111,7 +111,9 @@ export default function SectionArrangerPanel({ score, arrangement, playbackBeat,
       </div>
     </div>}
 
-    {arrangement.instances.length ? <ol aria-label="编曲段落实例" className="mt-3 space-y-2">
+    {arrangement.instances.length ? <>
+      <p className="mt-3 text-[10px] text-slate-500">当前歌曲顺序 · 上移或下移只调整位置，不修改段落内容</p>
+      <ol aria-label="编曲段落实例" className="mt-2 space-y-2">
       {arrangement.instances.map((instance, index) => {
         const section = sections.get(instance.sectionId)
         if (!section) return null
@@ -121,14 +123,14 @@ export default function SectionArrangerPanel({ score, arrangement, playbackBeat,
         return <li key={instance.id} aria-label={`${section.name}段落实例 ${index + 1}`} className="rounded-xl border border-slate-200 p-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto min-w-32">
-              <p className="text-xs font-semibold text-slate-800">{section.name}</p>
+              <p className="text-xs font-semibold text-slate-800">第 {index + 1} 段 · {section.name}</p>
               <p className="text-[10px] text-slate-500">{section.barCount} 小节 · 来源第 {section.sourceStartBar + 1}–{section.sourceStartBar + section.barCount} 小节</p>
             </div>
             <button type="button" className="tool !p-1.5" aria-label={`将${section.name}上移`} title="上移" disabled={index === 0} onClick={() => onChange(reorderInstance(arrangement, index, index - 1))}><ArrowUp size={13} /></button>
             <button type="button" className="tool !p-1.5" aria-label={`将${section.name}下移`} title="下移" disabled={index === arrangement.instances.length - 1} onClick={() => onChange(reorderInstance(arrangement, index, index + 1))}><ArrowDown size={13} /></button>
-            <button type="button" className="tool !p-1.5" aria-label={`在末尾添加${section.name}的关联重复`} title="在末尾添加关联重复" onClick={() => onChange(addInstance(arrangement, section.id))}><Repeat2 size={13} />重复</button>
-            <button type="button" className="tool !p-1.5" aria-label={`关联复制${rowName}`} title="在此段落旁添加并保持关联" onClick={() => onChange(duplicateInstance(arrangement, index, false))}>关联副本</button>
-            <button type="button" className="tool !p-1.5" aria-label={`添加${section.name}的独立副本`} title="在此段落旁创建可独立编辑的副本" onClick={() => onChange(duplicateInstance(arrangement, index, true))}><Unlink size={13} />独立副本</button>
+            <button type="button" className="tool !p-1.5" aria-label={`在歌曲末尾添加${section.name}的关联重复`} title="在歌曲末尾添加与原段落关联的重复" onClick={() => onChange(addInstance(arrangement, section.id))}><Repeat2 size={13} />末尾关联重复</button>
+            <button type="button" className="tool !p-1.5" aria-label={`在${section.name}段落后添加关联副本`} title="紧邻添加同一段落的关联副本，编辑会同步" onClick={() => onChange(duplicateInstance(arrangement, index, false))}>相邻关联副本</button>
+            <button type="button" className="tool !p-1.5" aria-label={`在${section.name}段落后添加独立副本`} title="创建深度独立快照，保留小节范围和音符，可单独编辑" onClick={() => onChange(duplicateInstance(arrangement, index, true))}><Unlink size={13} />相邻独立副本</button>
             <button type="button" className="tool !p-1.5 text-red-600" aria-label={`移除${rowName}`} title="从歌曲中移除" onClick={() => onChange(removeInstance(arrangement, index))}><Trash2 size={13} />移除</button>
             <button type="button" className="tool !p-1.5" aria-label={editorName} aria-expanded={editing} onClick={() => setEditingInstanceId(editing ? null : instance.id)}>{editing ? '关闭编辑器' : '编辑内容'}</button>
           </div>
@@ -154,6 +156,7 @@ export default function SectionArrangerPanel({ score, arrangement, playbackBeat,
           </div>}
         </li>
       })}
-    </ol> : <p className="mt-3 rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-500">创建一个段落以开始编曲。</p>}
+      </ol>
+    </> : <p className="mt-3 rounded-lg border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-500">创建一个段落以开始编曲。</p>}
   </section>
 }
