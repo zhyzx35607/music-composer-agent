@@ -69,7 +69,7 @@ async function exportJson(name) {
 
 try {
   await page.addInitScript(() => {
-    window.__chordAudio = { starts: 0, contextStates: [] }
+    window.__chordAudio = { peak: 0, starts: 0, contextStates: [] }
     const originalStart = AudioScheduledSourceNode.prototype.start
     AudioScheduledSourceNode.prototype.start = function (...arguments_) {
       window.__chordAudio.starts++
@@ -80,7 +80,29 @@ try {
       const context = this
       window.__chordAudio.context = context
       context.addEventListener('statechange', () => window.__chordAudio.contextStates.push(context.state))
-      return Reflect.apply(originalCompressor, this, arguments_)
+      const bus = Reflect.apply(originalCompressor, this, arguments_)
+      const connect = bus.connect.bind(bus)
+      bus.connect = (destination, ...rest) => {
+        if (destination === context.destination) {
+          const result = connect(destination, ...rest)
+          const analyser = context.createAnalyser()
+          analyser.fftSize = 2048
+          window.__chordAudio.analyser = analyser
+          const sink = context.createGain()
+          sink.gain.value = 0
+          connect(analyser)
+          analyser.connect(sink).connect(destination)
+          const samples = new Float32Array(analyser.fftSize)
+          const timer = setInterval(() => {
+            analyser.getFloatTimeDomainData(samples)
+            for (const sample of samples) window.__chordAudio.peak = Math.max(window.__chordAudio.peak, Math.abs(sample))
+            if (context.state === 'closed') clearInterval(timer)
+          }, 20)
+          return result
+        }
+        return connect(destination, ...rest)
+      }
+      return bus
     }
   })
   await page.goto(`${config.url}/#/workstation`, { waitUntil: 'domcontentloaded' })
@@ -110,6 +132,7 @@ try {
   const audioStartsBefore = await page.evaluate(() => window.__chordAudio.starts)
   await panel.getByRole('button', { name: '试听建议', exact: true }).click()
   await expect.poll(() => page.evaluate(() => window.__chordAudio.starts)).toBeGreaterThan(audioStartsBefore)
+  await expect.poll(() => page.evaluate(() => window.__chordAudio.peak)).toBeGreaterThan(0.00001)
   await expect.poll(() => page.evaluate(() => window.__chordAudio.context?.state)).toBe('running')
   evidence.audio_starts = await page.evaluate(() => window.__chordAudio.starts) - audioStartsBefore
   await page.getByRole('button', { name: '停止播放', exact: true }).click()
@@ -164,7 +187,10 @@ try {
   const editedScore = await exportJson('after-edit.music.json')
   const editedAccompaniment = editedScore.tracks.find(track => track.name === config.accompaniment_name)
   assert.ok(editedAccompaniment, 'Edited score lost its accompaniment track')
-  assert.notEqual(editedAccompaniment.notes[0].velocity, firstAccompanimentNote.velocity,
+  const editedNote = editedAccompaniment.notes.find(note => note.pitch === firstAccompanimentNote.pitch &&
+    note.start === firstAccompanimentNote.start && note.duration === firstAccompanimentNote.duration)
+  assert.ok(editedNote, 'Edited score lost the selected accompaniment note')
+  assert.notEqual(editedNote.velocity, firstAccompanimentNote.velocity,
     'The accompaniment note remained unchanged after editing its velocity')
   assert.equal(await page.evaluate(key => localStorage.getItem(key), config.project_storage_key), savedBaseline,
     'Editing the accompaniment unexpectedly saved the project')
@@ -176,6 +202,7 @@ try {
   await writeFile(join(config.artifacts, 'redone-score.json'), `${JSON.stringify(editedScore, null, 2)}\n`)
   await download(page.getByRole('button', { name: '导出 MIDI', exact: true }), 'chord-alternatives.mid')
 
+  await page.getByRole('button', { name: config.melody_name, exact: true }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
   assert.deepEqual(evidence.console_errors, [], 'Browser console.error occurred')
   assert.deepEqual(evidence.page_errors, [], 'An uncaught browser exception occurred')
