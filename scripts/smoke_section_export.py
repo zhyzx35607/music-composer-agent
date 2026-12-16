@@ -353,8 +353,9 @@ def wait_for_server(url: str, process: subprocess.Popen) -> None:
 def run_browser(temporary: Path, environment: dict[str, str], fixture: Path, expected_filename: str) -> None:
     driver = temporary / "browser-driver.mjs"
     driver.write_text(BROWSER_DRIVER, encoding="utf-8")
-    browser_environment = {**environment, "TMPDIR": str(temporary.parent),
-                           "TMP": str(temporary.parent), "TEMP": str(temporary.parent)}
+    # Use a relative temp path to keep Chromium's Unix-domain socket short.
+    # The browser runs from the task temp root, so its profile stays in TMPDIR.
+    browser_environment = {**environment, "TMPDIR": ".", "TMP": ".", "TEMP": "."}
     url = f"http://127.0.0.1:{free_port()}"
     config = temporary / "browser-config.json"
     song_title = json.loads(fixture.read_text(encoding="utf-8"))["title"]
@@ -372,7 +373,7 @@ def run_browser(temporary: Path, environment: dict[str, str], fixture: Path, exp
         try:
             wait_for_server(url, server)
             with (temporary / "browser.log").open("w", encoding="utf-8") as browser_log:
-                browser = subprocess.Popen(["node", str(driver), str(config)], cwd=FRONTEND,
+                browser = subprocess.Popen(["node", str(driver), str(config)], cwd=temporary.parent,
                                            env=browser_environment, stdout=browser_log,
                                            stderr=subprocess.STDOUT, start_new_session=True)
                 try:

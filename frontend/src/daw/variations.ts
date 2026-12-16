@@ -137,7 +137,7 @@ export function createVariations(original: Score, trackIndex: number, settings: 
   const track = original.tracks[trackIndex]
   if (!track || !track.notes.length) throw new Error('Choose a track that contains notes')
   validateSettings(settings)
-  assertTransposedPitches(track.notes, settings.transpose)
+  const canTranspose = track.notes.every(note => note.pitch + settings.transpose >= 0 && note.pitch + settings.transpose <= 127)
   const make = (id: MelodyVariation['id'], name: string, change: string, update: (score: Score) => void) => {
     const score = copy(original)
     update(score)
@@ -149,11 +149,11 @@ export function createVariations(original: Score, trackIndex: number, settings: 
   const swingPercent = settings.swing
   const grid = settings.simplifyGrid
   return [
-    make('transpose', 'Transposed', `${semitones >= 0 ? '+' : ''}${semitones} semitones`, score => {
+    ...(canTranspose ? [make('transpose', 'Transposed', `${semitones >= 0 ? '+' : ''}${semitones} semitones`, score => {
       score.tracks[trackIndex].notes = score.tracks[trackIndex].notes.map(note => ({
         ...note, pitch: note.pitch + semitones,
       }))
-    }),
+    })] : []),
     make('swing', 'Swing', `${swingPercent}% swing on offbeat eighth notes`, score => {
       const delay = Math.max(0, swingPercent - 50) / 100
       score.tracks[trackIndex].notes = score.tracks[trackIndex].notes.map(note => {

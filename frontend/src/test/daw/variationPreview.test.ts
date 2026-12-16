@@ -261,14 +261,16 @@ describe('section variation validation', () => {
 
 describe('full-track variation pitch range', () => {
   it.each([
-    { pitch: 127, transpose: 1, target: 128 },
-    { pitch: 0, transpose: -1, target: -1 },
-  ])('rejects target pitch $target instead of clipping', ({ pitch, transpose, target }) => {
+    { pitch: 127, transpose: 1 },
+    { pitch: 0, transpose: -1 },
+  ])('keeps rhythm variations available when pitch $pitch cannot be transposed by $transpose', ({ pitch, transpose }) => {
     const score = scoreWithNotes([{ pitch, start: 0, duration: 1, velocity: 90 }])
     const snapshot = structuredClone(score)
 
-    expect(() => createVariations(score, 0, { ...settings, transpose }))
-      .toThrow(new RegExp(`目标音高 ${target} 超出 MIDI 音高范围`))
+    const variations = createVariations(score, 0, { ...settings, transpose })
+
+    expect(variations.map(variation => variation.id)).toEqual(['swing', 'simplify'])
+    expect(variations.every(variation => variation.score.tracks[0].notes[0].pitch === pitch)).toBe(true)
     expect(score).toEqual(snapshot)
   })
 })

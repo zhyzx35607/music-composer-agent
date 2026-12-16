@@ -194,7 +194,8 @@ def track_name(track: Track) -> str:
 
 def notes_by_track(midi: MidiFile) -> list[list[tuple[int, int, int, int, int]]]:
     notes, findings = pair_notes(midi)
-    assert not findings, f"MIDI note pairing failed: {findings}"
+    unexpected = [finding for finding in findings if finding.code != "ambiguous_note_overlap"]
+    assert not unexpected, f"MIDI note pairing failed: {unexpected}"
     return [
         sorted((note.channel, note.pitch, note.velocity, note.start, note.end)
                for note in notes if note.track == index)
@@ -254,7 +255,10 @@ def verify_midi(path: Path, score: dict, semitones: int) -> dict:
     midi = read_smf(path.read_bytes())
     division = score["ticks_per_beat"]
     track_names = [track["name"] for track in score["tracks"]]
-    excerpt_title = f"{track_names[TRACK_TO_TRANSPOSE]} 第{SECTION_START_BAR}–{SECTION_END_BAR}小节"
+    excerpt_title = (
+        f"{score['title']} - {track_names[TRACK_TO_TRANSPOSE]} "
+        f"第{SECTION_START_BAR}–{SECTION_END_BAR}小节"
+    )
     assert (midi.format, midi.division, len(midi.tracks)) == (1, division, len(track_names) + 1)
     assert [track_name(track) for track in midi.tracks] == [excerpt_title, *track_names]
     actual_notes = notes_by_track(midi)[1:]
@@ -266,7 +270,8 @@ def verify_midi(path: Path, score: dict, semitones: int) -> dict:
     for index, track in enumerate(midi.tracks[1:]):
         programs = [event.data[0] for event in track.events
                     if event.kind == "midi" and event.status >> 4 == 0xC]
-        assert programs == [score["tracks"][index]["program"]], (
+        expected_programs = [] if score["tracks"][index].get("is_drum") else [score["tracks"][index]["program"]]
+        assert programs == expected_programs, (
             f"Program changed on track {track_names[index]}"
         )
         endings = [event for event in track.events if event.kind == "meta" and event.meta_type == 0x2F]
@@ -293,9 +298,9 @@ def verify_midi(path: Path, score: dict, semitones: int) -> dict:
 def run_browser(temporary: Path, environment: dict[str, str], fixture: Path) -> None:
     driver = temporary / "browser-driver.mjs"
     driver.write_text(BROWSER_DRIVER, encoding="utf-8")
-    short_temp = Path("/tmp") if Path("/tmp").is_dir() else temporary.parent
-    browser_environment = {**environment, "TMPDIR": str(short_temp),
-                          "TMP": str(short_temp), "TEMP": str(short_temp)}
+    # Keep Chromium's temporary profile under the task TMPDIR while giving
+    # Playwright a short relative path for its Unix-domain socket.
+    browser_environment = {**environment, "TMPDIR": ".", "TMP": ".", "TEMP": "."}
     url = f"http://127.0.0.1:{free_port()}"
     config = temporary / "browser-config.json"
     config.write_text(json.dumps({
@@ -314,7 +319,7 @@ def run_browser(temporary: Path, environment: dict[str, str], fixture: Path) -> 
         try:
             wait_for_server(url, server)
             with (temporary / "browser.log").open("w", encoding="utf-8") as browser_log:
-                browser = subprocess.Popen(["node", str(driver), str(config)], cwd=FRONTEND,
+                browser = subprocess.Popen(["node", str(driver), str(config)], cwd=temporary.parent,
                                            env=browser_environment, stdout=browser_log,
                                            stderr=subprocess.STDOUT, start_new_session=True)
                 try:

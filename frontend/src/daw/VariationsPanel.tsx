@@ -4,7 +4,7 @@ import { encodeMidi } from './midi'
 import { parseMidi } from './midiImport'
 import { Synth } from './synth'
 import { createVariations, type MelodyVariation } from './variations'
-import type { Score } from './score'
+import { pitchName, type Score } from './score'
 
 interface Props { initialScore: Score; onImported: (score: Score, trackIndex: number) => void }
 export interface VariationsPanelHandle { openImportDialog: () => void }
@@ -76,6 +76,7 @@ const VariationsPanel = forwardRef<VariationsPanelHandle, Props>(function Variat
   const [simplifyGrid, setSimplifyGrid] = useState(0.5)
   const [generatedSettings, setGeneratedSettings] = useState({ transpose: 2, swing: 66, simplifyGrid: 0.5 })
   const [error, setError] = useState('')
+  const [warning, setWarning] = useState('')
   const [playing, setPlaying] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const synth = useRef<Synth | null>(null)
@@ -127,6 +128,7 @@ const VariationsPanel = forwardRef<VariationsPanelHandle, Props>(function Variat
       setVariations([])
       setSelected('original')
       setError('')
+      setWarning('')
       stop()
       onImported(parsed, index)
     } catch (cause) {
@@ -139,15 +141,20 @@ const VariationsPanel = forwardRef<VariationsPanelHandle, Props>(function Variat
     try {
       const settings = { transpose, swing, simplifyGrid }
       const next = createVariations(original, trackIndex, settings)
+      const overflow = original.tracks[trackIndex].notes.find(note => note.pitch + transpose < 0 || note.pitch + transpose > 127)
       setGeneratedSettings(settings)
       setVariations(next)
       setSelected(next[0].id)
       setError('')
+      setWarning(overflow
+        ? `整体移调候选不可用：音高 ${pitchName(overflow.pitch)}（${overflow.pitch}）移调后为 ${overflow.pitch + transpose}，超出 MIDI 音高范围（0–127）。摇摆和节奏简化候选仍可用。`
+        : '')
       stop()
     } catch (cause) {
       stop()
       setVariations([])
       setSelected('original')
+      setWarning('')
       setError(cause instanceof Error && cause.message.includes('超出 MIDI 音高范围')
         ? `${cause.message}，请调整半音数后重试。`
         : cause instanceof Error && cause.message === 'Choose a track that contains notes' ? '请选择包含音符的轨道。' : '无法生成变奏。')
@@ -158,7 +165,7 @@ const VariationsPanel = forwardRef<VariationsPanelHandle, Props>(function Variat
     <input className="hidden" ref={file} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" aria-label="上传旋律 MIDI" onChange={event => void importFile(event.target.files?.[0])} />
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100 bg-violet-50/70 p-4">
       <div><h2 id="variations-title" className="flex items-center gap-2 text-sm font-semibold"><Sparkles size={16} className="text-violet-600" />可播放变奏</h2>
-        <p className="mt-1 text-[10px] text-slate-500">原始旋律保持不变，可生成并试听 3 种变奏。</p></div>
+        <p className="mt-1 text-[10px] text-slate-500">原始旋律保持不变，可生成并试听移调、摇摆和节奏简化版本。</p></div>
       <button className="tool" onClick={() => file.current?.click()}><Upload size={14} />上传旋律 MIDI</button>
     </div>
     <div className="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -166,7 +173,7 @@ const VariationsPanel = forwardRef<VariationsPanelHandle, Props>(function Variat
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-[11px] font-medium text-slate-600">旋律轨
             <select aria-label="旋律轨道" className="ml-2 max-w-64 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs" value={trackIndex}
-              onChange={event => { const index = Number(event.target.value); setTrackIndex(index); setVariations([]); setSelected('original'); stop() }}>
+              onChange={event => { const index = Number(event.target.value); setTrackIndex(index); setVariations([]); setSelected('original'); setWarning(''); stop() }}>
               {original.tracks.map((track, index) => <option key={`${track.name}-${index}`} value={index}>{track.name}（{track.notes.length} 个音符）{track.is_drum ? ' · 鼓轨' : ''}</option>)}
             </select>
           </label>
@@ -206,8 +213,9 @@ const VariationsPanel = forwardRef<VariationsPanelHandle, Props>(function Variat
             <option value="0.25">轻度 · 1/16 网格</option><option value="0.5">适中 · 1/8 网格</option><option value="1">强力 · 1/4 网格</option>
           </select>
         </label>
-        <button type="button" onClick={generate} className="w-full rounded-lg bg-violet-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-700"><Sparkles className="mr-1 inline" size={14} />生成 3 个变奏</button>
+        <button type="button" onClick={generate} className="w-full rounded-lg bg-violet-600 px-3 py-2.5 text-xs font-semibold text-white hover:bg-violet-700"><Sparkles className="mr-1 inline" size={14} />生成变奏</button>
         {error && <p role="alert" className="rounded bg-red-50 p-2 text-[10px] text-red-700">{error}</p>}
+        {warning && <p role="status" className="rounded bg-amber-50 p-2 text-[10px] text-amber-800">{warning}</p>}
         <p className="flex items-center gap-1 text-[9px] leading-relaxed text-slate-400"><FileMusic size={12} />在浏览器本地合成音频并导出 MIDI，不会上传到服务器。</p>
       </div>
     </div>
