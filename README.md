@@ -79,6 +79,16 @@ bash scripts/smoke_transpose_song.sh
 python scripts/smoke_draft_resume.py
 ```
 
+### 歌曲段落标记与移调
+
+在工作站的“歌曲段落标记”面板中填写段落名称和起止小节，点击“添加段落”创建标记。点击段落可选中并跳转到起始位置；选中后可在“段落移调”区域设置半音数，点击“升高”或“降低”调整该段。移调作用于所有非鼓轨中起音位于标记范围内的音符，鼓轨保持不变；若结果超出 MIDI 音高 0–127，操作会被拒绝，不会留下部分移调。多次调整会累积，点击“恢复原音”可恢复该段首次移调前的音高，同时保留音符当前的时间、时值和力度。可点击“试听”预览所选段落。要导出段落 MIDI，点击对应段落行中的“MIDI”按钮；要导出整曲 MIDI，点击工作站顶部工具栏的“导出 MIDI”按钮。
+
+段落标记、移调后的乐谱及用于恢复原音的音高记录都会随“保存作品”或“另存为草稿”保存；重新打开后仍可继续编辑或恢复原音。首次运行测试前，在仓库根目录执行 `npm ci --prefix frontend` 安装前端依赖；移调逻辑与草稿快照的前端单元测试命令为：
+
+```sh
+npm test --prefix frontend -- src/test/daw/sectionTranspose.test.ts src/test/daw/drafts.test.ts
+```
+
 ### 段落旋律变体
 
 在工作站打开作品，选中要处理的旋律轨和小节范围，再生成该段的变体候选。逐个试听候选并与原段落比较；试听不会修改作品。选定后确认应用候选，再点击“保存作品”保存到当前浏览器。之后可点击“重新打开作品”继续编辑，或点击“导出 MIDI”下载包含已确认修改的作品。
@@ -100,6 +110,8 @@ python scripts/smoke_section_variation.py
 ```sh
 python scripts/smoke_section_arrangement.py
 ```
+
+此烟测在真实工作站中创建独立副本并将其下移，分别编辑原段和副本以核对内容互不影响，再保存并重开作品。它还会独立检查导出 MIDI 中各段落的顺序和音符内容；CI 会运行同一烟测。
 
 ### 选中小节循环试听
 
@@ -230,6 +242,24 @@ npm run test:e2e -- e2e/drum-accompaniment.spec.mjs
 cd frontend
 npm run e2e:install
 npm run test:e2e -- e2e/song-section-markers.spec.mjs
+```
+
+### 选中段落移调
+
+先在“歌曲段落标记”面板添加段落，再从列表中选择要处理的段落。“段落移调”区会显示段落名称、范围和当前调整的半音数。设置 1–12 个半音后，点击“升高”或“降低”会立即修改当前作品中该段落范围内起音的非鼓音符音高，不会改变节奏、时值、力度和鼓轨。段落范围按起音位置计算，包含起点、不包含终点。若移调会使任一音符超出 MIDI 0–127 音高范围，整次操作会被拒绝。
+
+“试听”只预览所选段落，不修改乐谱；“恢复原音”会还原该段首次移调前的音高。整曲 MIDI 和该段落的 MIDI 导出会反映当前乐谱中的移调结果。点击“保存作品”后，移调后的乐谱及恢复原音所需记录会保存在当前浏览器；重新打开已保存的作品后仍可继续编辑或恢复原音。
+
+真实浏览器烟测会启动本地工作站，使用原创合成数据试听并升高选中段落两个半音，保存后重新打开作品，再分别回读整曲和单段 MIDI；同时检查段落外音符与鼓轨未变，并通过页面恢复原音后再次保存、重开和导出：
+
+```sh
+python3 scripts/smoke_section_transpose.py --bootstrap --artifacts-dir "$(mktemp -d)"
+```
+
+移调、恢复及草稿持久化逻辑的前端单元测试命令如下：
+
+```sh
+npm test --prefix frontend -- src/test/daw/sectionTranspose.test.ts src/test/daw/drafts.test.ts
 ```
 
 ### MIDI 练习片段

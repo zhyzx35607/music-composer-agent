@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Check, Download, Music2, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Download, Music2, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
 import type { SectionMarker } from './songSections'
 import { measureBeats } from './score'
 
@@ -9,17 +9,27 @@ interface SongSectionMarkersPanelProps {
   timeSignature: string
   tempoBpm: number
   playbackBeat: number
+  selectedMarkerId: string | null
+  selectedMarkerSemitones: number
+  hasSelectedMarkerSnapshot: boolean
+  transposeAmount: number
   onAdd: (name: string, startBeat: number, endBeat: number) => void
   onUpdate: (id: string, name: string, startBeat: number, endBeat: number) => void
   onDelete: (id: string) => void
   onSeek: (beat: number) => void
+  onSelect: (id: string) => void
+  onTranspose: (id: string, semitones: number) => void
+  onRestore: (id: string) => void
+  onTransposeAmountChange: (semitones: number) => void
   onExport: () => void
   onPreview: (marker: SectionMarker) => void
   onExportMarker: (marker: SectionMarker) => void
 }
 
 export default function SongSectionMarkersPanel({ markers, totalBeats, timeSignature, playbackBeat,
-  tempoBpm, onAdd, onUpdate, onDelete, onSeek, onExport, onPreview, onExportMarker }: SongSectionMarkersPanelProps) {
+  tempoBpm, selectedMarkerId, selectedMarkerSemitones, hasSelectedMarkerSnapshot, transposeAmount,
+  onAdd, onUpdate, onDelete, onSeek, onSelect, onTranspose, onRestore, onTransposeAmountChange,
+  onExport, onPreview, onExportMarker }: SongSectionMarkersPanelProps) {
   const [name, setName] = useState('主歌')
   const [startBar, setStartBar] = useState('1')
   const [endBar, setEndBar] = useState('2')
@@ -30,6 +40,7 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
   const [error, setError] = useState('')
   const beatsPerBar = measureBeats(timeSignature)
   const barTotal = Math.max(1, Math.ceil(totalBeats / beatsPerBar))
+  const selectedMarker = markers.find(marker => marker.id === selectedMarkerId)
   const formatBeat = (beat: number) => Number(beat.toFixed(3)).toString()
   const formatDuration = (beatSpan: number) => {
     const seconds = Math.round(beatSpan * 60 / tempoBpm * 10) / 10
@@ -119,6 +130,35 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
       {error && <p role="alert" className="basis-full text-xs text-red-600">{error}</p>}
     </form>
 
+    {selectedMarker && <div data-testid="section-transpose-panel" className="mt-3 rounded-xl border border-violet-200 bg-violet-50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-semibold text-violet-950">段落移调 · {selectedMarker.name}</h3>
+          <p className="mt-1 text-[10px] text-violet-800">
+            第 {Math.floor(selectedMarker.startBeat / beatsPerBar) + 1}–{Math.max(Math.floor(selectedMarker.startBeat / beatsPerBar) + 1, Math.ceil(selectedMarker.endBeat / beatsPerBar))} 小节
+            （{formatBeat(selectedMarker.startBeat)}–{formatBeat(selectedMarker.endBeat)} 拍） · 当前调整 {selectedMarkerSemitones > 0 ? '+' : ''}{selectedMarkerSemitones} 半音
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1 text-[10px] text-slate-600">半音
+            <input aria-label="段落移调半音数" className="w-14 rounded-lg border border-violet-200 bg-white px-2 py-1.5 text-center text-xs text-slate-900" type="number" min="1" max="12" step="1" value={transposeAmount} onChange={event => onTransposeAmountChange(Number(event.target.value))} />
+          </label>
+          <button type="button" className="tool !p-1.5" aria-label="降低所选段落" onClick={() => onTranspose(selectedMarker.id, -transposeAmount)}>
+            <ArrowDown size={13} />降低
+          </button>
+          <button type="button" className="tool !p-1.5" aria-label="升高所选段落" onClick={() => onTranspose(selectedMarker.id, transposeAmount)}>
+            <ArrowUp size={13} />升高
+          </button>
+          <button type="button" className="tool !p-1.5" aria-label="恢复所选段落原音高" disabled={!hasSelectedMarkerSnapshot} onClick={() => onRestore(selectedMarker.id)}>
+            恢复原音
+          </button>
+          <button type="button" className="tool !p-1.5" aria-label="试听所选段落" onClick={() => onPreview(selectedMarker)}>
+            <Play size={13} />试听
+          </button>
+        </div>
+      </div>
+    </div>}
+
     {markers.length ? <ol aria-label="歌曲段落标记列表" className="mt-3 space-y-2">
       {markers.map(marker => {
         const firstBar = Math.floor(marker.startBeat / beatsPerBar) + 1
@@ -127,9 +167,9 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
         const current = playbackBeat >= marker.startBeat - 1e-6 && playbackBeat < marker.endBeat - 1e-6
         const editing = editingId === marker.id
         return <li key={marker.id} data-testid="section-marker" className={`flex flex-wrap items-center gap-2 rounded-xl border p-3 ${current ? 'border-violet-300 bg-violet-50' : 'border-slate-200'}`}>
-          <button type="button" aria-label={`跳转到${marker.name}`} aria-current={current ? 'location' : undefined}
-            onClick={() => onSeek(marker.startBeat)}
-            className="mr-auto min-w-32 rounded-lg px-1 py-1 text-left outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-violet-400">
+          <button type="button" aria-label={`跳转到${marker.name}`} aria-pressed={selectedMarkerId === marker.id} aria-current={current ? 'location' : undefined}
+            onClick={() => { onSelect(marker.id); onSeek(marker.startBeat) }}
+            className={`mr-auto min-w-32 rounded-lg px-1 py-1 text-left outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-violet-400 ${selectedMarkerId === marker.id ? 'ring-1 ring-violet-300' : ''}`}>
             {editing ? <span className="text-xs font-semibold text-slate-800">{marker.name}</span> : <span className="block text-xs font-semibold text-slate-800">{marker.name}</span>}
             <span className="block text-[10px] text-slate-500">第 {firstBar}–{lastBar} 小节</span>
             <span className="block text-[10px] text-slate-500">{formatBeat(marker.startBeat)}–{formatBeat(marker.endBeat)} 拍 · {duration}</span>
