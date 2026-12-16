@@ -84,6 +84,40 @@ function sameNoteLocation(note: Track['notes'][number], identity: SectionNoteIde
   return note.start === identity.start && note.duration === identity.duration && note.velocity === identity.velocity
 }
 
+function sameTrack(left: SectionTrackIdentity | undefined, right: SectionTrackIdentity | undefined): boolean {
+  if (!left || !right) return false
+  return left.name === right.name && left.role === right.role && left.instrument === right.instrument &&
+    left.channel === right.channel && left.program === right.program && left.is_drum === right.is_drum
+}
+
+function sameSnapshotNote(left: OriginalSectionPitch, right: OriginalSectionPitch): boolean {
+  if (left.noteIdentity && right.noteIdentity && sameTrack(left.trackIdentity, right.trackIdentity)) {
+    return left.noteIdentity.start === right.noteIdentity.start &&
+      left.noteIdentity.duration === right.noteIdentity.duration &&
+      left.noteIdentity.velocity === right.noteIdentity.velocity
+  }
+  return left.trackIndex === right.trackIndex && left.noteIndex === right.noteIndex
+}
+
+function findCurrentNoteIndex(track: Track, original: OriginalSectionPitch): number | null {
+  if (!original.noteIdentity) {
+    return track.notes[original.noteIndex] ? original.noteIndex : null
+  }
+  const matches = track.notes
+    .map((note, index) => ({ note, index }))
+    .filter(({ note }) => sameNoteLocation(note, original.noteIdentity as SectionNoteIdentity))
+  if (matches.length === 1) return matches[0].index
+  if (matches.length > 1) {
+    const nearest = matches.toSorted((left, right) =>
+      Math.abs(left.index - original.noteIndex) - Math.abs(right.index - original.noteIndex))
+    if (Math.abs(nearest[0].index - original.noteIndex) < Math.abs(nearest[1].index - original.noteIndex)) {
+      return nearest[0].index
+    }
+  }
+  const hinted = track.notes[original.noteIndex]
+  return hinted && sameNoteLocation(hinted, original.noteIdentity) ? original.noteIndex : null
+}
+
 export function parseSectionTranspositions(value: unknown, score: Score): SectionTransposeState {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
   const markerIds = new Set(score.section_markers.map(marker => marker.id))
@@ -290,12 +324,67 @@ export function restoreAndClearSectionTranspose(
   markerId: string,
 ): ClearSectionTransposeResult {
   const entry = sectionTranspositions[markerId]
-  const nextScore = entry
-    ? restoreSectionPitches(score, entry.originalPitches, entry.semitones)
-    : score
+  if (!entry) {
+    return {
+      score,
+      sectionTranspositions: Object.fromEntries(Object.entries(sectionTranspositions)
+        .filter(([id]) => id !== markerId)),
+    }
+  }
+
+  const entries = Object.entries(sectionTranspositions)
+  const markerIndex = entries.findIndex(([id]) => id === markerId)
+  const remainingEntries = entries.filter(([id]) => id !== markerId)
+  const restoreSnapshot: SectionPitchSnapshot = {
+    notes: entry.originalPitches.notes.map(original => {
+      const overlapsAnotherEntry = remainingEntries.some(([, other]) =>
+        other.originalPitches.notes.some(note => sameSnapshotNote(original, note)))
+      if (!overlapsAnotherEntry) return original
+
+      const trackIndex = findTrackIndex(score, original)
+      const track = trackIndex === null ? null : score.tracks[trackIndex]
+      if (!track) return original
+      const noteIndex = findCurrentNoteIndex(track, original)
+      if (noteIndex === null) return original
+      const currentPitch = track.notes[noteIndex]?.pitch
+      if (!Number.isInteger(currentPitch)) return original
+
+      return { ...original, pitch: (currentPitch as number) - entry.semitones }
+    }),
+  }
+  const nextScore = restoreSectionPitches(score, restoreSnapshot, entry.semitones)
+
+  const nextTranspositions: SectionTransposeState = {}
+  entries.forEach(([id, other], index) => {
+    if (id === markerId) return
+    const isLaterEntry = index > markerIndex
+    if (!isLaterEntry) {
+      nextTranspositions[id] = other
+      return
+    }
+
+    const rebasedNotes = other.originalPitches.notes.map(original => {
+      const overlaps = entry.originalPitches.notes.some(note => sameSnapshotNote(original, note))
+      if (!overlaps) return original
+      return {
+        ...original,
+        pitch: original.pitch - entry.semitones,
+        ...(original.noteIdentity && {
+          noteIdentity: {
+            ...original.noteIdentity,
+            transposedPitch: original.noteIdentity.transposedPitch - entry.semitones,
+          },
+        }),
+      }
+    })
+    nextTranspositions[id] = {
+      ...other,
+      originalPitches: { notes: rebasedNotes },
+    }
+  })
+
   return {
     score: nextScore,
-    sectionTranspositions: Object.fromEntries(Object.entries(sectionTranspositions)
-      .filter(([id]) => id !== markerId)),
+    sectionTranspositions: nextTranspositions,
   }
 }

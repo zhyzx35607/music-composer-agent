@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { demoScore } from '../../daw/score'
-import { restoreSectionPitches, transposeSection } from '../../daw/sectionTranspose'
+import {
+  restoreAndClearSectionTranspose,
+  restoreSectionPitches,
+  transposeSection,
+  type SectionTransposeState,
+} from '../../daw/sectionTranspose'
 
 describe('乐段移调', () => {
   it('只移调起音落在半开区间内的非鼓音符，并保留其他数据', () => {
@@ -91,6 +96,34 @@ describe('乐段移调', () => {
 
     expect(second.score.tracks[0].notes[0].pitch).toBe(65)
     expect(restored.tracks[0].notes[0].pitch).toBe(60)
+  })
+
+  it.each([
+    ['先恢复较早移调的段落', ['A', 'B'], [63, 60]],
+    ['先恢复较晚移调的段落', ['B', 'A'], [62, 60]],
+  ])('%s时能正确恢复重叠段落的音高', (_label, restoreOrder, expectedPitches) => {
+    const source = demoScore()
+    source.tracks = source.tracks.map(track => ({ ...track, notes: [] }))
+    source.tracks[0].notes = [{ pitch: 60, start: 1, duration: 1, velocity: 90 }]
+
+    const first = transposeSection(source, 0, 3, 2)
+    const second = transposeSection(first.score, 0, 3, 3)
+    let currentScore = second.score
+    let currentTranspositions: SectionTransposeState = {
+      A: { originalPitches: first.originalPitches, semitones: 2 },
+      B: { originalPitches: second.originalPitches, semitones: 3 },
+    }
+    const actualPitches: number[] = []
+
+    for (const markerId of restoreOrder) {
+      const result = restoreAndClearSectionTranspose(currentScore, currentTranspositions, markerId)
+      currentScore = result.score
+      currentTranspositions = result.sectionTranspositions
+      actualPitches.push(currentScore.tracks[0].notes[0].pitch)
+    }
+
+    expect(actualPitches).toEqual(expectedPitches)
+    expect(currentTranspositions).toEqual({})
   })
 
   it('轨道顺序改变后按身份恢复，不把音高写入错误轨道', () => {
