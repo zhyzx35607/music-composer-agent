@@ -28,6 +28,7 @@ import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeAccompanimentMidi, encodeMidi } from './midi'
 import { parseMidi } from './midiImport'
 import { transposeChordConfig } from './rangeTranspose'
+import { restoreSectionPitches, transposeSection, type SectionPitchSnapshot } from './sectionTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
 import { addSectionMarker, buildSectionExcerpt, formatSectionMarkers, parseSectionMarkers, removeSectionMarker, updateSectionMarker, type SectionMarker } from './songSections'
 import { captureRevision, compareScores, flattenTree, loadRevisions, parseLineage, storeRevisions, type ImportedNode, type LocalRevision } from './revisions'
@@ -70,7 +71,33 @@ const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSetti
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || '作品'
 type AudioFormat = 'wav' | 'mp3'
 type AudioExportRange = 'all' | 'range' | 'loop'
-type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig }
+type SectionTransposeEntry = { originalPitches: SectionPitchSnapshot; semitones: number }
+type SectionTransposeState = Record<string, SectionTransposeEntry>
+type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig; sectionTranspositions: SectionTransposeState }
+
+function parseSectionTranspositions(value: unknown, score: Score): SectionTransposeState {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  const markerIds = new Set(score.section_markers.map(marker => marker.id))
+  const parsed: SectionTransposeState = {}
+  for (const [markerId, entry] of Object.entries(value)) {
+    if (!markerIds.has(markerId) || typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+    const candidate = entry as { semitones?: unknown; originalPitches?: { notes?: unknown } }
+    if (!Number.isSafeInteger(candidate.semitones) || !Array.isArray(candidate.originalPitches?.notes)) continue
+    const notes = candidate.originalPitches.notes.filter((note): note is SectionPitchSnapshot['notes'][number] => {
+      if (typeof note !== 'object' || note === null) return false
+      const item = note as { trackIndex?: unknown; noteIndex?: unknown; pitch?: unknown }
+      const track = Number.isInteger(item.trackIndex) ? score.tracks[item.trackIndex as number] : undefined
+      return Boolean(track && !track.is_drum && Number.isInteger(item.noteIndex) &&
+        (item.noteIndex as number) >= 0 && (item.noteIndex as number) < track.notes.length &&
+        Number.isInteger(item.pitch) && (item.pitch as number) >= 0 && (item.pitch as number) <= 127)
+    })
+    parsed[markerId] = {
+      originalPitches: { notes: notes.map(note => ({ ...note })) },
+      semitones: candidate.semitones as number,
+    }
+  }
+  return parsed
+}
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -112,6 +139,9 @@ function Radar({ values }: { values: Metrics }) {
 
 export default function Workstation({ initialScore, showNumberedScore = false, initialAudioFormat }: { initialScore?: Score; showNumberedScore?: boolean; initialAudioFormat?: AudioFormat }) {
   const [score, setScore] = useState<Score>(() => initialScore ?? demoScore())
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(() => score.section_markers[0]?.id ?? null)
+  const [sectionTransposeAmount, setSectionTransposeAmount] = useState(2)
+  const [sectionTranspositions, setSectionTranspositions] = useState<SectionTransposeState>({})
   const chordSuggestionScore = useRef(score)
   chordSuggestionScore.current = score
   const [chordConfig, setChordConfig] = useState<ChordAccompanimentConfig>(() => defaultChordAccompaniment(score))
@@ -248,6 +278,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setChordConfig(current => resizeChordConfig(current, bars))
   }, [score.total_beats, score.time_signature])
   useEffect(() => {
+    if (selectedSectionId && score.section_markers.some(marker => marker.id === selectedSectionId)) return
+    setSelectedSectionId(score.section_markers[0]?.id ?? null)
+  }, [score.section_markers, selectedSectionId])
+  useEffect(() => {
     const beatsPerMeasure = measureBeats(score.time_signature)
     setMetronomeSettings(current => current.beatsPerMeasure === beatsPerMeasure
       ? current : { ...current, beatsPerMeasure })
@@ -281,13 +315,16 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       setError(cause instanceof Error ? cause.message : '无法应用转调结果。')
     }
   }
-  const commit = (next: Score, nextChordConfig = chordConfig) => {
+  const commit = (next: Score, nextChordConfig = chordConfig,
+    nextSectionTranspositions = sectionTranspositions) => {
     if (editSession.current) {
-      setFuture([]); setScore(withTiming(next)); setChordConfig(nextChordConfig); setSelection(null)
+      setFuture([]); setScore(withTiming(next)); setChordConfig(nextChordConfig)
+      setSectionTranspositions(nextSectionTranspositions); setSelection(null)
       return
     }
-    setPast(values => [...values.slice(-99), { score: copy(score), chordConfig: copy(chordConfig) }])
-    setFuture([]); setScore(withTiming(next)); setChordConfig(nextChordConfig); setSelection(null)
+    setPast(values => [...values.slice(-99), { score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions) }])
+    setFuture([]); setScore(withTiming(next)); setChordConfig(nextChordConfig)
+    setSectionTranspositions(nextSectionTranspositions); setSelection(null)
   }
   const addSongSection = (name: string, startBeat: number, endBeat: number) => {
     try {
@@ -305,10 +342,39 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const deleteSongSection = (id: string) => {
     const section_markers = removeSectionMarker(score.section_markers, id)
-    commit({ ...score, section_markers })
+    const remainingTranspositions = Object.fromEntries(Object.entries(sectionTranspositions)
+      .filter(([markerId]) => markerId !== id))
+    commit({ ...score, section_markers }, chordConfig, remainingTranspositions)
     setError('')
   }
-  const beginEdit = () => { editSession.current ??= { score: copy(score), chordConfig: copy(chordConfig) } }
+  const transposeSongSection = (id: string, semitones: number) => {
+    const marker = score.section_markers.find(item => item.id === id)
+    if (!marker) return
+    try {
+      const result = transposeSection(score, marker.startBeat, marker.endBeat, semitones)
+      const existing = sectionTranspositions[id]
+      const entry: SectionTransposeEntry = {
+        originalPitches: existing?.originalPitches ?? result.originalPitches,
+        semitones: (existing?.semitones ?? 0) + semitones,
+      }
+      stop()
+      commit(result.score, chordConfig, { ...sectionTranspositions, [id]: entry })
+      setError('')
+      notify(`已将“${marker.name}”移调 ${semitones > 0 ? '+' : ''}${semitones} 个半音`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法移调所选段落。')
+    }
+  }
+  const restoreSongSection = (id: string) => {
+    const entry = sectionTranspositions[id]
+    if (!entry) return
+    stop()
+    commit(restoreSectionPitches(score, entry.originalPitches), chordConfig,
+      Object.fromEntries(Object.entries(sectionTranspositions).filter(([markerId]) => markerId !== id)))
+    setError('')
+    notify('所选段落已恢复原音高')
+  }
+  const beginEdit = () => { editSession.current ??= { score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions) } }
   const endEdit = () => {
     const initial = editSession.current
     if (!initial) return
@@ -693,18 +759,20 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const undo = () => {
     const value = past.at(-1)
     if (!value) return
-    setFuture(current => [{ score: copy(score), chordConfig: copy(chordConfig) }, ...current])
+    setFuture(current => [{ score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions) }, ...current])
     setScore(copy(value.score))
     setChordConfig(copy(value.chordConfig))
+    setSectionTranspositions(copy(value.sectionTranspositions))
     setPast(current => current.slice(0, -1))
     setSelection(null)
   }
   const redo = () => {
     const value = future[0]
     if (!value) return
-    setPast(current => [...current, { score: copy(score), chordConfig: copy(chordConfig) }])
+    setPast(current => [...current, { score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions) }])
     setScore(copy(value.score))
     setChordConfig(copy(value.chordConfig))
+    setSectionTranspositions(copy(value.sectionTranspositions))
     setFuture(current => current.slice(1))
     setSelection(null)
   }
@@ -717,7 +785,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       else {
         const loaded = parseScore(parsed)
         setVariationsSourceVersion(version => version + 1)
-        commit(loaded); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); setChordSourceTrackIndex(firstMelodyTrack(loaded)); notify('作品已载入')
+        commit(loaded, defaultChordAccompaniment(loaded), {}); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); setChordSourceTrackIndex(firstMelodyTrack(loaded)); notify('作品已载入')
       }
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法载入 JSON 文件。') }
@@ -740,7 +808,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     const selectedTrack = loaded?.tracks[pendingMidiTrack]
     if (!loaded || !selectedTrack) return
     stop()
-    commit(loaded)
+    commit(loaded, defaultChordAccompaniment(loaded), {})
     setVariationsSourceVersion(version => version + 1)
     setChordConfig(defaultChordAccompaniment(loaded))
     setTrackMix(defaultMixFor(loaded))
@@ -772,7 +840,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const saveProject = () => {
     try {
       localStorage.setItem(PROJECT_STORAGE_KEY, JSON.stringify({ score, selected_track: trackIndex, arrangement, track_mix: trackMix,
-        chord_accompaniment: chordConfig, bar_loop: { start_bar: boundedBarLoop.startBar, end_bar: boundedBarLoop.endBar, enabled: barLoopEnabled } }))
+        chord_accompaniment: chordConfig, section_transpositions: sectionTranspositions,
+        bar_loop: { start_bar: boundedBarLoop.startBar, end_bar: boundedBarLoop.endBar, enabled: barLoopEnabled } }))
       setHasSavedProject(true)
       setError('')
       notify('作品已保存到此浏览器')
@@ -788,10 +857,12 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       const saved = localStorage.getItem(PROJECT_STORAGE_KEY)
       if (!saved) throw new Error('此浏览器中没有已保存的作品。')
       const project = JSON.parse(saved) as { score?: unknown; selected_track?: unknown; arrangement?: unknown; track_mix?: unknown;
-        chord_accompaniment?: unknown; bar_loop?: { start_bar?: unknown; end_bar?: unknown; enabled?: unknown } }
+        chord_accompaniment?: unknown; section_transpositions?: unknown;
+        bar_loop?: { start_bar?: unknown; end_bar?: unknown; enabled?: unknown } }
       const next = parseScore(project.score ?? project)
       const nextArrangement = parseArrangement(project.arrangement, next)
       const nextChordConfig = parseChordAccompanimentConfig(project.chord_accompaniment, next)
+      const nextSectionTranspositions = parseSectionTranspositions(project.section_transpositions, next)
       const nextBarCount = totalBarsFor(next.total_beats, measureBeats(next.time_signature))
       const nextBarLoop = normalizeBarRange(
         typeof project.bar_loop?.start_bar === 'number' ? project.bar_loop.start_bar : 1,
@@ -801,7 +872,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       const track = typeof project.selected_track === 'number' && project.selected_track >= 0 && project.selected_track < next.tracks.length
         ? project.selected_track : 0
       stop()
-      commit(next)
+      commit(next, nextChordConfig, nextSectionTranspositions)
       setVariationsSourceVersion(version => version + 1)
       setTrackMix(normalizeTrackMixSettings(next, project.track_mix ?? defaultMixFor(next)))
       setArrangement(nextArrangement)
@@ -1243,6 +1314,13 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       </div>
       <SongSectionMarkersPanel markers={score.section_markers} totalBeats={score.total_beats}
         timeSignature={score.time_signature} tempoBpm={score.tempo_bpm} playbackBeat={playhead} onAdd={addSongSection}
+        selectedMarkerId={selectedSectionId}
+        selectedMarkerSemitones={selectedSectionId ? sectionTranspositions[selectedSectionId]?.semitones ?? 0 : 0}
+        hasSelectedMarkerSnapshot={Boolean(selectedSectionId && sectionTranspositions[selectedSectionId])}
+        transposeAmount={sectionTransposeAmount} onTransposeAmountChange={value => {
+          if (Number.isInteger(value)) setSectionTransposeAmount(Math.max(1, Math.min(12, value)))
+        }}
+        onSelect={setSelectedSectionId} onTranspose={transposeSongSection} onRestore={restoreSongSection}
         onUpdate={updateSongSection} onDelete={deleteSongSection} onSeek={seek} onExport={exportSectionMarkers}
         onPreview={previewSongSection} onExportMarker={exportSongSectionMidi} />
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="关闭错误提示">×</button></div>}
