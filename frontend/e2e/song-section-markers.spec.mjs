@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
+
+const emptyScoreSourcePath = resolve(import.meta.dirname, '../../examples/track_mix/after-rain.music.json')
 
 test('adds, edits, saves, restores, and exports a song section marker', async ({ page }) => {
   test.setTimeout(120_000)
@@ -65,4 +68,29 @@ test('adds, edits, saves, restores, and exports a song section marker', async ({
   assert.deepEqual(exportedScore.section_markers.map(({ name, startBeat, endBeat }) => ({ name, startBeat, endBeat })), [
     { name: '最终副歌', startBeat: 16, endBeat: 24 },
   ], 'the score JSON export should include section markers')
+})
+
+test('shows a message and does not download MIDI for an empty song section', async ({ page }) => {
+  const score = JSON.parse(await readFile(emptyScoreSourcePath, 'utf8'))
+  score.tracks = score.tracks.map(track => ({ ...track, notes: [] }))
+
+  await page.goto('/#/workstation')
+  await page.getByLabel('打开乐谱或版本记录').setInputFiles({
+    name: 'empty-song-section.music.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(score)),
+  })
+
+  const panel = page.getByRole('region', { name: '歌曲段落标记' })
+  await panel.getByLabel('段落名称').fill('空白段落')
+  await panel.getByLabel('起始小节').fill('1')
+  await panel.getByLabel('结束小节').fill('1')
+  await panel.getByRole('button', { name: '添加段落', exact: true }).click()
+  await expect(panel.getByTestId('section-marker')).toContainText('空白段落')
+
+  const downloadObserved = page.waitForEvent('download', { timeout: 1_000 })
+    .then(() => true, () => false)
+  await panel.getByRole('button', { name: '导出 空白段落 MIDI', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('所选段落没有可导出的音符。')
+  assert.equal(await downloadObserved, false, 'exporting a section without notes must not trigger a download')
 })
