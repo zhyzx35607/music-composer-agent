@@ -15,9 +15,9 @@ interface HarmonyPlan {
 }
 
 const HARMONY_PLANS: HarmonyPlan[] = [
-  { id: 'lower-third', label: 'Lower thirds', scaleSteps: -2, chromaticSemitones: -3 },
-  { id: 'lower-sixth', label: 'Lower sixths', scaleSteps: -5, chromaticSemitones: -8 },
-  { id: 'upper-third', label: 'Thirds above', scaleSteps: 2, chromaticSemitones: 4 },
+  { id: 'lower-third', label: '下方三度', scaleSteps: -2, chromaticSemitones: -3 },
+  { id: 'lower-sixth', label: '下方六度', scaleSteps: -5, chromaticSemitones: -8 },
+  { id: 'upper-third', label: '上方三度', scaleSteps: 2, chromaticSemitones: 4 },
 ]
 
 function validateRange(startBeat: number, endBeat: number): void {
@@ -104,8 +104,12 @@ export function generateHarmonyVariants(
   validateRange(startBeat, endBeat)
   validateTrackIndex(score, sourceTrackIndex)
 
-  const sourceNotes = score.tracks[sourceTrackIndex].notes
+  const sourceTrack = score.tracks[sourceTrackIndex]
+  if (sourceTrack.is_drum || sourceTrack.channel === 9) return []
+
+  const sourceNotes = sourceTrack.notes
     .filter(note => note.start >= startBeat && note.start < endBeat)
+    .map(note => ({ ...note, duration: Math.min(note.duration, endBeat - note.start) }))
     .slice()
     .sort((left, right) => left.start - right.start || left.pitch - right.pitch)
   if (!sourceNotes.length) return []

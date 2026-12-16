@@ -25,7 +25,11 @@ const selectedNotes: Note[] = [
 describe('harmony variants', () => {
   it('selects note starts in the half-open range and preserves each selected note timing', () => {
     const variants = generateHarmonyVariants(scoreWithNotes(selectedNotes), 0, 4, 8)
-    const expectedTiming = selectedNotes.slice(0, 3).map(({ start, duration, velocity }) => ({ start, duration, velocity }))
+    const expectedTiming = selectedNotes.slice(0, 3).map(({ start, duration, velocity }) => ({
+      start,
+      duration: Math.min(duration, 8 - start),
+      velocity,
+    }))
 
     expect(variants.length).toBeGreaterThan(0)
     expect(variants.length).toBeLessThanOrEqual(3)
@@ -74,6 +78,20 @@ describe('harmony variants', () => {
 
   it('returns no variants when the half-open range contains no note starts', () => {
     expect(generateHarmonyVariants(scoreWithNotes(selectedNotes), 0, 9, 10)).toEqual([])
+  })
+
+  it('returns no pitched harmony variants for a drum track', () => {
+    const score = scoreWithNotes(selectedNotes)
+    score.tracks[0] = { ...score.tracks[0], channel: 9, is_drum: true }
+
+    expect(generateHarmonyVariants(score, 0, 4, 8)).toEqual([])
+  })
+
+  it('does not generate pitched harmony for MIDI channel 10 tracks', () => {
+    const score = scoreWithNotes(selectedNotes)
+    score.tracks[0] = { ...score.tracks[0], channel: 9, is_drum: false }
+
+    expect(generateHarmonyVariants(score, 0, 4, 8)).toEqual([])
   })
 
   it.each([

@@ -17,16 +17,6 @@ interface GeneratedVariants {
   variants: HarmonyVariant[]
 }
 
-const VARIANT_LABELS: Record<string, string> = {
-  'lower-third': '下方三度',
-  'lower-sixth': '下方六度',
-  'upper-third': '上方三度',
-}
-
-function variantLabel(variant: HarmonyVariant) {
-  return VARIANT_LABELS[variant.id] ?? '和声方案'
-}
-
 export default function HarmonyVariantsPanel({
   score,
   sourceTrackIndex,
@@ -61,7 +51,8 @@ export default function HarmonyVariantsPanel({
   const hasNotesInRange = sourceTrack?.notes.some(note => note.start >= startBeat && note.start < endBeat)
   const validRange = Number.isFinite(startBeat) && Number.isFinite(endBeat)
     && startBeat >= 0 && endBeat > startBeat && endBeat <= score.total_beats
-  const canGenerate = Boolean(sourceTrack && !sourceTrack.is_drum && hasNotesInRange && validRange)
+  const isDrumTrack = sourceTrack?.is_drum || sourceTrack?.channel === 9
+  const canGenerate = Boolean(sourceTrack && !isDrumTrack && hasNotesInRange && validRange)
 
   const generate = () => {
     if (!canGenerate) return
@@ -118,7 +109,7 @@ export default function HarmonyVariantsPanel({
         <Music2 size={14} />生成方案
       </button>
       {!canGenerate && <span className="text-[11px] text-slate-500">
-        {!sourceTrack ? '找不到所选轨道。' : sourceTrack.is_drum ? '请选择有音高的轨道。' : !validRange ? '当前拍点范围无效。' : '所选范围内没有音符。'}
+        {!sourceTrack ? '找不到所选轨道。' : isDrumTrack ? '请选择有音高的轨道。' : !validRange ? '当前拍点范围无效。' : '所选范围内没有音符。'}
       </span>}
     </div>
 
@@ -132,13 +123,13 @@ export default function HarmonyVariantsPanel({
           <input
             type="radio"
             name="harmony-variant"
-            aria-label={`和声方案 ${index + 1}：${variantLabel(variant)}`}
+            aria-label={`和声方案 ${index + 1}：${variant.label}`}
             checked={selectedId === variant.id}
             onChange={() => setSelectedId(variant.id)}
             className="mt-0.5 accent-violet-700"
           />
           <div className="min-w-0 flex-1">
-            <h3 className="text-xs font-semibold text-slate-800">{variantLabel(variant)}</h3>
+            <h3 className="text-xs font-semibold text-slate-800">{variant.label}</h3>
             <p className="mt-1 text-[11px] text-slate-500">{variant.notes.length} 个和声音符</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button
@@ -164,7 +155,7 @@ export default function HarmonyVariantsPanel({
     </fieldset>}
 
     {selectedVariant && <p className="mt-3 text-[11px] text-slate-500" aria-live="polite">
-      已选择“{variantLabel(selectedVariant)}”，尚未应用。
+      已选择“{selectedVariant.label}”，尚未应用。
     </p>}
     {error && <p role="status" className="mt-3 text-xs text-rose-700">{error}</p>}
   </section>
