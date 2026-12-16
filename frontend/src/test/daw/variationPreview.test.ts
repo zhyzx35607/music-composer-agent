@@ -4,6 +4,7 @@ import { parseMidi } from '../../daw/midiImport'
 import { demoScore, MAX_BEATS, type Note, type Score } from '../../daw/score'
 import {
   applyVariationPreview,
+  createVariations,
   createVariationPreview,
   type BeatRange,
   type VariationId,
@@ -93,17 +94,28 @@ describe('section variation previews', () => {
     expect(() => applyVariationPreview(score, 0, shortRange, preview)).not.toThrow()
   })
 
-  it('supports fractional boundaries and clamps transposition to valid MIDI pitches', () => {
+  it('supports fractional boundaries and rejects transposition beyond the MIDI pitch range', () => {
     const score = scoreWithNotes([{ pitch: 127, start: 4, duration: 2, velocity: 91 }])
     const fractionalRange = { startBeat: 4.25, endBeat: 5.125 }
-    const preview = createVariationPreview(score, 0, fractionalRange, 'transpose', settings)
 
+    expect(() => createVariationPreview(score, 0, fractionalRange, 'transpose', settings))
+      .toThrow(/目标音高 129 超出 MIDI 音高范围/)
+    const preview = createVariationPreview(score, 0, fractionalRange, 'transpose', { ...settings, transpose: 0 })
     expect(preview).toEqual([{ pitch: 127, start: 4.25, duration: 0.875, velocity: 91 }])
     expect(applyVariationPreview(score, 0, fractionalRange, preview).tracks[0].notes).toEqual([
       { pitch: 127, start: 4, duration: 0.25, velocity: 91 },
       ...preview,
       { pitch: 127, start: 5.125, duration: 0.875, velocity: 91 },
     ])
+  })
+
+  it('rejects transposition below MIDI pitch 0 without modifying the source score', () => {
+    const score = scoreWithNotes([{ pitch: 0, start: 4.5, duration: 0.5, velocity: 91 }])
+    const snapshot = structuredClone(score)
+
+    expect(() => createVariationPreview(score, 0, range, 'transpose', { ...settings, transpose: -1 }))
+      .toThrow(/目标音高 -1 超出 MIDI 音高范围/)
+    expect(score).toEqual(snapshot)
   })
 
   it('rejects empty tracks and ranges without overlapping notes', () => {
@@ -244,5 +256,19 @@ describe('section variation validation', () => {
     { pitch: 60, start: 7.5, duration: 1, velocity: 80 },
   ])('rejects invalid or out-of-selection replacement %j', invalidNote => {
     expect(() => applyVariationPreview(scoreWithNotes(), 0, range, [invalidNote])).toThrow(/variation|selected range/i)
+  })
+})
+
+describe('full-track variation pitch range', () => {
+  it.each([
+    { pitch: 127, transpose: 1, target: 128 },
+    { pitch: 0, transpose: -1, target: -1 },
+  ])('rejects target pitch $target instead of clipping', ({ pitch, transpose, target }) => {
+    const score = scoreWithNotes([{ pitch, start: 0, duration: 1, velocity: 90 }])
+    const snapshot = structuredClone(score)
+
+    expect(() => createVariations(score, 0, { ...settings, transpose }))
+      .toThrow(new RegExp(`目标音高 ${target} 超出 MIDI 音高范围`))
+    expect(score).toEqual(snapshot)
   })
 })

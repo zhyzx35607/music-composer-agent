@@ -145,7 +145,12 @@ const VariationsPanel = forwardRef<VariationsPanelHandle, Props>(function Variat
       setError('')
       stop()
     } catch (cause) {
-      setError(cause instanceof Error && cause.message === 'Choose a track that contains notes' ? '请选择包含音符的轨道。' : '无法生成变奏。')
+      stop()
+      setVariations([])
+      setSelected('original')
+      setError(cause instanceof Error && cause.message.includes('超出 MIDI 音高范围')
+        ? `${cause.message}，请调整半音数后重试。`
+        : cause instanceof Error && cause.message === 'Choose a track that contains notes' ? '请选择包含音符的轨道。' : '无法生成变奏。')
     }
   }
 

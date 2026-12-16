@@ -50,6 +50,14 @@ function validateSettings(settings: VariationSettings): void {
   }
 }
 
+function assertTransposedPitches(notes: Note[], semitones: number): void {
+  const overflow = notes.find(note => note.pitch + semitones < 0 || note.pitch + semitones > 127)
+  if (overflow) {
+    const targetPitch = overflow.pitch + semitones
+    throw new Error(`移调后音符目标音高 ${targetPitch} 超出 MIDI 音高范围（0–127）`)
+  }
+}
+
 export function createVariationPreview(
   score: Score,
   trackIndex: number,
@@ -65,6 +73,7 @@ export function createVariationPreview(
 
   const selected = track.notes.filter(note => note.start < range.endBeat && note.start + note.duration > range.startBeat)
   if (!selected.length) throw new Error('Choose a range that contains notes')
+  if (id === 'transpose') assertTransposedPitches(selected, settings.transpose)
 
   return selected
     .map(note => {
@@ -74,7 +83,7 @@ export function createVariationPreview(
         ? { ...note, start, duration: end - start }
         : note
       if (id === 'transpose') {
-        return { ...clipped, pitch: Math.max(0, Math.min(127, note.pitch + settings.transpose)) }
+        return { ...clipped, pitch: note.pitch + settings.transpose }
       }
       if (id === 'swing') {
         const beatFraction = start - Math.floor(start)
@@ -127,6 +136,8 @@ export function applyVariationPreview(
 export function createVariations(original: Score, trackIndex: number, settings: VariationSettings): MelodyVariation[] {
   const track = original.tracks[trackIndex]
   if (!track || !track.notes.length) throw new Error('Choose a track that contains notes')
+  validateSettings(settings)
+  assertTransposedPitches(track.notes, settings.transpose)
   const make = (id: MelodyVariation['id'], name: string, change: string, update: (score: Score) => void) => {
     const score = copy(original)
     update(score)
@@ -140,7 +151,7 @@ export function createVariations(original: Score, trackIndex: number, settings: 
   return [
     make('transpose', 'Transposed', `${semitones >= 0 ? '+' : ''}${semitones} semitones`, score => {
       score.tracks[trackIndex].notes = score.tracks[trackIndex].notes.map(note => ({
-        ...note, pitch: Math.max(0, Math.min(127, note.pitch + semitones)),
+        ...note, pitch: note.pitch + semitones,
       }))
     }),
     make('swing', 'Swing', `${swingPercent}% swing on offbeat eighth notes`, score => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, Download, Headphones, Pause, Sparkles } from 'lucide-react'
 import { barRangeToBeats, totalBarsFor } from './barLoop'
-import { measureBeats, type Note, type Score } from './score'
+import { measureBeats, pitchName, type Note, type Score } from './score'
 import { buildSectionExcerpt } from './songSections'
 import { applyVariationPreview, createVariationPreview, type BeatRange, type VariationId, type VariationSettings } from './variations'
 
@@ -18,7 +18,13 @@ interface Candidate {
   id: VariationId
   name: string
   change: string
-  notes: Note[]
+  notes: Note[] | null
+}
+
+interface PitchOverflow {
+  noteNumber: number
+  sourcePitch: number
+  targetPitch: number
 }
 
 interface GeneratedPreview {
@@ -88,6 +94,15 @@ export default function SectionVariationPanel({ score, trackIndex, onTrackChange
   const validRange = start >= 1 && end >= start && end <= totalBars
   const range = validRange ? barRangeToBeats({ startBar: start, endBar: end }, beatsPerBar, score.total_beats) : null
   const track = score.tracks[trackIndex]
+  const pitchOverflows: PitchOverflow[] = range && track && Number.isInteger(semitones)
+    ? track.notes.flatMap((note, index) => {
+      if (note.start >= range.endBeat || note.start + note.duration <= range.startBeat) return []
+      const targetPitch = note.pitch + semitones
+      return targetPitch < 0 || targetPitch > 127
+        ? [{ noteNumber: index + 1, sourcePitch: note.pitch, targetPitch }]
+        : []
+    })
+    : []
   const selectedNoteCount = range ? track?.notes.filter(note => note.start < range.endBeat && note.start + note.duration > range.startBeat).length ?? 0 : 0
   const validationError = !track || !track.notes.length ? '请选择一条包含音符的有音高轨道。'
     : track.is_drum ? '鼓轨不支持段落变奏，请选择有音高的轨道。'
@@ -106,7 +121,7 @@ export default function SectionVariationPanel({ score, trackIndex, onTrackChange
     try {
       const settings: VariationSettings = { transpose: semitones, swing: swingPercent, simplifyGrid: grid }
       const candidates: Candidate[] = [
-        { id: 'transpose', name: '移调候选', change: `${semitones >= 0 ? '+' : ''}${semitones} 个半音`, notes: createVariationPreview(score, trackIndex, range, 'transpose', settings) },
+        { id: 'transpose', name: '移调候选', change: `${semitones >= 0 ? '+' : ''}${semitones} 个半音`, notes: pitchOverflows.length ? null : createVariationPreview(score, trackIndex, range, 'transpose', settings) },
         { id: 'swing', name: '摇摆候选', change: `${swingPercent}% 弱拍摇摆`, notes: createVariationPreview(score, trackIndex, range, 'swing', settings) },
         { id: 'simplify', name: '简化候选', change: `${grid === 0.25 ? '1/16' : grid === 0.5 ? '1/8' : '1/4'} 节奏网格`, notes: createVariationPreview(score, trackIndex, range, 'simplify', settings) },
       ]
@@ -130,9 +145,10 @@ export default function SectionVariationPanel({ score, trackIndex, onTrackChange
     cancelPreview.current = onPreview(previewScore(score, trackIndex, current.range, activeNotes))
   }
   const apply = () => {
-    if (!current || !selectedCandidate) return
+    if (!current || !selectedCandidate?.notes) return
+    const notes = selectedCandidate.notes
     try {
-      const next = applyVariationPreview(score, trackIndex, current.range, selectedCandidate.notes)
+      const next = applyVariationPreview(score, trackIndex, current.range, notes)
       invalidate()
       onApply(next)
     } catch {
@@ -142,7 +158,7 @@ export default function SectionVariationPanel({ score, trackIndex, onTrackChange
   const exportSection = () => {
     if (!current || !activeNotes?.length) return
     try {
-      const variedScore = selectedCandidate
+      const variedScore = selectedCandidate?.notes
         ? applyVariationPreview(score, trackIndex, current.range, selectedCandidate.notes)
         : score
       onExport(buildSectionExcerpt(variedScore, {
@@ -189,6 +205,10 @@ export default function SectionVariationPanel({ score, trackIndex, onTrackChange
         </select>
       </label>
     </div>
+    {pitchOverflows.length > 0 && <div data-testid="section-variation-pitch-overflow" role="alert" className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+      <p>所选移调会超出 MIDI 音高范围（0–127），移调候选不可试听、应用或导出：</p>
+      <ul className="mt-1 list-inside list-disc">{pitchOverflows.map(note => <li key={`${note.noteNumber}-${note.sourcePitch}`}>音符 {note.noteNumber}：{pitchName(note.sourcePitch)}（{note.sourcePitch}）→ {note.targetPitch}</li>)}</ul>
+    </div>}
     <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
       <p className="text-[11px] text-slate-500">作品共 {totalBars} 小节 · 选区内 {selectedNoteCount} 个音符。跨界音符只变换选区内部分，选区外部分保留。</p>
       <button type="button" data-testid="section-variation-generate" className="tool" disabled={!!validationError} onClick={generate}><Sparkles size={14} />生成 3 个段落变奏</button>
@@ -203,15 +223,15 @@ export default function SectionVariationPanel({ score, trackIndex, onTrackChange
         </button>
         {current.candidates.map(candidate => <button key={candidate.id} type="button" aria-label={`段落${candidate.name}`} data-testid={`section-variation-${candidate.id}-candidate`} aria-pressed={selected === candidate.id} onClick={() => select(candidate.id)}
           className={`rounded-xl border p-3 text-left text-xs ${selected === candidate.id ? 'border-violet-400 bg-violet-50 text-violet-800' : 'border-slate-200 text-slate-600'}`}>
-          <b className="block">{candidate.name}</b><span className="mt-1 block text-[11px]">{candidate.change}</span>
+          <b className="block">{candidate.name}</b><span className="mt-1 block text-[11px]">{candidate.notes ? candidate.change : `${candidate.change} · 音高越界`}</span>
         </button>)}
       </div>
-      <p data-testid="section-variation-status" className="mt-3 text-xs text-slate-600" aria-live="polite">当前选择：{selectedCandidate?.name ?? '原段落'} · {activeNotes?.length ?? 0} 个音符 · 尚未应用。试听仅播放“{track.name}”第 {start}–{end} 小节。</p>
+      <p data-testid="section-variation-status" className="mt-3 text-xs text-slate-600" aria-live="polite">当前选择：{selectedCandidate?.name ?? '原段落'} · {selectedCandidate && !selectedCandidate.notes ? '音高越界，无法试听、应用或导出' : `${activeNotes?.length ?? 0} 个音符 · 尚未应用`}。试听仅播放“{track.name}”第 {start}–{end} 小节。</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" data-testid="section-variation-preview" className="tool" onClick={play}><Headphones size={14} />试听所选段落</button>
+        <button type="button" data-testid="section-variation-preview" className="tool" disabled={!activeNotes?.length} onClick={play}><Headphones size={14} />试听所选段落</button>
         <button type="button" data-testid="section-variation-stop" className="tool" onClick={stopPreview}><Pause size={14} />停止段落试听</button>
-        <button type="button" data-testid="section-variation-apply" className="tool" disabled={!selectedCandidate} onClick={apply}><Check size={14} />确认应用段落变奏</button>
-        <button type="button" data-testid="section-variation-export" className="tool" onClick={exportSection}><Download size={14} />导出所选段落 MIDI</button>
+        <button type="button" data-testid="section-variation-apply" className="tool" disabled={!selectedCandidate?.notes?.length} onClick={apply}><Check size={14} />确认应用段落变奏</button>
+        <button type="button" data-testid="section-variation-export" className="tool" disabled={!activeNotes?.length} onClick={exportSection}><Download size={14} />导出所选段落 MIDI</button>
       </div>
       <p className="mt-2 text-[11px] text-slate-500">导出的 MIDI 包含所选范围内全部轨道，并仅将当前候选应用到所选轨道；导出不会修改作品。确认应用后仅替换所选轨道的所选小节，可撤销，并请点击“保存作品”保存修改。</p>
     </div> : <p data-testid="section-variation-empty" className="mt-3 text-[11px] text-slate-400">尚无有效候选。作品、轨道、范围或设置改变后，需要重新生成。</p>}

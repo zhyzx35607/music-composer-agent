@@ -153,6 +153,33 @@ describe('段落变奏面板', () => {
     expect(screen.getByText(/跨界音符只变换选区内部分，选区外部分保留/)).toBeInTheDocument()
   })
 
+  it('blocks an out-of-range transpose while keeping other candidates usable', () => {
+    const score = scoreWithNotes([
+      { pitch: 127, start: 0, duration: 0.5, velocity: 80 },
+      { pitch: 60, start: 4, duration: 0.5, velocity: 81 },
+    ])
+    const actions = callbacks()
+    render(<SectionVariationPanel score={score} trackIndex={0} {...actions} />)
+
+    expect(screen.getByTestId('section-variation-pitch-overflow')).toHaveTextContent('音符 1：G9（127）→ 129')
+    fireEvent.click(screen.getByTestId('section-variation-generate'))
+
+    expect(screen.getByTestId('section-variation-preview')).toBeDisabled()
+    expect(screen.getByTestId('section-variation-apply')).toBeDisabled()
+    expect(screen.getByTestId('section-variation-export')).toBeDisabled()
+    expect(screen.getByTestId('section-variation-status')).toHaveTextContent('音高越界，无法试听、应用或导出')
+
+    fireEvent.click(screen.getByTestId('section-variation-swing-candidate'))
+    expect(screen.getByTestId('section-variation-preview')).toBeEnabled()
+    expect(screen.getByTestId('section-variation-apply')).toBeEnabled()
+    expect(screen.getByTestId('section-variation-export')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('section-variation-preview'))
+    fireEvent.click(screen.getByTestId('section-variation-export'))
+
+    expect(actions.onPreview).toHaveBeenCalledOnce()
+    expect(actions.onExport).toHaveBeenCalledOnce()
+  })
+
   it('invalidates candidates when settings or the source score change', () => {
     const score = scoreWithNotes([{ pitch: 60, start: 0, duration: 0.5, velocity: 80 }])
     const actions = callbacks()
