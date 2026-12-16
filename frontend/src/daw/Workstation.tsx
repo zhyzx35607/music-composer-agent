@@ -17,6 +17,7 @@ import RhythmPatternsPanel from './RhythmPatternsPanel'
 import RangeTransposePanel from './RangeTransposePanel'
 import WorkTransposePanel from './WorkTransposePanel'
 import PracticeExcerptPanel from './PracticeExcerptPanel'
+import DraftsPanel from './DraftsPanel'
 import ChordSuggestionsPanel from './ChordSuggestionsPanel'
 import { buildSuggestedChordTrack, type ChordSuggestion } from './chordSuggestions'
 import { applyRhythmPattern, loadRhythmPatterns, saveRhythmPattern, type RhythmPattern } from './rhythmPatterns'
@@ -39,6 +40,7 @@ import { audioPreviewTrackMix, buildAudioPreviewScore, hasNonEmptyAccompaniment,
 import { clamp, demoScore, editNote, measureBeats, parseScore, pitchName, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
 import { DRUM_KEYS, type TapEvent } from './tapRhythm'
 import { buildNumberedScore, numberedScoreHtml, NUMBERED_SCORE_TONICS, PRINT_PAGE_SIZES, renderNumberedScoreSvg, renderNumberedScoreSvgDocument } from './numberedScore'
+import type { WorkstationDraft } from './drafts'
 
 const snapOptions = [[0.25, '1/16'], [0.5, '1/8'], [1, '1/4'], [1 / 3, '三连音']] as const
 const voiceOptions: Voice[] = ['piano', 'electric', 'strings', 'bass', 'drums']
@@ -816,6 +818,42 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       setError('')
     } catch (cause) { setError(cause instanceof Error ? cause.message : '无法重新打开作品。') }
   }
+  const openDraft = (draft: WorkstationDraft) => {
+    try {
+      const next = withTiming(parseScore(draft.score))
+      const nextChordConfig = parseChordAccompanimentConfig(draft.parameters.chordConfig, next)
+      const nextArrangement = parseArrangement(draft.parameters.arrangement, next)
+      const nextTrack = Number.isInteger(draft.parameters.trackIndex) && draft.parameters.trackIndex >= 0 &&
+        draft.parameters.trackIndex < next.tracks.length ? draft.parameters.trackIndex : firstMelodyTrack(next)
+      stop()
+      editSession.current = null
+      setPast([])
+      setFuture([])
+      setScore(next)
+      setChordConfig(nextChordConfig)
+      setArrangement(nextArrangement)
+      setTrackMix(normalizeTrackMixSettings(next, draft.parameters.trackMix))
+      setTrackIndex(nextTrack)
+      setChordSourceTrackIndex(firstMelodyTrack(next))
+      setPosition(0)
+      setBarLoopRange({ startBar: 1, endBar: totalBarsFor(next.total_beats, measureBeats(next.time_signature)) })
+      setBarLoopEnabled(false)
+      setBarLoopWraps(0)
+      setReport(null)
+      setSelection(null)
+      setSelectedRevision(null)
+      setNumberedTrackIndex(firstMelodyTrack(next))
+      setNumberedTonic(tonicFor(next))
+      setNumberedTitle('')
+      setNumberedPreviewReady(false)
+      setPendingMidiScore(null)
+      setVariationsSourceVersion(version => version + 1)
+      setError('')
+      notify(`已打开草稿“${draft.title}”；原“保存作品”内容未被覆盖`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法打开草稿。')
+    }
+  }
   const exportSectionMarkers = () => {
     const beatsPerBar = measureBeats(score.time_signature)
     const ranges = score.section_markers.map(marker => {
@@ -1111,6 +1149,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           <button className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => void saveRevision()}><Save className="mr-1 inline" size={14} />保存版本</button>
         </div>
       </header>
+      <DraftsPanel score={score} parameters={{ chordConfig, arrangement, trackMix, trackIndex }}
+        onOpenDraft={openDraft} onNotify={notify} />
       <div ref={practiceExcerptRef}>
         <PracticeExcerptPanel score={score}
           onPreview={target => { setPosition(0); void playScore(target, 0, defaultMixFor(target)) }}
