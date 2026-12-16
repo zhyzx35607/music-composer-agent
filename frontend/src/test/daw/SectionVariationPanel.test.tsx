@@ -16,6 +16,7 @@ function callbacks() {
     onTrackChange: vi.fn(),
     onPreview: vi.fn(() => vi.fn()),
     onApply: vi.fn(),
+    onExport: vi.fn(),
   }
 }
 
@@ -82,6 +83,48 @@ describe('段落变奏面板', () => {
     ])
     expect(applied.tracks.slice(1)).toEqual(otherTracks)
     expect(score.tracks[0]).toEqual(originalTrack)
+  })
+
+  it('exports the selected excerpt with the chosen variation and every track', () => {
+    const score = scoreWithNotes([
+      { pitch: 60, start: 0, duration: 0.5, velocity: 80 },
+      { pitch: 62, start: 3.5, duration: 2, velocity: 81 },
+      { pitch: 64, start: 4.25, duration: 0.5, velocity: 82 },
+      { pitch: 67, start: 8.5, duration: 0.5, velocity: 83 },
+    ])
+    score.tracks[1] = { ...score.tracks[1], notes: [
+      { pitch: 48, start: 2, duration: 1, velocity: 70 },
+      { pitch: 50, start: 5, duration: 1, velocity: 71 },
+      { pitch: 52, start: 8, duration: 1, velocity: 72 },
+    ] }
+    const original = structuredClone(score)
+    const actions = callbacks()
+    render(<SectionVariationPanel score={score} trackIndex={0} {...actions} />)
+
+    fireEvent.change(screen.getByLabelText('段落变奏起始小节'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('段落变奏结束小节'), { target: { value: '2' } })
+    fireEvent.click(screen.getByTestId('section-variation-generate'))
+    fireEvent.click(screen.getByTestId('section-variation-export'))
+
+    expect(actions.onExport).toHaveBeenCalledOnce()
+    const excerpt = actions.onExport.mock.calls[0][0]
+    expect(excerpt.total_beats).toBe(4)
+    expect(excerpt.tracks).toHaveLength(score.tracks.length)
+    expect(excerpt.tracks[0].notes).toEqual([
+      { pitch: 64, start: 0, duration: 1.5, velocity: 81 },
+      { pitch: 66, start: 0.25, duration: 0.5, velocity: 82 },
+    ])
+    expect(excerpt.tracks[1].notes).toEqual([{ pitch: 50, start: 1, duration: 1, velocity: 71 }])
+    expect(excerpt.section_markers).toEqual([])
+
+    fireEvent.click(screen.getByTestId('section-variation-original'))
+    fireEvent.click(screen.getByTestId('section-variation-export'))
+    const originalExcerpt = actions.onExport.mock.calls[1][0]
+    expect(originalExcerpt.tracks[0].notes).toEqual([
+      { pitch: 62, start: 0, duration: 1.5, velocity: 81 },
+      { pitch: 64, start: 0.25, duration: 0.5, velocity: 82 },
+    ])
+    expect(score).toEqual(original)
   })
 
   it('cancels only the playback returned by its own audition', () => {

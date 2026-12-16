@@ -837,6 +837,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     const excerpt = buildSectionExcerpt(score, marker)
     saveBlob(new Blob([encodeMidi(excerpt)], { type: 'audio/midi' }), `${filename(excerpt.title)}.mid`)
   }
+  const exportSectionVariationMidi = (excerpt: Score) => {
+    saveBlob(new Blob([encodeMidi(excerpt)], { type: 'audio/midi' }), `${filename(excerpt.title)}.mid`)
+  }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
   const exportAccompanimentMidi = () => {
@@ -1170,7 +1173,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
               if (playbackRequest.current === request) { stop(); setPosition(0) }
             }
           }}
-          onApply={next => { stop(); commit(next); setPosition(0); notify('段落变奏已应用，可撤销；请点击“保存作品”保存修改') }} />
+          onApply={next => { stop(); commit(next); setPosition(0); notify('段落变奏已应用，可撤销；请点击“保存作品”保存修改') }}
+          onExport={exportSectionVariationMidi} />
       </div>
       <div ref={variationsRef}>
         <VariationsPanel key={variationsSourceVersion} ref={variationsImportRef} initialScore={score} onImported={(loaded, index) => {

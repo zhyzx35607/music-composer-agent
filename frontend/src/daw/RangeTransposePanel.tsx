@@ -47,7 +47,7 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
   return <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="range-transpose-title">
     <div className="mb-4">
       <h2 id="range-transpose-title" className="text-sm font-semibold">音轨移调与对比试听</h2>
-      <p className="mt-1 text-[11px] text-slate-500">选择一条有音高轨道或全部有音高轨道，按半音或八度调整，先试听原版与移调版，再另存为独立版本。</p>
+      <p className="mt-1 text-[11px] text-slate-500">选择有音高轨道，设置目标音域与移调量，试听后另存或导出 MIDI。</p>
     </div>
     <div className="grid gap-4 xl:grid-cols-[1fr_1fr_1.15fr]">
       <label className="block text-xs text-slate-600">移调有音高轨道

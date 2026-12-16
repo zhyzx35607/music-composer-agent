@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Headphones, Pause, Sparkles } from 'lucide-react'
+import { Check, Download, Headphones, Pause, Sparkles } from 'lucide-react'
 import { barRangeToBeats, totalBarsFor } from './barLoop'
 import { measureBeats, type Note, type Score } from './score'
+import { buildSectionExcerpt } from './songSections'
 import { applyVariationPreview, createVariationPreview, type BeatRange, type VariationId, type VariationSettings } from './variations'
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
   onTrackChange: (index: number) => void
   onPreview: (score: Score) => () => void
   onApply: (score: Score) => void
+  onExport: (score: Score) => void
 }
 
 interface Candidate {
@@ -41,7 +43,7 @@ function previewScore(source: Score, trackIndex: number, range: BeatRange, notes
   return result
 }
 
-export default function SectionVariationPanel({ score, trackIndex, onTrackChange, onPreview, onApply }: Props) {
+export default function SectionVariationPanel({ score, trackIndex, onTrackChange, onPreview, onApply, onExport }: Props) {
   const beatsPerBar = measureBeats(score.time_signature)
   const totalBars = totalBarsFor(score.total_beats, beatsPerBar)
   const [startBar, setStartBar] = useState('1')
@@ -137,6 +139,23 @@ export default function SectionVariationPanel({ score, trackIndex, onTrackChange
       setError('无法应用段落变奏，请重新生成候选。')
     }
   }
+  const exportSection = () => {
+    if (!current || !activeNotes?.length) return
+    try {
+      const variedScore = selectedCandidate
+        ? applyVariationPreview(score, trackIndex, current.range, selectedCandidate.notes)
+        : score
+      onExport(buildSectionExcerpt(variedScore, {
+        id: 'section-variation-export',
+        name: `${track.name} 第${start}–${end}小节`,
+        startBeat: current.range.startBeat,
+        endBeat: current.range.endBeat,
+      }))
+      setError('')
+    } catch {
+      setError('无法导出所选段落，请重新生成候选。')
+    }
+  }
   const inputClass = 'mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 outline-none focus:border-violet-400'
 
   return <section data-testid="section-variation-panel" className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm" aria-labelledby="section-variation-heading">
@@ -192,8 +211,9 @@ export default function SectionVariationPanel({ score, trackIndex, onTrackChange
         <button type="button" data-testid="section-variation-preview" className="tool" onClick={play}><Headphones size={14} />试听所选段落</button>
         <button type="button" data-testid="section-variation-stop" className="tool" onClick={stopPreview}><Pause size={14} />停止段落试听</button>
         <button type="button" data-testid="section-variation-apply" className="tool" disabled={!selectedCandidate} onClick={apply}><Check size={14} />确认应用段落变奏</button>
+        <button type="button" data-testid="section-variation-export" className="tool" onClick={exportSection}><Download size={14} />导出所选段落 MIDI</button>
       </div>
-      <p className="mt-2 text-[11px] text-slate-500">确认后仅替换所选轨道的所选小节，可撤销。应用后请点击“保存作品”保存修改。</p>
+      <p className="mt-2 text-[11px] text-slate-500">导出的 MIDI 包含所选范围内全部轨道，并仅将当前候选应用到所选轨道；导出不会修改作品。确认应用后仅替换所选轨道的所选小节，可撤销，并请点击“保存作品”保存修改。</p>
     </div> : <p data-testid="section-variation-empty" className="mt-3 text-[11px] text-slate-400">尚无有效候选。作品、轨道、范围或设置改变后，需要重新生成。</p>}
   </section>
 }
