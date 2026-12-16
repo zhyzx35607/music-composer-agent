@@ -14,12 +14,14 @@ import SongSectionMarkersPanel from './SongSectionMarkersPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
 import RhythmPatternsPanel from './RhythmPatternsPanel'
+import HarmonyVariantsPanel from './HarmonyVariantsPanel'
 import RangeTransposePanel from './RangeTransposePanel'
 import WorkTransposePanel from './WorkTransposePanel'
 import PracticeExcerptPanel from './PracticeExcerptPanel'
 import DraftsPanel from './DraftsPanel'
 import ChordSuggestionsPanel from './ChordSuggestionsPanel'
 import { buildSuggestedChordTrack, type ChordSuggestion } from './chordSuggestions'
+import type { HarmonyVariant } from './harmonyVariants'
 import { applyRhythmPattern, loadRhythmPatterns, saveRhythmPattern, type RhythmPattern } from './rhythmPatterns'
 import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
@@ -71,7 +73,7 @@ const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSetti
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || '作品'
 type AudioFormat = 'wav' | 'mp3'
 type AudioExportRange = 'all' | 'range' | 'loop'
-type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig; sectionTranspositions: SectionTransposeState }
+type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig; sectionTranspositions: SectionTransposeState; trackIndex: number }
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -209,6 +211,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   playbackScoreRef.current = playbackScore
   const barLoopTotalBars = totalBarsFor(playbackScore.total_beats, measureBeats(playbackScore.time_signature))
   const boundedBarLoop = normalizeBarRange(barLoopRange.startBar, barLoopRange.endBar, barLoopTotalBars)
+  const harmonyVariantRange = barRangeToBeats(boundedBarLoop, measureBeats(score.time_signature), score.total_beats)
   const audioExportLoopBeats = barRangeToBeats(boundedBarLoop, measureBeats(playbackScore.time_signature), playbackScore.total_beats)
   const audioExportLoopStart = audioExportLoopBeats.startBeat * 60 / playbackScore.tempo_bpm
   const audioExportLoopEnd = audioExportLoopBeats.endBeat * 60 / playbackScore.tempo_bpm
@@ -296,7 +299,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       setSectionTranspositions(nextSectionTranspositions); setSelection(null)
       return
     }
-    setPast(values => [...values.slice(-99), { score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions) }])
+    setPast(values => [...values.slice(-99), { score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions), trackIndex }])
     setFuture([]); setScore(withTiming(next)); setChordConfig(nextChordConfig)
     setSectionTranspositions(nextSectionTranspositions); setSelection(null)
   }
@@ -353,7 +356,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setError('')
     notify('所选段落已恢复原音高')
   }
-  const beginEdit = () => { editSession.current ??= { score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions) } }
+  const beginEdit = () => { editSession.current ??= { score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions), trackIndex } }
   const endEdit = () => {
     const initial = editSession.current
     if (!initial) return
@@ -601,6 +604,53 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     void playScore(target, range.startBeat, trackMix,
       metronomeEnabled ? metronomeSettings : undefined, false)
   }
+  const previewHarmonyVariant = (notes: Note[]) => {
+    const sourceTrack = score.tracks[trackIndex]
+    const { startBeat, endBeat } = harmonyVariantRange
+    if (!sourceTrack || sourceTrack.is_drum || endBeat <= startBeat) throw new Error('请选择有效的旋律轨道和拍点范围')
+    const notesInRange = (sourceNotes: Note[]) => sourceNotes
+      .filter(note => note.start >= startBeat && note.start < endBeat)
+      .map(note => ({ ...note, duration: Math.min(note.duration, endBeat - note.start) }))
+    const previewScore: Score = {
+      ...score,
+      total_beats: endBeat,
+      duration_seconds: endBeat * 60 / score.tempo_bpm,
+      tracks: [
+        { ...sourceTrack, notes: notesInRange(sourceTrack.notes) },
+        { name: '和声试听', role: 'harmony', instrument: 'acoustic_grand_piano',
+          channel: 0, program: 0, is_drum: false, notes: notesInRange(notes) },
+      ],
+      midi_source: undefined,
+    }
+    setPosition(startBeat * 60 / score.tempo_bpm)
+    void playScore(previewScore, startBeat, normalizeTrackMixSettings(previewScore, emptyTrackMixSettings()),
+      metronomeEnabled ? metronomeSettings : undefined, false, undefined, false)
+  }
+  const applyHarmonyVariant = (variant: HarmonyVariant) => {
+    if (score.tracks.length >= 32) throw new Error('作品已达到 32 条轨道上限，无法添加和声变体。')
+    const channel = Array.from({ length: 16 }, (_, index) => index)
+      .find(index => index !== 9 && !score.tracks.some(track => track.channel === index))
+    if (channel === undefined) throw new Error('所有旋律 MIDI 通道均已占用，请先释放一个通道。')
+    const track = {
+      name: `和声变体 · ${variant.label}`,
+      role: 'harmony',
+      instrument: 'acoustic_grand_piano',
+      channel,
+      program: 0,
+      is_drum: false,
+      notes: copy(variant.notes)
+        .filter(note => note.start >= harmonyVariantRange.startBeat && note.start < harmonyVariantRange.endBeat)
+        .map(note => ({ ...note, duration: Math.min(note.duration, harmonyVariantRange.endBeat - note.start) }))
+        .sort((left, right) => left.start - right.start),
+    }
+    stop()
+    const next = withTiming({ ...copy(score), tracks: [...copy(score.tracks), track], midi_source: undefined })
+    commit(next)
+    setTrackMix(normalizeTrackMixSettings(next, trackMix))
+    setTrackIndex(next.tracks.length - 1)
+    setPosition(0)
+    notify('和声变体已添加为独立音轨')
+  }
   const generateChordTrack = (track: Score['tracks'][number], preview: boolean) => {
     stop()
     const tracks = copy(score.tracks)
@@ -738,20 +788,22 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const undo = () => {
     const value = past.at(-1)
     if (!value) return
-    setFuture(current => [{ score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions) }, ...current])
+    setFuture(current => [{ score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions), trackIndex }, ...current])
     setScore(copy(value.score))
     setChordConfig(copy(value.chordConfig))
     setSectionTranspositions(copy(value.sectionTranspositions))
+    setTrackIndex(Math.max(0, Math.min(value.trackIndex, value.score.tracks.length - 1)))
     setPast(current => current.slice(0, -1))
     setSelection(null)
   }
   const redo = () => {
     const value = future[0]
     if (!value) return
-    setPast(current => [...current, { score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions) }])
+    setPast(current => [...current, { score: copy(score), chordConfig: copy(chordConfig), sectionTranspositions: copy(sectionTranspositions), trackIndex }])
     setScore(copy(value.score))
     setChordConfig(copy(value.chordConfig))
     setSectionTranspositions(copy(value.sectionTranspositions))
+    setTrackIndex(Math.max(0, Math.min(value.trackIndex, value.score.tracks.length - 1)))
     setFuture(current => current.slice(1))
     setSelection(null)
   }
@@ -1411,6 +1463,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
               return track.notes.filter(note => note.start >= range.startBeat && note.start < range.endBeat).length
             }}
             onSave={saveRhythm} onApply={applyRhythm} onPreview={previewRhythmRange} />
+          <HarmonyVariantsPanel score={score} sourceTrackIndex={trackIndex}
+            startBeat={harmonyVariantRange.startBeat} endBeat={harmonyVariantRange.endBeat}
+            onPreview={previewHarmonyVariant} onApply={applyHarmonyVariant} />
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <div className="mb-1 flex items-center justify-between"><h2 className="flex items-center gap-2 text-sm font-semibold"><Activity size={15} className="text-violet-600" />理论分析评分</h2><button aria-label="导入理论分析报告" title="载入理论分析报告 JSON" className="text-slate-400 hover:text-violet-600" onClick={() => reportFile.current?.click()}><Upload size={14} /></button></div>
             <p className="mb-2 text-[10px] text-slate-400">本地分析 {report ? '· 已导入报告' : '· 浏览器分析'}</p><Radar values={metrics} />

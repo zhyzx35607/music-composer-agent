@@ -33,6 +33,18 @@ describe('score model and pitch grid', () => {
 
 describe('music_json import validation', () => {
   it('round-trips the canonical v1 schema', () => { expect(parseScore(initial)).toEqual(initial) })
+  it('preserves the harmony role and chord notes when parsing a score', () => {
+    const source = clone(initial)
+    source.tracks[1].notes = [
+      { pitch: 60, start: 0, duration: 2, velocity: 72 },
+      { pitch: 64, start: 0, duration: 2, velocity: 72 },
+      { pitch: 67, start: 0, duration: 2, velocity: 72 },
+    ]
+
+    const parsed = parseScore(JSON.parse(JSON.stringify(source)))
+
+    expect(parsed.tracks.find(track => track.role === 'harmony')?.notes).toEqual(source.tracks[1].notes)
+  })
   it('rejects an unsupported schema version', () => { expect(() => parseScore({ ...initial, version: '2' })).toThrow(/version/) })
   it('rejects unreasonable tempo', () => { expect(() => parseScore({ ...initial, tempo_bpm: 300 })).toThrow(/tempo/) })
   it('rejects invalid note pitch', () => { const raw = clone(initial); raw.tracks[0].notes[0].pitch = 140; expect(() => parseScore(raw)).toThrow(/pitch/) })
@@ -58,6 +70,21 @@ describe('MIDI and offline synthesis helpers', () => {
   it('rejects negative MIDI delta times', () => { expect(() => variableLength(-1)).toThrow() })
   it('writes a format-1 standard MIDI header and all parts', () => { const midi = encodeMidi(initial); expect(String.fromCharCode(...midi.slice(0, 4))).toBe('MThd'); expect(midi[11]).toBe(5); expect(String.fromCharCode(...midi.slice(14, 18))).toBe('MTrk') })
   it('encodes MIDI meter events', () => { const score = { ...initial, time_signature: '6/8' }; const midi = encodeMidi(score); expect(midi).toContain(88) })
+  it('round-trips notes from a harmony-role track through MIDI', () => {
+    const source = clone(initial)
+    const harmony = source.tracks[1]
+    harmony.notes = [
+      { pitch: 60, start: 0, duration: 1.5, velocity: 72 },
+      { pitch: 64, start: 0, duration: 1.5, velocity: 72 },
+      { pitch: 67, start: 0, duration: 1.5, velocity: 72 },
+    ]
+    source.tracks = [harmony]
+
+    const imported = parseMidi(encodeMidi(source).buffer as ArrayBuffer)
+
+    expect(imported.tracks[0].name).toBe('Keys')
+    expect(imported.tracks[0].notes).toEqual(harmony.notes)
+  })
   it('restores the generated drum marker without mistaking a same-name user track', () => {
     const userTrack = { ...clone(initial.tracks[3]), name: DRUM_ACCOMPANIMENT_TRACK }
     const score = withDrumAccompaniment({ ...clone(initial), tracks: [clone(initial.tracks[0]), userTrack] }, defaultDrumAccompaniment(initial))
