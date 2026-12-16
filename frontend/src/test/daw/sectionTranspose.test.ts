@@ -29,7 +29,7 @@ describe('乐段移调', () => {
     expect(result.score.key).toBe(source.key)
     expect(result.score.chord_progression).toBe(source.chord_progression)
     expect(source).toEqual(original)
-    expect(result.originalPitches.notes).toEqual([
+    expect(result.originalPitches.notes.map(({ trackIndex, noteIndex, pitch }) => ({ trackIndex, noteIndex, pitch }))).toEqual([
       { trackIndex: 0, noteIndex: 1, pitch: 60 },
       { trackIndex: 0, noteIndex: 2, pitch: 64 },
     ])
@@ -78,6 +78,32 @@ describe('乐段移调', () => {
     ])
     expect(moved.score.tracks[0].notes[0].pitch).toBe(57)
     expect(restoreSectionPitches(source, { notes: [] })).toBe(source)
+  })
+
+  it('多次移调后按累计半音数恢复首次移调前音高', () => {
+    const source = demoScore()
+    source.tracks = source.tracks.map(track => ({ ...track, notes: [] }))
+    source.tracks[0].notes = [{ pitch: 60, start: 1, duration: 1, velocity: 90 }]
+
+    const first = transposeSection(source, 0, 4, 2)
+    const second = transposeSection(first.score, 0, 4, 3)
+    const restored = restoreSectionPitches(second.score, first.originalPitches, 5)
+
+    expect(second.score.tracks[0].notes[0].pitch).toBe(65)
+    expect(restored.tracks[0].notes[0].pitch).toBe(60)
+  })
+
+  it('轨道顺序改变后按身份恢复，不把音高写入错误轨道', () => {
+    const source = demoScore()
+    source.tracks = source.tracks.map(track => ({ ...track, notes: [] }))
+    source.tracks[0].notes = [{ pitch: 60, start: 1, duration: 1, velocity: 90 }]
+
+    const moved = transposeSection(source, 0, 4, 2)
+    const reordered = { ...moved.score, tracks: [moved.score.tracks[1], moved.score.tracks[0], ...moved.score.tracks.slice(2)] }
+    const restored = restoreSectionPitches(reordered, moved.originalPitches, 2)
+
+    expect(restored.tracks[0].notes).toEqual([])
+    expect(restored.tracks[1].notes[0].pitch).toBe(60)
   })
 
   it('验证乐段范围及半音偏移', () => {

@@ -1,5 +1,6 @@
 import { CHORD_KEYS, type ChordAccompanimentConfig } from './accompaniment'
 import { parseArrangement, type SongArrangement } from './sectionArranger'
+import { parseSectionTranspositions, type SectionTransposeState } from './sectionTranspose'
 import { parseScore, type Score } from './score'
 import type { TrackMixSettings } from './trackMix'
 
@@ -13,6 +14,7 @@ export type WorkstationDraft = {
     arrangement: SongArrangement
     trackMix: TrackMixSettings
     trackIndex: number
+    sectionTranspositions: SectionTransposeState
   }
 }
 
@@ -79,6 +81,7 @@ function parseDraft(value: unknown): WorkstationDraft | null {
         arrangement: parseArrangement(parameters.arrangement, score),
         trackMix,
         trackIndex: Number(parameters.trackIndex),
+        sectionTranspositions: parseSectionTranspositions(parameters.sectionTranspositions, score),
       },
     }
   } catch {

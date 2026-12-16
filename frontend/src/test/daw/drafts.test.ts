@@ -15,6 +15,7 @@ const emptyDraft = (title = 'Untitled'): Omit<WorkstationDraft, 'id' | 'savedAt'
       arrangement: emptyArrangement(),
       trackMix: [],
       trackIndex: 0,
+      sectionTranspositions: {},
     },
   }
 }
@@ -48,6 +49,31 @@ describe('workstation drafts', () => {
 
     expect(saved.score.tracks.every(track => track.notes.length === 0)).toBe(true)
     expect(loadDraft(saved.id)?.score).toEqual(saved.score)
+  })
+
+  it('persists section transpose snapshots for restore after reopening', () => {
+    const draft = emptyDraft('Transposed section')
+    draft.score.section_markers = [{ id: 'verse', name: 'Verse', startBeat: 0, endBeat: 4 }]
+    draft.score.tracks[0].notes = [{ pitch: 62, start: 1, duration: 1, velocity: 90 }]
+    draft.parameters.sectionTranspositions = {
+      verse: { semitones: 2, originalPitches: { notes: [{ trackIndex: 0, noteIndex: 0, pitch: 60 }] } },
+    }
+
+    const saved = saveDraft(draft)
+
+    expect(loadDraft(saved.id)?.parameters.sectionTranspositions).toEqual(saved.parameters.sectionTranspositions)
+  })
+
+  it('loads drafts saved before section transpose metadata was added', () => {
+    const saved = saveDraft(emptyDraft('Legacy draft'))
+    const key = Object.keys(localStorage)[0]
+    const stored = JSON.parse(localStorage.getItem(key)!) as Array<Record<string, unknown>>
+    const first = stored[0]
+    const parameters = first.parameters as Record<string, unknown>
+    delete parameters.sectionTranspositions
+    localStorage.setItem(key, JSON.stringify(stored))
+
+    expect(loadDraft(saved.id)?.parameters.sectionTranspositions).toEqual({})
   })
 
   it('deletes only the selected draft', () => {

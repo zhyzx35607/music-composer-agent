@@ -1,10 +1,28 @@
-import type { Score } from './score'
+import type { Score, Track } from './score'
 import { isDrumTrack } from './rangeTranspose'
+
+export interface SectionTrackIdentity {
+  name: string
+  role: string
+  instrument: string
+  channel: number
+  program: number
+  is_drum: boolean
+}
+
+export interface SectionNoteIdentity {
+  start: number
+  duration: number
+  velocity: number
+  transposedPitch: number
+}
 
 export interface OriginalSectionPitch {
   trackIndex: number
   noteIndex: number
   pitch: number
+  trackIdentity?: SectionTrackIdentity
+  noteIdentity?: SectionNoteIdentity
 }
 
 export interface SectionPitchSnapshot {
@@ -14,6 +32,111 @@ export interface SectionPitchSnapshot {
 export interface SectionTransposeResult {
   score: Score
   originalPitches: SectionPitchSnapshot
+}
+
+export interface SectionTransposeEntry {
+  originalPitches: SectionPitchSnapshot
+  semitones: number
+}
+
+export type SectionTransposeState = Record<string, SectionTransposeEntry>
+
+export interface ClearSectionTransposeResult {
+  score: Score
+  sectionTranspositions: SectionTransposeState
+}
+
+function trackIdentity(track: Track): SectionTrackIdentity {
+  return {
+    name: track.name,
+    role: track.role,
+    instrument: track.instrument,
+    channel: track.channel,
+    program: track.program,
+    is_drum: track.is_drum,
+  }
+}
+
+function isTrackIdentity(value: unknown): value is SectionTrackIdentity {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const item = value as Partial<SectionTrackIdentity>
+  return typeof item.name === 'string' && typeof item.role === 'string' &&
+    typeof item.instrument === 'string' && Number.isInteger(item.channel) &&
+    Number.isInteger(item.program) && typeof item.is_drum === 'boolean'
+}
+
+function isNoteIdentity(value: unknown): value is SectionNoteIdentity {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const item = value as Partial<SectionNoteIdentity>
+  return typeof item.start === 'number' && Number.isFinite(item.start) &&
+    typeof item.duration === 'number' && Number.isFinite(item.duration) &&
+    typeof item.velocity === 'number' && Number.isFinite(item.velocity) &&
+    Number.isInteger(item.transposedPitch) && (item.transposedPitch as number) >= 0 &&
+    (item.transposedPitch as number) <= 127
+}
+
+function sameTrackIdentity(left: Track, right: SectionTrackIdentity): boolean {
+  return left.name === right.name && left.role === right.role && left.instrument === right.instrument &&
+    left.channel === right.channel && left.program === right.program && left.is_drum === right.is_drum
+}
+
+function sameNoteLocation(note: Track['notes'][number], identity: SectionNoteIdentity): boolean {
+  return note.start === identity.start && note.duration === identity.duration && note.velocity === identity.velocity
+}
+
+export function parseSectionTranspositions(value: unknown, score: Score): SectionTransposeState {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  const markerIds = new Set(score.section_markers.map(marker => marker.id))
+  const parsed: SectionTransposeState = {}
+  for (const [markerId, entry] of Object.entries(value)) {
+    if (!markerIds.has(markerId) || typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+    const candidate = entry as { semitones?: unknown; originalPitches?: { notes?: unknown } }
+    if (!Number.isSafeInteger(candidate.semitones) || !Array.isArray(candidate.originalPitches?.notes)) continue
+    const notes: OriginalSectionPitch[] = []
+    for (const value of candidate.originalPitches.notes) {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) continue
+      const item = value as Partial<OriginalSectionPitch>
+      if (!Number.isInteger(item.trackIndex) || (item.trackIndex as number) < 0 ||
+          !Number.isInteger(item.noteIndex) || (item.noteIndex as number) < 0 ||
+          !Number.isInteger(item.pitch) || (item.pitch as number) < 0 || (item.pitch as number) > 127) continue
+
+      if (item.trackIdentity !== undefined || item.noteIdentity !== undefined) {
+        if (!isTrackIdentity(item.trackIdentity) || !isNoteIdentity(item.noteIdentity)) continue
+        if (!score.tracks.some(track => sameTrackIdentity(track, item.trackIdentity as SectionTrackIdentity)) &&
+            !score.tracks[item.trackIndex as number]) continue
+        notes.push({
+          trackIndex: item.trackIndex as number,
+          noteIndex: item.noteIndex as number,
+          pitch: item.pitch as number,
+          trackIdentity: { ...item.trackIdentity },
+          noteIdentity: { ...item.noteIdentity },
+        })
+        continue
+      }
+
+      const track = score.tracks[item.trackIndex as number]
+      const note = track?.notes[item.noteIndex as number]
+      const expectedPitch = (item.pitch as number) + (candidate.semitones as number)
+      if (!track || isDrumTrack(track) || !note || note.pitch !== expectedPitch) continue
+      notes.push({
+        trackIndex: item.trackIndex as number,
+        noteIndex: item.noteIndex as number,
+        pitch: item.pitch as number,
+        trackIdentity: trackIdentity(track),
+        noteIdentity: {
+          start: note.start,
+          duration: note.duration,
+          velocity: note.velocity,
+          transposedPitch: note.pitch,
+        },
+      })
+    }
+    parsed[markerId] = {
+      originalPitches: { notes },
+      semitones: candidate.semitones as number,
+    }
+  }
+  return parsed
 }
 
 /** 移调起音位于半开区间 [startBeat, endBeat) 内的音符，并记录原音高供还原。 */
@@ -44,7 +167,18 @@ export function transposeSection(
         if (pitch < 0 || pitch > 127) {
           throw new Error(`移调后音高超出 MIDI 音高范围（0–127），轨道 ${track.name} 的第 ${noteIndex + 1} 个音符无法移调。`)
         }
-        originalPitches.push({ trackIndex, noteIndex, pitch: note.pitch })
+        originalPitches.push({
+          trackIndex,
+          noteIndex,
+          pitch: note.pitch,
+          trackIdentity: trackIdentity(track),
+          noteIdentity: {
+            start: note.start,
+            duration: note.duration,
+            velocity: note.velocity,
+            transposedPitch: pitch,
+          },
+        })
         notes[noteIndex] = { ...note, pitch }
         changed = true
       })
@@ -62,19 +196,82 @@ export function transposeSection(
   return { score: nextScore, originalPitches: { notes: originalPitches } }
 }
 
+function findTrackIndex(score: Score, original: OriginalSectionPitch): number | null {
+  const hinted = score.tracks[original.trackIndex]
+  const identity = original.trackIdentity
+  if (identity) {
+    if (hinted && sameTrackIdentity(hinted, identity)) return original.trackIndex
+    const matches = score.tracks
+      .map((track, index) => ({ track, index }))
+      .filter(({ track }) => !isDrumTrack(track) && sameTrackIdentity(track, identity))
+    if (matches.length === 1) return matches[0].index
+    if (matches.length > 1 && original.noteIdentity) {
+      const matchingNotes = matches.filter(({ track }) => track.notes.some(note =>
+        note.pitch === original.noteIdentity?.transposedPitch && sameNoteLocation(note, original.noteIdentity)))
+      if (matchingNotes.length === 1) return matchingNotes[0].index
+    }
+    return null
+  }
+  return hinted && !isDrumTrack(hinted) ? original.trackIndex : null
+}
+
+function findNoteIndex(
+  track: Track,
+  original: OriginalSectionPitch,
+  expectedPitch: number,
+  reserved: Set<number>,
+): number | null {
+  const identityMatches = track.notes
+    .map((note, index) => ({ note, index }))
+    .filter(({ note, index }) => !reserved.has(index) && note.pitch === expectedPitch &&
+      Boolean(original.noteIdentity && sameNoteLocation(note, original.noteIdentity)))
+  if (identityMatches.length === 1) return identityMatches[0].index
+  if (identityMatches.length > 1) {
+    const nearest = identityMatches.toSorted((left, right) =>
+      Math.abs(left.index - original.noteIndex) - Math.abs(right.index - original.noteIndex))
+    if (Math.abs(nearest[0].index - original.noteIndex) < Math.abs(nearest[1].index - original.noteIndex)) {
+      return nearest[0].index
+    }
+  }
+
+  const hinted = track.notes[original.noteIndex]
+  if (hinted && !reserved.has(original.noteIndex) && hinted.pitch === expectedPitch) return original.noteIndex
+
+  const pitchMatches = track.notes
+    .map((note, index) => ({ note, index }))
+    .filter(({ note, index }) => !reserved.has(index) && note.pitch === expectedPitch)
+  return pitchMatches.length === 1 ? pitchMatches[0].index : null
+}
+
 /** 使用移调时记录的音高快照还原音符，保留当前时间、时值和力度。 */
-export function restoreSectionPitches(score: Score, snapshot: SectionPitchSnapshot): Score {
+export function restoreSectionPitches(
+  score: Score,
+  snapshot: SectionPitchSnapshot,
+  semitones?: number,
+): Score {
   if (!snapshot.notes.length) return score
 
   const restored = new Map<number, Score['tracks'][number]['notes']>()
+  const reserved = new Map<number, Set<number>>()
   for (const original of snapshot.notes) {
-    const track = score.tracks[original.trackIndex]
+    const trackIndex = findTrackIndex(score, original)
+    if (trackIndex === null) continue
+    const track = score.tracks[trackIndex]
     if (!track || isDrumTrack(track) || !Number.isInteger(original.pitch) || original.pitch < 0 || original.pitch > 127) continue
-    const notes = restored.get(original.trackIndex) ?? track.notes.slice()
-    const note = notes[original.noteIndex]
+    const expectedPitch = Number.isSafeInteger(semitones)
+      ? original.pitch + (semitones as number)
+      : original.noteIdentity?.transposedPitch ?? original.pitch
+    if (!Number.isInteger(expectedPitch) || expectedPitch < 0 || expectedPitch > 127) continue
+    const trackReserved = reserved.get(trackIndex) ?? new Set<number>()
+    const noteIndex = findNoteIndex(track, original, expectedPitch, trackReserved)
+    if (noteIndex === null) continue
+    trackReserved.add(noteIndex)
+    reserved.set(trackIndex, trackReserved)
+    const notes = restored.get(trackIndex) ?? track.notes.slice()
+    const note = notes[noteIndex]
     if (!note || note.pitch === original.pitch) continue
-    notes[original.noteIndex] = { ...note, pitch: original.pitch }
-    restored.set(original.trackIndex, notes)
+    notes[noteIndex] = { ...note, pitch: original.pitch }
+    restored.set(trackIndex, notes)
   }
 
   if (!restored.size) return score
@@ -84,5 +281,21 @@ export function restoreSectionPitches(score: Score, snapshot: SectionPitchSnapsh
       const notes = restored.get(index)
       return notes ? { ...track, notes } : track
     }),
+  }
+}
+
+export function restoreAndClearSectionTranspose(
+  score: Score,
+  sectionTranspositions: SectionTransposeState,
+  markerId: string,
+): ClearSectionTransposeResult {
+  const entry = sectionTranspositions[markerId]
+  const nextScore = entry
+    ? restoreSectionPitches(score, entry.originalPitches, entry.semitones)
+    : score
+  return {
+    score: nextScore,
+    sectionTranspositions: Object.fromEntries(Object.entries(sectionTranspositions)
+      .filter(([id]) => id !== markerId)),
   }
 }
