@@ -19,7 +19,55 @@ function callbacks() {
   }
 }
 
+const rhythmCases: { id: 'swing' | 'simplify'; expectedNotes: Note[] }[] = [
+  {
+    id: 'swing',
+    expectedNotes: [
+      { pitch: 60, start: 0.66, duration: 0.25, velocity: 80 },
+      { pitch: 64, start: 1.25, duration: 0.25, velocity: 82 },
+    ],
+  },
+  {
+    id: 'simplify',
+    expectedNotes: [
+      { pitch: 60, start: 0.5, duration: 0.5, velocity: 80 },
+      { pitch: 64, start: 1.5, duration: 0.5, velocity: 82 },
+    ],
+  },
+]
+
 describe('段落变奏面板', () => {
+  it.each(rhythmCases)('选择、试听并应用 $id 节奏候选', ({ id, expectedNotes }) => {
+    const selectedNotes: Note[] = [
+      { pitch: 60, start: 0.5, duration: 0.25, velocity: 80 },
+      { pitch: 64, start: 1.25, duration: 0.25, velocity: 82 },
+    ]
+    const outsideNote: Note = { pitch: 67, start: 20, duration: 0.5, velocity: 83 }
+    const score = scoreWithNotes([...selectedNotes, outsideNote])
+    const original = structuredClone(score)
+    const actions = callbacks()
+    render(<SectionVariationPanel score={score} trackIndex={0} {...actions} />)
+
+    fireEvent.click(screen.getByTestId('section-variation-generate'))
+    const candidate = screen.getByTestId(`section-variation-${id}-candidate`)
+    expect(candidate).toBeEnabled()
+    fireEvent.click(candidate)
+    expect(candidate).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByTestId('section-variation-preview'))
+
+    expect(actions.onPreview).toHaveBeenCalledOnce()
+    expect(actions.onPreview.mock.calls[0][0].tracks[0].notes).toEqual(expectedNotes)
+    expect(actions.onApply).not.toHaveBeenCalled()
+    expect(score).toEqual(original)
+
+    fireEvent.click(screen.getByTestId('section-variation-apply'))
+
+    expect(actions.onApply).toHaveBeenCalledOnce()
+    expect(actions.onApply.mock.calls[0][0].tracks[0].notes).toEqual([...expectedNotes, outsideNote])
+    expect(score).toEqual(original)
+  })
+
   it('isolates preview to the selected track and range without applying edits', () => {
     const score = scoreWithNotes([
       { pitch: 60, start: 0, duration: 0.5, velocity: 80 },

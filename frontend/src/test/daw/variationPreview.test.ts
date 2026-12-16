@@ -55,14 +55,21 @@ describe('section variation previews', () => {
 
   it('creates real swing and simplified rhythm changes within the range', () => {
     const score = scoreWithNotes()
+    const original = createVariationPreview(score, 0, range, 'transpose', { ...settings, transpose: 0 })
     const swung = createVariationPreview(score, 0, range, 'swing', settings)
     const simplified = createVariationPreview(score, 0, range, 'simplify', settings)
+    const pitches = (notes: Note[]) => notes.map(note => note.pitch).sort((left, right) => left - right)
+    const timing = (notes: Note[]) => notes.map(note => [note.start, note.duration])
 
     expect(swung.find(note => note.pitch === 62)).toMatchObject({ start: 4.7, duration: 0.25, velocity: 83 })
     expect(swung.find(note => note.pitch === 67)?.start).toBeCloseTo(7.7)
     expect(swung.find(note => note.pitch === 67)?.duration).toBeCloseTo(0.3)
     expect(simplified.find(note => note.pitch === 64)).toMatchObject({ start: 6, duration: 0.5, velocity: 84 })
     expect(simplified.find(note => note.pitch === 62)?.duration).toBe(0.5)
+    expect(timing(swung)).not.toEqual(timing(original))
+    expect(timing(simplified)).not.toEqual(timing(original))
+    expect(pitches(swung)).toEqual(pitches(original))
+    expect(pitches(simplified)).toEqual(pitches(original))
     for (const note of [...swung, ...simplified]) {
       expect(note.start).toBeGreaterThanOrEqual(range.startBeat)
       expect(note.start + note.duration).toBeLessThanOrEqual(range.endBeat)
