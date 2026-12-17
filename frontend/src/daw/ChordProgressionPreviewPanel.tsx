@@ -39,7 +39,7 @@ export interface ChordProgressionPreviewPanelProps {
   style: ChordAccompanimentStyle
   octave: number
   scoreFingerprint?: string
-  isPreviewPlaying?: boolean
+  isChordPreviewPlaying: boolean
   disabled?: boolean
   onPreview: (request: ChordProgressionPreviewRequest) => void | Promise<void>
   onStopPreview: () => void
@@ -84,11 +84,11 @@ export function buildChordProgressionPreview(request: ChordProgressionPreviewBui
 }
 
 const fingerprintFor = (score: Score) => JSON.stringify({ title: score.title, key: score.key,
-  time_signature: score.time_signature, total_beats: score.total_beats,
+  time_signature: score.time_signature, tempo_bpm: score.tempo_bpm, total_beats: score.total_beats,
   tracks: score.tracks.map(track => ({ name: track.name, is_drum: track.is_drum, notes: track.notes })) })
 
 export default function ChordProgressionPreviewPanel({ score, suggestion, trackIndex, startBar, endBar,
-  style, octave, scoreFingerprint = fingerprintFor(score), isPreviewPlaying = false, disabled = false,
+  style, octave, scoreFingerprint = fingerprintFor(score), isChordPreviewPlaying, disabled = false,
   onPreview, onStopPreview, onDiscard, onApply }: ChordProgressionPreviewPanelProps) {
   const [error, setError] = useState('')
   const actionable = Boolean(suggestion) && !disabled
@@ -118,7 +118,7 @@ export default function ChordProgressionPreviewPanel({ score, suggestion, trackI
   }
 
   const discard = () => {
-    if (isPreviewPlaying) onStopPreview()
+    if (isChordPreviewPlaying) onStopPreview()
     setError('')
     onDiscard()
   }
@@ -137,7 +137,7 @@ export default function ChordProgressionPreviewPanel({ score, suggestion, trackI
         </> : <p className="mt-1 text-[11px] text-slate-500">生成并选择一个方案后，可先试听，再单独决定是否应用。</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        {isPreviewPlaying
+        {isChordPreviewPlaying
           ? <button type="button" data-testid="chord-progression-preview-stop" onClick={onStopPreview}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
             <Square size={13} />结束试听
