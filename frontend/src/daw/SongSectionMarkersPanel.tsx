@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowUp, Check, Download, Music2, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Download, Music2, Pencil, Play, Plus, Repeat2, Trash2, X } from 'lucide-react'
 import type { SectionMarker } from './songSections'
 import { measureBeats } from './score'
 
@@ -29,6 +29,7 @@ interface SongSectionMarkersPanelProps {
   onTransposeAmountChange: (semitones: number) => void
   onExport: () => void
   onPreview: (marker: SectionMarker) => void
+  onLoopPreview: (marker: SectionMarker) => void
   onCancelPreview: (marker: SectionMarker) => void
   onExportMarker: (marker: SectionMarker) => void
 }
@@ -37,7 +38,7 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
   tempoBpm, selectedMarkerId, selectedMarkerSemitones, hasSelectedMarkerSnapshot, transposeCandidate,
   transposeCandidateIsStale, transposeCandidateSaving, transposeAmount,
   onAdd, onUpdate, onDelete, onSeek, onSelect, onTranspose, onPreviewTranspose, onRestore, onTransposeAmountChange,
-  onConfirmTransposeCandidate, onDiscardTransposeCandidate, onExport, onPreview, onCancelPreview, onExportMarker }: SongSectionMarkersPanelProps) {
+  onConfirmTransposeCandidate, onDiscardTransposeCandidate, onExport, onPreview, onLoopPreview, onCancelPreview, onExportMarker }: SongSectionMarkersPanelProps) {
   const [name, setName] = useState('主歌')
   const [startBar, setStartBar] = useState('1')
   const [endBar, setEndBar] = useState('2')
@@ -115,7 +116,7 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
     <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 id="song-section-markers-heading" className="flex items-center gap-2 text-sm font-semibold text-slate-800"><Music2 size={16} className="text-violet-600" />歌曲段落标记</h2>
-        <p className="mt-1 text-[10px] text-slate-500">按小节标记歌曲段落，点击段落可跳转播放 · {timeSignature}</p>
+        <p className="mt-1 text-[10px] text-slate-500">按小节标记歌曲段落，可跳转播放或循环试听 · {timeSignature}</p>
       </div>
       <button type="button" className="tool" onClick={onExport}>
         <Download size={13} />导出段落清单
@@ -233,6 +234,9 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
           </> : <>
             <button type="button" className="tool !p-1.5" aria-label={`试听${marker.name}`} onClick={() => onPreview(marker)}>
               <Play size={13} />试听
+            </button>
+            <button type="button" className="tool !p-1.5" aria-label={`循环试听${marker.name}`} onClick={() => onLoopPreview(marker)}>
+              <Repeat2 size={13} />循环试听
             </button>
             <button type="button" className="tool !p-1.5" aria-label={`导出 ${marker.name} MIDI`} onClick={() => onExportMarker(marker)}>
               <Download size={13} />MIDI
