@@ -570,6 +570,18 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setPosition(0)
     void playScore(playbackScore, 0, trackMix, metronomeEnabled ? metronomeSettings : undefined, false)
   }
+  const loopPreviewSongSection = (marker: SectionMarker) => {
+    setSelectedSectionId(marker.id)
+    const beatsPerBar = measureBeats(playbackScore.time_signature)
+    const range = normalizeBarRange(Math.floor(marker.startBeat / beatsPerBar) + 1,
+      Math.ceil(marker.endBeat / beatsPerBar), barLoopTotalBars)
+    const loopStartBeat = barRangeToBeats(range, beatsPerBar, playbackScore.total_beats).startBeat
+    setBarLoopRange(range)
+    setBarLoopEnabled(true)
+    setPosition(loopStartBeat * 60 / playbackScore.tempo_bpm)
+    void playScore(playbackScore, loopStartBeat, trackMix,
+      metronomeEnabled ? metronomeSettings : undefined, true, range)
+  }
   const updateTrackMix = (settings: TrackMixSettings) => {
     const next = normalizeTrackMixSettings(score, settings)
     setTrackMix(next)
@@ -1446,7 +1458,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
         onRestore={restoreSongSection} onConfirmTransposeCandidate={() => void confirmTransposeCandidate()}
         onDiscardTransposeCandidate={discardTransposeCandidate}
         onUpdate={updateSongSection} onDelete={deleteSongSection} onSeek={seek} onExport={exportSectionMarkers}
-        onPreview={previewSongSection} onCancelPreview={previewSongSection} onExportMarker={exportSongSectionMidi} />
+        onPreview={previewSongSection} onLoopPreview={loopPreviewSongSection}
+        onCancelPreview={previewSongSection} onExportMarker={exportSongSectionMidi} />
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="关闭错误提示">×</button></div>}
       <TrackMixPanel score={score} settings={trackMix} onChange={updateTrackMix} />
       <RangeTransposePanel score={playbackScore} trackIndex={trackIndex} onTrackChange={index => { setTrackIndex(index); setSelection(null) }}
