@@ -77,6 +77,19 @@ async function exportScore(filename) {
   return JSON.parse(await readFile(destination, 'utf8'))
 }
 
+function expectedTransposedScore(score) {
+  return {
+    ...score,
+    tracks: score.tracks.map(track => ({
+      ...track,
+      notes: track.notes.map(note => !track.is_drum && track.channel !== 9 &&
+        note.start >= config.section_start && note.start < config.section_end
+        ? { ...note, pitch: note.pitch + config.transpose_semitones }
+        : note),
+    })),
+  }
+}
+
 async function selectSection() {
   const marker = page.getByTestId('section-marker')
   await expect(marker).toBeVisible()
@@ -109,6 +122,7 @@ try {
     id: 'smoke-section', name: config.section_name,
     startBeat: config.section_start, endBeat: config.section_end,
   }])
+  await page.getByRole('button', { name: '保存作品', exact: true }).click()
 
   const startsBeforePreview = await page.evaluate(() => window.__sectionTransposeAudioStarts)
   await marker.getByRole('button', { name: `试听${config.section_name}`, exact: true }).click()
@@ -134,48 +148,54 @@ try {
   evidence.audio_starts += await auditionWithoutApplying('试听升高预览', 'preview-raised.music.json')
   evidence.audio_starts += await auditionWithoutApplying('取消预览并返回原段', 'preview-cancelled.music.json')
 
-  await transposePanel.getByRole('button', { name: '应用升高移调', exact: true }).click()
-  await expect(transposePanel).toContainText(`当前调整 +${config.transpose_semitones} 半音`)
-  const transposed = await exportScore('transposed.music.json')
-  assert.notDeepEqual(transposed, imported, 'Section transposition did not change the exported score')
+  const candidateStartsBefore = await page.evaluate(() => window.__sectionTransposeAudioStarts)
+  await transposePanel.getByRole('button', { name: '生成升高移调候选', exact: true }).click()
+  const candidatePanel = page.getByTestId('section-transpose-candidate')
+  await expect(candidatePanel).toBeVisible()
+  await expect(candidatePanel).toContainText(`候选调整 +${config.transpose_semitones} 半音`)
+  await expect.poll(() => page.evaluate(() => window.__sectionTransposeAudioStarts))
+    .toBeGreaterThan(candidateStartsBefore)
+  evidence.audio_starts += await page.evaluate(() => window.__sectionTransposeAudioStarts) - candidateStartsBefore
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
+
+  assert.deepEqual(await exportScore('before-confirmation.music.json'), imported,
+    'Generating and auditioning a transpose candidate must not modify the source score')
+  await candidatePanel.getByRole('button', { name: '确认移调候选并保存为新版本', exact: true }).click()
+  await expect(candidatePanel).toHaveCount(0)
+  const expectedTransposed = expectedTransposedScore(imported)
+  const revisions = await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]'))
+  assert.equal(revisions.length, 1, 'Confirming the candidate must save exactly one independent revision')
+  assert.deepEqual(revisions[0].score, expectedTransposed,
+    'The saved revision must contain only the requested section transposition')
+  assert.deepEqual(await exportScore('after-confirmation.music.json'), imported,
+    'Confirming the candidate must leave the source score unchanged')
+
+  await reopenSavedProject()
+  assert.deepEqual(await exportScore('reopened-source.music.json'), imported,
+    'Reopening the saved source project must not replace it with the transposed revision')
+  await download(
+    page.getByRole('button', { name: '导出 MIDI', exact: true }),
+    `${config.song_title}.mid`,
+    'full-song-source.mid',
+  )
+  await download(
+    page.getByRole('button', { name: `导出 ${config.section_name} MIDI`, exact: true }),
+    `${config.section_filename}.mid`,
+    'section-source.mid',
+  )
+
+  await page.getByRole('button', {
+    name: `${config.song_title} — ${config.section_name} +${config.transpose_semitones} 半音`,
+  }).click()
+  await page.getByRole('button', { name: '恢复到编辑器', exact: true }).click()
+  assert.deepEqual(await exportScore('restored-transposed-revision.music.json'), expectedTransposed,
+    'Restoring the saved revision must load the transposed candidate into the editor')
   await download(
     page.getByRole('button', { name: '导出 MIDI', exact: true }),
     `${config.song_title}.mid`,
     'full-song-transposed.mid',
   )
 
-  await page.getByRole('button', { name: '保存作品', exact: true }).click()
-  await reopenSavedProject()
-  await expect(page.getByTestId('section-transpose-panel')).toContainText(`当前调整 +${config.transpose_semitones} 半音`)
-  assert.deepEqual(await exportScore('reopened-transposed.music.json'), transposed,
-    'Reopening the saved project did not preserve section transposition')
-  await download(
-    page.getByRole('button', { name: '导出 MIDI', exact: true }),
-    `${config.song_title}.mid`,
-    'full-song-reopened-transposed.mid',
-  )
-
-  await page.getByTestId('section-transpose-panel')
-    .getByRole('button', { name: '恢复所选段落原音高', exact: true }).click()
-  await expect(page.getByTestId('section-transpose-panel')).toContainText('当前调整 0 半音')
-  const restored = await exportScore('restored.music.json')
-  assert.deepEqual(restored, imported, 'Restoring the section did not return the score to its imported state')
-  await page.getByRole('button', { name: '保存作品', exact: true }).click()
-  await reopenSavedProject()
-  await expect(page.getByTestId('section-transpose-panel')).toContainText('当前调整 0 半音')
-  assert.deepEqual(await exportScore('reopened-restored.music.json'), imported,
-    'Reopening the restored project changed the score')
-
-  await download(
-    page.getByRole('button', { name: '导出 MIDI', exact: true }),
-    `${config.song_title}.mid`,
-    'full-song-restored.mid',
-  )
-  await download(
-    page.getByRole('button', { name: `导出 ${config.section_name} MIDI`, exact: true }),
-    `${config.section_filename}.mid`,
-    'section-restored.mid',
-  )
   await expect(page.getByRole('alert')).toHaveCount(0)
   assert.deepEqual(evidence.console_errors, [], 'Browser console.error occurred')
   assert.deepEqual(evidence.page_errors, [], 'An uncaught browser exception occurred')
@@ -185,8 +205,9 @@ try {
     section: config.section_name,
     beats: [config.section_start, config.section_end],
     transposition_semitones: config.transpose_semitones,
-    transposition_persisted_after_reopen: true,
-    restored_score_persisted_after_reopen: true,
+    candidate_auditioned_before_confirmation: true,
+    source_unchanged_after_confirmation: true,
+    transposed_revision_restored_after_reopening_source: true,
   })
 } catch (error) {
   evidence.result = 'failed'
@@ -532,14 +553,11 @@ def main() -> None:
 
         run_browser(artifacts, environment, fixture, chromium)
         independent = {
-            "transposed_full_song": verify_full_song(
+            "source_full_song": verify_full_song(artifacts / "full-song-source.mid", score, 0),
+            "source_section": verify_excerpt(artifacts / "section-source.mid", score),
+            "restored_transposed_revision_full_song": verify_full_song(
                 artifacts / "full-song-transposed.mid", score, TRANSPOSE_SEMITONES,
             ),
-            "reopened_transposed_full_song": verify_full_song(
-                artifacts / "full-song-reopened-transposed.mid", score, TRANSPOSE_SEMITONES,
-            ),
-            "restored_full_song": verify_full_song(artifacts / "full-song-restored.mid", score, 0),
-            "restored_section": verify_excerpt(artifacts / "section-restored.mid", score),
             "section_note_onset_range": [SECTION_START, SECTION_END],
             "transpose_semitones": TRANSPOSE_SEMITONES,
         }
@@ -558,7 +576,7 @@ def main() -> None:
         (artifacts / "failure.txt").write_text(f"{type(error).__name__}: {error}\n", encoding="utf-8")
         print(f"段落移调烟测失败；日志、截图与 trace 保留在：{artifacts}", file=sys.stderr)
         raise
-    print("段落移调烟测通过：真实工作站试听、按起音范围移调、保存并重开移调状态、恢复原音、重开恢复状态，以及全曲和选段 MIDI 校验均完成。")
+    print("段落移调烟测通过：真实试听与移调候选、确认前后源作不变、另存版本重开恢复，以及源作和移调版的全曲／选段 MIDI 校验均完成。")
     print(f"烟测产物：{artifacts}")
 
 

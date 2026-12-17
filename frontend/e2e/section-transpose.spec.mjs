@@ -153,7 +153,8 @@ test('拒绝超出 MIDI 音高范围的段落移调候选', async ({ page }) => 
 
   await panel.getByRole('button', { name: '生成升高移调候选', exact: true }).click()
   await expect(page.getByTestId('section-transpose-candidate')).toHaveCount(0)
-  await expect(page.getByRole('alert')).toContainText('音高超出 MIDI 音高范围')
+  await expect(page.getByRole('alert').filter({ hasText: '移调后音高超出 MIDI 音高范围' }))
+    .toContainText('音高超出 MIDI 音高范围')
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]').length), 0,
     'an invalid transposition must not create a revision')
 })
