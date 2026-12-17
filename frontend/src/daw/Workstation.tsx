@@ -968,12 +968,22 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     const content = [formatSectionMarkers(score.section_markers, beatsPerBar), '', '段落名称\t小节范围', ...ranges].join('\n')
     saveBlob(new Blob([content], { type: 'text/plain;charset=utf-8' }), `${filename(score.title)}-段落清单.txt`)
   }
-  const previewSongSection = (marker: SectionMarker) => {
-    const excerpt = buildSectionExcerpt(score, marker)
+  const playSongSectionPreview = (source: Score, marker: SectionMarker) => {
+    const excerpt = buildSectionExcerpt(source, marker)
     setPosition(0)
     setBarLoopEnabled(false)
     setBarLoopWraps(0)
     void playScore(excerpt, 0, trackMix, null, false, undefined, false)
+  }
+  const previewSongSection = (marker: SectionMarker) => playSongSectionPreview(score, marker)
+  const previewTransposedSongSection = (marker: SectionMarker, semitones: number) => {
+    try {
+      const result = transposeSection(score, marker.startBeat, marker.endBeat, semitones)
+      playSongSectionPreview(result.score, marker)
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法试听移调预览。')
+    }
   }
   const exportSongSectionMidi = (marker: SectionMarker) => {
     try {
@@ -1362,9 +1372,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
         transposeAmount={sectionTransposeAmount} onTransposeAmountChange={value => {
           if (Number.isInteger(value)) setSectionTransposeAmount(Math.max(1, Math.min(12, value)))
         }}
-        onSelect={setSelectedSectionId} onTranspose={transposeSongSection} onRestore={restoreSongSection}
+        onSelect={setSelectedSectionId} onTranspose={transposeSongSection} onPreviewTranspose={previewTransposedSongSection}
+        onRestore={restoreSongSection}
         onUpdate={updateSongSection} onDelete={deleteSongSection} onSeek={seek} onExport={exportSectionMarkers}
-        onPreview={previewSongSection} onExportMarker={exportSongSectionMidi} />
+        onPreview={previewSongSection} onCancelPreview={previewSongSection} onExportMarker={exportSongSectionMidi} />
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="关闭错误提示">×</button></div>}
       <TrackMixPanel score={score} settings={trackMix} onChange={updateTrackMix} />
       <RangeTransposePanel score={playbackScore} trackIndex={trackIndex} onTrackChange={index => { setTrackIndex(index); setSelection(null) }}

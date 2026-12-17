@@ -19,17 +19,19 @@ interface SongSectionMarkersPanelProps {
   onSeek: (beat: number) => void
   onSelect: (id: string) => void
   onTranspose: (id: string, semitones: number) => void
+  onPreviewTranspose: (marker: SectionMarker, semitones: number) => void
   onRestore: (id: string) => void
   onTransposeAmountChange: (semitones: number) => void
   onExport: () => void
   onPreview: (marker: SectionMarker) => void
+  onCancelPreview: (marker: SectionMarker) => void
   onExportMarker: (marker: SectionMarker) => void
 }
 
 export default function SongSectionMarkersPanel({ markers, totalBeats, timeSignature, playbackBeat,
   tempoBpm, selectedMarkerId, selectedMarkerSemitones, hasSelectedMarkerSnapshot, transposeAmount,
-  onAdd, onUpdate, onDelete, onSeek, onSelect, onTranspose, onRestore, onTransposeAmountChange,
-  onExport, onPreview, onExportMarker }: SongSectionMarkersPanelProps) {
+  onAdd, onUpdate, onDelete, onSeek, onSelect, onTranspose, onPreviewTranspose, onRestore, onTransposeAmountChange,
+  onExport, onPreview, onCancelPreview, onExportMarker }: SongSectionMarkersPanelProps) {
   const [name, setName] = useState('主歌')
   const [startBar, setStartBar] = useState('1')
   const [endBar, setEndBar] = useState('2')
@@ -143,17 +145,26 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
           <label className="flex items-center gap-1 text-[10px] text-slate-600">半音
             <input aria-label="段落移调半音数" className="w-14 rounded-lg border border-violet-200 bg-white px-2 py-1.5 text-center text-xs text-slate-900" type="number" min="1" max="12" step="1" value={transposeAmount} onChange={event => onTransposeAmountChange(Number(event.target.value))} />
           </label>
-          <button type="button" className="tool !p-1.5" aria-label="降低所选段落" onClick={() => onTranspose(selectedMarker.id, -transposeAmount)}>
-            <ArrowDown size={13} />降低
+          <button type="button" className="tool !p-1.5" aria-label="试听降低预览" onClick={() => onPreviewTranspose(selectedMarker, -transposeAmount)}>
+            <ArrowDown size={13} />试听降低预览
           </button>
-          <button type="button" className="tool !p-1.5" aria-label="升高所选段落" onClick={() => onTranspose(selectedMarker.id, transposeAmount)}>
-            <ArrowUp size={13} />升高
+          <button type="button" className="tool !p-1.5" aria-label="试听升高预览" onClick={() => onPreviewTranspose(selectedMarker, transposeAmount)}>
+            <ArrowUp size={13} />试听升高预览
+          </button>
+          <button type="button" className="tool !p-1.5" aria-label="应用降低移调" onClick={() => onTranspose(selectedMarker.id, -transposeAmount)}>
+            <ArrowDown size={13} />应用降低
+          </button>
+          <button type="button" className="tool !p-1.5" aria-label="应用升高移调" onClick={() => onTranspose(selectedMarker.id, transposeAmount)}>
+            <ArrowUp size={13} />应用升高
           </button>
           <button type="button" className="tool !p-1.5" aria-label="恢复所选段落原音高" disabled={!hasSelectedMarkerSnapshot} onClick={() => onRestore(selectedMarker.id)}>
             恢复原音
           </button>
-          <button type="button" className="tool !p-1.5" aria-label="试听所选段落" onClick={() => onPreview(selectedMarker)}>
-            <Play size={13} />试听
+          <button type="button" className="tool !p-1.5" aria-label="试听所选段落原版" onClick={() => onPreview(selectedMarker)}>
+            <Play size={13} />试听原段
+          </button>
+          <button type="button" className="tool !p-1.5" aria-label="取消预览并返回原段" onClick={() => onCancelPreview(selectedMarker)}>
+            <X size={13} />取消预览
           </button>
         </div>
       </div>

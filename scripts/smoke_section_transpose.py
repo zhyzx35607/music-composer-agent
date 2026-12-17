@@ -118,7 +118,23 @@ try {
 
   const transposePanel = page.getByTestId('section-transpose-panel')
   await expect(transposePanel).toContainText('当前调整 0 半音')
-  await transposePanel.getByRole('button', { name: '升高所选段落', exact: true }).click()
+
+  async function auditionWithoutApplying(buttonName, filename) {
+    const startsBefore = await page.evaluate(() => window.__sectionTransposeAudioStarts)
+    await transposePanel.getByRole('button', { name: buttonName, exact: true }).click()
+    await expect.poll(() => page.evaluate(() => window.__sectionTransposeAudioStarts)).toBeGreaterThan(startsBefore)
+    await page.getByRole('button', { name: '停止播放', exact: true }).click()
+    const previewScore = await exportScore(filename)
+    assert.deepEqual(previewScore, imported, `${buttonName} modified the score before applying`)
+    return page.evaluate(() => window.__sectionTransposeAudioStarts) - startsBefore
+  }
+
+  evidence.audio_starts += await auditionWithoutApplying('试听所选段落原版', 'preview-original.music.json')
+  evidence.audio_starts += await auditionWithoutApplying('试听降低预览', 'preview-lowered.music.json')
+  evidence.audio_starts += await auditionWithoutApplying('试听升高预览', 'preview-raised.music.json')
+  evidence.audio_starts += await auditionWithoutApplying('取消预览并返回原段', 'preview-cancelled.music.json')
+
+  await transposePanel.getByRole('button', { name: '应用升高移调', exact: true }).click()
   await expect(transposePanel).toContainText(`当前调整 +${config.transpose_semitones} 半音`)
   const transposed = await exportScore('transposed.music.json')
   assert.notDeepEqual(transposed, imported, 'Section transposition did not change the exported score')
@@ -432,9 +448,9 @@ def run_browser(artifacts: Path, environment: dict[str, str], fixture: Path, chr
     }, ensure_ascii=False), encoding="utf-8")
     browser_environment = {
         **environment,
-        "TMPDIR": str(artifacts / "runtime"),
-        "TMP": str(artifacts / "runtime"),
-        "TEMP": str(artifacts / "runtime"),
+        "TMPDIR": ".",
+        "TMP": ".",
+        "TEMP": ".",
     }
     Path(browser_environment["TMPDIR"]).mkdir(parents=True, exist_ok=True)
     port = url.rsplit(":", 1)[1]
@@ -453,7 +469,7 @@ def run_browser(artifacts: Path, environment: dict[str, str], fixture: Path, chr
             with (artifacts / "browser.log").open("w", encoding="utf-8") as browser_log:
                 browser = subprocess.Popen(
                     ["node", str(driver), str(config)],
-                    cwd=FRONTEND,
+                    cwd=artifacts,
                     env=browser_environment,
                     stdout=browser_log,
                     stderr=subprocess.STDOUT,
