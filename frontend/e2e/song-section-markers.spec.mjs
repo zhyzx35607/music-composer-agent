@@ -91,6 +91,9 @@ test('shows a message and does not download MIDI for an empty song section', asy
   const downloadObserved = page.waitForEvent('download', { timeout: 1_000 })
     .then(() => true, () => false)
   await panel.getByRole('button', { name: '导出 空白段落 MIDI', exact: true }).click()
-  await expect(page.getByRole('alert')).toHaveText('所选段落没有可导出的音符。')
+  const emptySectionMessage = '所选段落没有可导出的音符。'
+  const emptySectionAlert = page.getByRole('alert').filter({ hasText: emptySectionMessage })
+  await expect(emptySectionAlert).toHaveCount(1)
+  await expect(emptySectionAlert).toHaveText(/^所选段落没有可导出的音符。×$/)
   assert.equal(await downloadObserved, false, 'exporting a section without notes must not trigger a download')
 })
