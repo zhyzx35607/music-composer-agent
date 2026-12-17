@@ -204,10 +204,17 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
     const replacedChannels = new Set(trackIndexes.map(index => source.score_track_channels[index]))
     const tempoData = [0xff, 0x51, 3, ...be(Math.round(60_000_000 / score.tempo_bpm), 3)]
     let foundInitialTempo = false
-    const kept = events.filter(event => !(event.kind === 'end' ||
-      (event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x58) ||
-      (event.kind && event.channel !== undefined && replacedChannels.has(event.channel))))
-      .map(event => {
+    let foundInitialMeter = false
+    const kept = events.flatMap(event => {
+      if (event.kind === 'end' ||
+          (event.kind && event.channel !== undefined && replacedChannels.has(event.channel))) return []
+      if (event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x58) {
+        if (sourceIndex !== 0 || foundInitialMeter) return []
+        foundInitialMeter = true
+        return [{ ...event, data: meterData }]
+      }
+      return [event]
+    }).map(event => {
         if (sourceIndex === 0 && event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x51) {
           foundInitialTempo = true
           return { ...event, data: tempoData }
@@ -215,7 +222,10 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
         return event
       })
     if (sourceIndex === 0 && !foundInitialTempo) kept.push({ tick: 0, order: -1, data: tempoData })
-    if (sourceIndex === 0) kept.push({ tick: 0, order: -1, data: meterData })
+    if (sourceIndex === 0 && !foundInitialMeter) {
+      const trackName = events.find(event => event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x03)
+      kept.push({ tick: 0, order: trackName ? trackName.order + 0.5 : -1, data: meterData })
+    }
     let latest = Math.max(Math.round(score.total_beats * division), ...kept.map(event => event.tick))
     const inserted: SourceEvent[] = []
     for (const trackIndex of trackIndexes) {

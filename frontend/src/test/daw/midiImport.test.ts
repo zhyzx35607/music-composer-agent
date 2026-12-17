@@ -90,6 +90,25 @@ describe('MIDI export from an imported source', () => {
     expect(midiEvents(encodeMidi(reopened)).filter(isInitialMeter)).toEqual(expectedMeter)
   })
 
+  it('preserves the original order of track name, meter, and tempo metadata', () => {
+    const source = new Uint8Array([
+      ...bytes('MThd'), ...be(6, 4), 0, 1, 0, 2, ...be(480, 2),
+      ...track([
+        ...named('C'), 0, 0xff, 0x58, 4, 4, 2, 24, 8,
+        0, 0xff, 0x51, 3, 7, 0xa1, 0x20, 0, 0xff, 0x2f, 0,
+      ]),
+      ...track(noteWithRelease('N', 480)),
+    ])
+    const imported = parseMidi(source.buffer as ArrayBuffer)
+    const exported = encodeMidi({ ...imported, time_signature: '3/4' })
+
+    expect(midiEvents(exported).filter(event => event.trackIndex === 0 && !isEndOfTrack(event))).toEqual([
+      { trackIndex: 0, tick: 0, data: [0xff, 0x03, 1, 67] },
+      { trackIndex: 0, tick: 0, data: [0xff, 0x58, 4, 3, 2, 24, 8] },
+      { trackIndex: 0, tick: 0, data: [0xff, 0x51, 3, 7, 0xa1, 0x20] },
+    ])
+  })
+
   it.each([0, 1])('preserves initial meter details from source track %i when editing and round-tripping', meterTrackIndex => {
     const meter = [0, 0xff, 0x58, 4, 6, 3, 36, 16]
     const chunks = [
