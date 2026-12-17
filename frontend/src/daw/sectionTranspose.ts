@@ -34,6 +34,14 @@ export interface SectionTransposeResult {
   originalPitches: SectionPitchSnapshot
 }
 
+export interface SectionTransposePitchViolation {
+  trackIndex: number
+  trackName: string
+  noteIndex: number
+  originalPitch: number
+  transposedPitch: number
+}
+
 export interface SectionTransposeEntry {
   originalPitches: SectionPitchSnapshot
   semitones: number
@@ -118,6 +126,55 @@ function findCurrentNoteIndex(track: Track, original: OriginalSectionPitch): num
   return hinted && sameNoteLocation(hinted, original.noteIdentity) ? original.noteIndex : null
 }
 
+interface SectionTransposeCandidate {
+  trackIndex: number
+  noteIndex: number
+  track: Track
+  note: Track['notes'][number]
+  transposedPitch: number
+}
+
+function sectionTransposeCandidates(
+  score: Score,
+  startBeat: number,
+  endBeat: number,
+  semitones: number,
+): SectionTransposeCandidate[] {
+  if (!Number.isFinite(startBeat) || !Number.isFinite(endBeat) || startBeat < 0 ||
+      endBeat <= startBeat || endBeat > score.total_beats) {
+    throw new Error('所选乐段范围无效。')
+  }
+  if (!Number.isInteger(semitones)) throw new Error('移调偏移量必须是整数半音。')
+  if (semitones === 0) return []
+
+  const candidates: SectionTransposeCandidate[] = []
+  score.tracks.forEach((track, trackIndex) => {
+    if (isDrumTrack(track)) return
+    track.notes.forEach((note, noteIndex) => {
+      if (note.start < startBeat || note.start >= endBeat) return
+      candidates.push({ trackIndex, noteIndex, track, note, transposedPitch: note.pitch + semitones })
+    })
+  })
+  return candidates
+}
+
+export function getSectionTransposeViolations(
+  score: Score,
+  startBeat: number,
+  endBeat: number,
+  semitones: number,
+): SectionTransposePitchViolation[] {
+  return sectionTransposeCandidates(score, startBeat, endBeat, semitones)
+    .filter(candidate => candidate.transposedPitch < 0 || candidate.transposedPitch > 127)
+    .map(candidate => ({
+      trackIndex: candidate.trackIndex,
+      trackName: candidate.track.name,
+      noteIndex: candidate.noteIndex,
+      originalPitch: candidate.note.pitch,
+      transposedPitch: candidate.transposedPitch,
+    }))
+}
+
 export function parseSectionTranspositions(value: unknown, score: Score): SectionTransposeState {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
   const markerIds = new Set(score.section_markers.map(marker => marker.id))
@@ -180,45 +237,32 @@ export function transposeSection(
   endBeat: number,
   semitones: number,
 ): SectionTransposeResult {
-  if (!Number.isFinite(startBeat) || !Number.isFinite(endBeat) || startBeat < 0 ||
-      endBeat <= startBeat || endBeat > score.total_beats) {
-    throw new Error('所选乐段范围无效。')
+  const candidates = sectionTransposeCandidates(score, startBeat, endBeat, semitones)
+  const violation = candidates.find(candidate => candidate.transposedPitch < 0 || candidate.transposedPitch > 127)
+  if (violation) {
+    throw new Error(`移调后音高超出 MIDI 音高范围（0–127），轨道 ${violation.track.name} 的第 ${violation.noteIndex + 1} 个音符无法移调。`)
   }
-  if (!Number.isInteger(semitones)) throw new Error('移调偏移量必须是整数半音。')
 
   const originalPitches: OriginalSectionPitch[] = []
   const affectedTracks = new Map<number, Score['tracks'][number]['notes']>()
 
-  if (semitones !== 0) {
-    score.tracks.forEach((track, trackIndex) => {
-      if (isDrumTrack(track)) return
-
-      const notes = track.notes.slice()
-      let changed = false
-      notes.forEach((note, noteIndex) => {
-        if (note.start < startBeat || note.start >= endBeat) return
-        const pitch = note.pitch + semitones
-        if (pitch < 0 || pitch > 127) {
-          throw new Error(`移调后音高超出 MIDI 音高范围（0–127），轨道 ${track.name} 的第 ${noteIndex + 1} 个音符无法移调。`)
-        }
-        originalPitches.push({
-          trackIndex,
-          noteIndex,
-          pitch: note.pitch,
-          trackIdentity: trackIdentity(track),
-          noteIdentity: {
-            start: note.start,
-            duration: note.duration,
-            velocity: note.velocity,
-            transposedPitch: pitch,
-          },
-        })
-        notes[noteIndex] = { ...note, pitch }
-        changed = true
-      })
-      if (changed) affectedTracks.set(trackIndex, notes)
+  candidates.forEach(({ trackIndex, noteIndex, track, note, transposedPitch }) => {
+    originalPitches.push({
+      trackIndex,
+      noteIndex,
+      pitch: note.pitch,
+      trackIdentity: trackIdentity(track),
+      noteIdentity: {
+        start: note.start,
+        duration: note.duration,
+        velocity: note.velocity,
+        transposedPitch,
+      },
     })
-  }
+    const notes = affectedTracks.get(trackIndex) ?? track.notes.slice()
+    notes[noteIndex] = { ...note, pitch: transposedPitch }
+    affectedTracks.set(trackIndex, notes)
+  })
 
   const nextScore = affectedTracks.size
     ? { ...score, tracks: score.tracks.map((track, index) => {

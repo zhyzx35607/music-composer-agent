@@ -60,6 +60,8 @@ const warningLabels: Record<string, string> = {
 }
 const PROJECT_STORAGE_KEY = 'composer-v2.project'
 const copy = <T,>(value: T): T => structuredClone(value)
+const sectionTransposeFingerprint = (score: Score, transpositions: SectionTransposeState) =>
+  JSON.stringify({ score, sectionTranspositions: transpositions })
 const chordSuggestionsFingerprint = (score: Score) => JSON.stringify({ title: score.title, key: score.key,
   time_signature: score.time_signature, tempo_bpm: score.tempo_bpm, total_beats: score.total_beats,
   tracks: score.tracks.map(track => ({ name: track.name, is_drum: track.is_drum, notes: track.notes })) })
@@ -75,6 +77,15 @@ const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N
 type AudioFormat = 'wav' | 'mp3'
 type AudioExportRange = 'all' | 'range' | 'loop'
 type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig; sectionTranspositions: SectionTransposeState; trackIndex: number }
+type SectionTransposeCandidate = {
+  score: Score
+  sectionTranspositions: SectionTransposeState
+  sourceScore: Score
+  sourceSectionTranspositions: SectionTransposeState
+  marker: SectionMarker
+  semitones: number
+  sourceFingerprint: string
+}
 function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -119,6 +130,14 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [selectedSectionId, setSelectedSectionId] = useState<string | null>(() => score.section_markers[0]?.id ?? null)
   const [sectionTransposeAmount, setSectionTransposeAmount] = useState(2)
   const [sectionTranspositions, setSectionTranspositions] = useState<SectionTransposeState>({})
+  const [transposeCandidate, setTransposeCandidate] = useState<SectionTransposeCandidate | null>(null)
+  const [transposeCandidateSaving, setTransposeCandidateSaving] = useState(false)
+  const sectionTransposeSourceFingerprint = sectionTransposeFingerprint(score, sectionTranspositions)
+  const sectionTransposeSourceFingerprintRef = useRef(sectionTransposeSourceFingerprint)
+  sectionTransposeSourceFingerprintRef.current = sectionTransposeSourceFingerprint
+  const transposeCandidateRef = useRef(transposeCandidate)
+  transposeCandidateRef.current = transposeCandidate
+  const transposeCandidateSavingRef = useRef(false)
   const chordSuggestionScore = useRef(score)
   chordSuggestionScore.current = score
   const [chordConfig, setChordConfig] = useState<ChordAccompanimentConfig>(() => defaultChordAccompaniment(score))
@@ -155,6 +174,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     beatsPerMeasure: measureBeats(score.time_signature), accentSound: 'high',
   }))
   const [revisions, setRevisions] = useState<LocalRevision[]>(loadRevisions)
+  const revisionsRef = useRef(revisions)
+  revisionsRef.current = revisions
   const [selectedRevision, setSelectedRevision] = useState<string | null>(null)
   const [imported, setImported] = useState<ImportedNode[]>([])
   const [report, setReport] = useState<Metrics | null>(null)
@@ -339,6 +360,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setError('')
   }
   const transposeSongSection = (id: string, semitones: number) => {
+    if (transposeCandidateSavingRef.current) return
     const marker = score.section_markers.find(item => item.id === id)
     if (!marker) return
     try {
@@ -348,13 +370,60 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
         originalPitches: existing?.originalPitches ?? result.originalPitches,
         semitones: (existing?.semitones ?? 0) + semitones,
       }
-      stop()
-      commit(result.score, chordConfig, { ...sectionTranspositions, [id]: entry })
+      const candidate: SectionTransposeCandidate = {
+        score: result.score,
+        sectionTranspositions: { ...sectionTranspositions, [id]: entry },
+        sourceScore: copy(score),
+        sourceSectionTranspositions: copy(sectionTranspositions),
+        marker: copy(marker),
+        semitones,
+        sourceFingerprint: sectionTransposeSourceFingerprint,
+      }
+      setTransposeCandidate(candidate)
+      playSongSectionPreview(candidate.score, candidate.marker)
       setError('')
-      notify(`已将“${marker.name}”移调 ${semitones > 0 ? '+' : ''}${semitones} 个半音`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '无法移调所选段落。')
     }
+  }
+  const confirmTransposeCandidate = async () => {
+    const candidate = transposeCandidateRef.current
+    if (!candidate || transposeCandidateSavingRef.current) return
+    if (sectionTransposeSourceFingerprintRef.current !== candidate.sourceFingerprint) {
+      setError('原乐谱已变化，请丢弃此候选并重新生成。')
+      return
+    }
+    transposeCandidateSavingRef.current = true
+    setTransposeCandidateSaving(true)
+    try {
+      const title = `${candidate.sourceScore.title} — ${candidate.marker.name} ${candidate.semitones > 0 ? '+' : ''}${candidate.semitones} 半音`
+      const revision = await captureRevision(candidate.score, revisionsRef.current.at(-1)?.id ?? null, title)
+      if (sectionTransposeSourceFingerprintRef.current !== candidate.sourceFingerprint ||
+          transposeCandidateRef.current !== candidate) {
+        setError('原乐谱已变化，请丢弃此候选并重新生成。')
+        return
+      }
+      const next = [...revisionsRef.current, revision]
+      storeRevisions(next)
+      revisionsRef.current = next
+      setRevisions(next)
+      setSelectedRevision(revision.id)
+      setTransposeCandidate(null)
+      setError('')
+      notify(`移调候选已保存为版本“${title}”`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法保存移调候选版本。')
+    } finally {
+      transposeCandidateSavingRef.current = false
+      setTransposeCandidateSaving(false)
+    }
+  }
+  const discardTransposeCandidate = () => {
+    const candidate = transposeCandidateRef.current
+    if (!candidate || transposeCandidateSavingRef.current) return
+    setTransposeCandidate(null)
+    setError('')
+    playSongSectionPreview(candidate.sourceScore, candidate.marker)
   }
   const restoreSongSection = (id: string) => {
     if (!sectionTranspositions[id]) return
@@ -969,8 +1038,6 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const playSongSectionPreview = (source: Score, marker: SectionMarker) => {
     const excerpt = buildSectionExcerpt(source, marker)
     setPosition(0)
-    setBarLoopEnabled(false)
-    setBarLoopWraps(0)
     void playScore(excerpt, 0, trackMix, null, false, undefined, false)
   }
   const previewSongSection = (marker: SectionMarker) => playSongSectionPreview(score, marker)
@@ -1369,11 +1436,15 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
         selectedMarkerId={selectedSectionId}
         selectedMarkerSemitones={selectedSectionId ? sectionTranspositions[selectedSectionId]?.semitones ?? 0 : 0}
         hasSelectedMarkerSnapshot={Boolean(selectedSectionId && sectionTranspositions[selectedSectionId])}
+        transposeCandidate={transposeCandidate ? { markerId: transposeCandidate.marker.id, markerName: transposeCandidate.marker.name, semitones: transposeCandidate.semitones } : null}
+        transposeCandidateIsStale={Boolean(transposeCandidate && transposeCandidate.sourceFingerprint !== sectionTransposeSourceFingerprint)}
+        transposeCandidateSaving={transposeCandidateSaving}
         transposeAmount={sectionTransposeAmount} onTransposeAmountChange={value => {
           if (Number.isInteger(value)) setSectionTransposeAmount(Math.max(1, Math.min(12, value)))
         }}
         onSelect={setSelectedSectionId} onTranspose={transposeSongSection} onPreviewTranspose={previewTransposedSongSection}
-        onRestore={restoreSongSection}
+        onRestore={restoreSongSection} onConfirmTransposeCandidate={() => void confirmTransposeCandidate()}
+        onDiscardTransposeCandidate={discardTransposeCandidate}
         onUpdate={updateSongSection} onDelete={deleteSongSection} onSeek={seek} onExport={exportSectionMarkers}
         onPreview={previewSongSection} onCancelPreview={previewSongSection} onExportMarker={exportSongSectionMidi} />
       {error && <div role="alert" className="flex justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}<button onClick={() => setError('')} aria-label="关闭错误提示">×</button></div>}

@@ -20,6 +20,8 @@ function callbacks() {
     onTranspose: vi.fn(),
     onPreviewTranspose: vi.fn(),
     onRestore: vi.fn(),
+    onConfirmTransposeCandidate: vi.fn(),
+    onDiscardTransposeCandidate: vi.fn(),
     onTransposeAmountChange: vi.fn(),
     onExport: vi.fn(),
     onPreview: vi.fn(),
@@ -29,9 +31,9 @@ function callbacks() {
 }
 
 describe('歌曲段落标记移调面板', () => {
-  it('将移调试听与应用分别交给预览和修改回调', () => {
+	it('保留段落试听并将候选生成、确认和丢弃交给对应回调', () => {
     const actions = callbacks()
-    render(<SongSectionMarkersPanel
+    const view = render(<SongSectionMarkersPanel
       markers={[marker]}
       totalBeats={16}
       timeSignature="4/4"
@@ -40,6 +42,9 @@ describe('歌曲段落标记移调面板', () => {
       selectedMarkerId={marker.id}
       selectedMarkerSemitones={0}
       hasSelectedMarkerSnapshot={false}
+      transposeCandidate={null}
+      transposeCandidateIsStale={false}
+      transposeCandidateSaving={false}
       transposeAmount={2}
       {...actions}
     />)
@@ -50,13 +55,35 @@ describe('歌曲段落标记移调面板', () => {
     expect(actions.onPreviewTranspose).toHaveBeenCalledWith(marker, 2)
     expect(actions.onTranspose).not.toHaveBeenCalled()
 
-    fireEvent.click(transposePanel.getByRole('button', { name: '应用升高移调' }))
+    fireEvent.click(transposePanel.getByRole('button', { name: '生成升高移调候选' }))
     expect(actions.onTranspose).toHaveBeenCalledOnce()
     expect(actions.onTranspose).toHaveBeenCalledWith(marker.id, 2)
     expect(actions.onPreviewTranspose).toHaveBeenCalledOnce()
 
-    fireEvent.click(transposePanel.getByRole('button', { name: '取消预览并返回原段' }))
-    fireEvent.click(transposePanel.getByRole('button', { name: '试听所选段落原版' }))
+    view.rerender(<SongSectionMarkersPanel
+      markers={[marker]}
+      totalBeats={16}
+      timeSignature="4/4"
+      tempoBpm={120}
+      playbackBeat={4}
+      selectedMarkerId={marker.id}
+      selectedMarkerSemitones={0}
+      hasSelectedMarkerSnapshot={false}
+      transposeCandidate={{ markerId: marker.id, markerName: marker.name, semitones: 2 }}
+      transposeCandidateIsStale={false}
+      transposeCandidateSaving={false}
+      transposeAmount={2}
+      {...actions}
+    />)
+    const candidatePanel = within(screen.getByTestId('section-transpose-candidate'))
+    fireEvent.click(candidatePanel.getByRole('button', { name: '确认移调候选并保存为新版本' }))
+    expect(actions.onConfirmTransposeCandidate).toHaveBeenCalledOnce()
+    fireEvent.click(candidatePanel.getByRole('button', { name: '丢弃移调候选' }))
+    expect(actions.onDiscardTransposeCandidate).toHaveBeenCalledOnce()
+
+    const updatedTransposePanel = within(screen.getByTestId('section-transpose-panel'))
+    fireEvent.click(updatedTransposePanel.getByRole('button', { name: '取消预览并返回原段' }))
+    fireEvent.click(updatedTransposePanel.getByRole('button', { name: '试听所选段落原版' }))
     expect(actions.onCancelPreview).toHaveBeenCalledOnce()
     expect(actions.onCancelPreview).toHaveBeenCalledWith(marker)
     expect(actions.onPreview).toHaveBeenCalledOnce()
