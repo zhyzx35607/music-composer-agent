@@ -63,7 +63,7 @@ jobs:
       - run: npm run test:e2e -- e2e/song-section-markers.spec.mjs
       - run: python scripts/smoke_song_section_markers.py
         working-directory: .
-      - run: python scripts/smoke_section_export.py
+      - run: python scripts/smoke_midi_section_export.py
         working-directory: .
       - run: python scripts/smoke_section_arrangement.py
         working-directory: .
