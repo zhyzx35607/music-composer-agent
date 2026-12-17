@@ -1076,7 +1076,23 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     }
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
-  const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+  const exportMidi = () => {
+    if (!playbackScore.tracks.length) {
+      setError('当前乐曲为空，请先添加或导入音轨和音符。')
+      return
+    }
+    if (!playbackScore.tracks.some(track => track.notes.length > 0)) {
+      setError('当前乐曲没有可导出的音符，请先添加音符或调整编曲段落。')
+      return
+    }
+    try {
+      saveBlob(new Blob([encodeMidi(playbackScore)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
+      setError('')
+      notify('已导出 MIDI，可在编曲软件中继续编辑或分享')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法导出 MIDI，请检查乐曲后重试。')
+    }
+  }
   const exportAccompanimentMidi = () => {
     try {
       const midi = encodeAccompanimentMidi(score, arrangement)

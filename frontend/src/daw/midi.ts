@@ -185,20 +185,27 @@ function encodeTrack(track: Track, division: number, scoreEnd: number) {
 function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
   const source = score.midi_source!
   const division = source.division
+  const sourceTracks = source.track_chunks.map(rawTrackEvents)
+  const initialMeter = sourceTracks.flatMap(({ events }) => events).find(event =>
+    event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x58 &&
+    event.data[2] === 4 && event.data.length === 7)
+  const [meterCount, meterDenominator] = parseMeter(score.time_signature)
+  const meterData = [0xff, 0x58, 4, meterCount, Math.log2(meterDenominator), initialMeter?.data[5] ?? 24, initialMeter?.data[6] ?? 8]
   const mappings = new Map<number, number[]>()
   source.score_track_sources.forEach((sourceIndex, trackIndex) => {
     const collection = mappings.get(sourceIndex) ?? []
     collection.push(trackIndex)
     mappings.set(sourceIndex, collection)
   })
-  const stems = source.track_chunks.map((encoded, sourceIndex) => {
-    const { bytes: original, events } = rawTrackEvents(encoded)
+  const stems = sourceTracks.map(({ bytes: original, events }, sourceIndex) => {
     const trackIndexes = mappings.get(sourceIndex) ?? []
-    if (!trackIndexes.length && sourceIndex !== 0) return Array.from(original)
+    const hasInitialMeter = events.some(event => event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x58)
+    if (!trackIndexes.length && sourceIndex !== 0 && !hasInitialMeter) return Array.from(original)
     const replacedChannels = new Set(trackIndexes.map(index => source.score_track_channels[index]))
     const tempoData = [0xff, 0x51, 3, ...be(Math.round(60_000_000 / score.tempo_bpm), 3)]
     let foundInitialTempo = false
     const kept = events.filter(event => !(event.kind === 'end' ||
+      (event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x58) ||
       (event.kind && event.channel !== undefined && replacedChannels.has(event.channel))))
       .map(event => {
         if (sourceIndex === 0 && event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x51) {
@@ -208,6 +215,7 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
         return event
       })
     if (sourceIndex === 0 && !foundInitialTempo) kept.push({ tick: 0, order: -1, data: tempoData })
+    if (sourceIndex === 0) kept.push({ tick: 0, order: -1, data: meterData })
     let latest = Math.max(Math.round(score.total_beats * division), ...kept.map(event => event.tick))
     const inserted: SourceEvent[] = []
     for (const trackIndex of trackIndexes) {
