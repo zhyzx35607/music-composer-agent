@@ -123,7 +123,7 @@ try {
     .then(() => true, () => false)
   await emptySection.getByRole('button', { name: `导出 ${config.empty_section_name} MIDI`, exact: true }).click()
   assert.equal(await unexpectedDownload, false, 'An empty section unexpectedly downloaded a MIDI file')
-  await expect(page.getByRole('alert')).toContainText('所选段落没有音符，无法导出 MIDI。')
+  await expect(page.getByRole('alert')).toContainText('所选段落没有可导出的音符。')
   assert.deepEqual(await exportScore('after-empty-section-export.music.json'), imported,
     'An empty section export attempt modified the loaded score')
 

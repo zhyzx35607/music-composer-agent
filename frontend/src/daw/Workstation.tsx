@@ -978,14 +978,14 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const exportSongSectionMidi = (marker: SectionMarker) => {
     try {
       const excerpt = buildSectionExcerpt(score, marker)
-      if (!excerpt.tracks.some(track => track.notes.length)) {
-        setError('所选段落没有音符，无法导出 MIDI。')
+      if (!excerpt.tracks.some(track => track.notes.length > 0)) {
+        setError('所选段落没有可导出的音符。')
         return
       }
       saveBlob(new Blob([encodeMidi(excerpt)], { type: 'audio/midi' }), `${filename(excerpt.title)}.mid`)
       setError('')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '无法导出所选段落 MIDI。')
+      setError(cause instanceof Error ? cause.message : '无法导出段落 MIDI。')
     }
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
