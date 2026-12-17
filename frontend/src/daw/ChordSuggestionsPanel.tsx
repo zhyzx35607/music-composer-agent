@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Headphones, Music2, Sparkles } from 'lucide-react'
+import { Music2, Sparkles } from 'lucide-react'
 import { CHORD_KEYS, type ChordAccompanimentStyle } from './accompaniment'
 import { generateChordSuggestions, type ChordSuggestion } from './chordSuggestions'
+import ChordProgressionPreviewPanel, { type ChordProgressionApplyRequest, type ChordProgressionPreviewRequest } from './ChordProgressionPreviewPanel'
 import { measureBeats, type Score } from './score'
 
 type Props = {
   score: Score
-  onPreview: (suggestion: ChordSuggestion, trackIndex: number, startBar: number,
-    endBar: number, style: ChordAccompanimentStyle, octave: number, scoreFingerprint: string) => void
-  onSave: (suggestion: ChordSuggestion, trackIndex: number, startBar: number,
-    endBar: number, style: ChordAccompanimentStyle, octave: number, scoreFingerprint: string) => void
+  selectedSectionRange?: { startBar: number; endBar: number } | null
+  isChordPreviewPlaying: boolean
+  onPreview: (request: ChordProgressionPreviewRequest) => void | Promise<void>
+  onStopPreview: () => void
+  onApply: (request: ChordProgressionApplyRequest) => void | Promise<void>
 }
 
 type SuggestionContext = { scoreFingerprint: string; trackIndex: number; key: string; startBar: number; endBar: number }
@@ -20,12 +22,12 @@ const sameContext = (left: SuggestionContext | null, right: SuggestionContext) =
 
 const firstMelodyTrack = (score: Score) => score.tracks.findIndex(track => !track.is_drum && track.notes.length > 0)
 
-export default function ChordSuggestionsPanel({ score, onPreview, onSave }: Props) {
+export default function ChordSuggestionsPanel({ score, selectedSectionRange, isChordPreviewPlaying, onPreview, onStopPreview, onApply }: Props) {
   const bars = Math.max(1, Math.ceil(score.total_beats / measureBeats(score.time_signature)))
   const melodyTracks = useMemo(() => score.tracks.flatMap((track, index) =>
     !track.is_drum && track.notes.length ? [{ track, index }] : []), [score.tracks])
   const scoreFingerprint = JSON.stringify({ title: score.title, key: score.key,
-    time_signature: score.time_signature, total_beats: score.total_beats,
+    time_signature: score.time_signature, tempo_bpm: score.tempo_bpm, total_beats: score.total_beats,
     tracks: score.tracks.map(track => ({ name: track.name, is_drum: track.is_drum, notes: track.notes })) })
   const [trackIndex, setTrackIndex] = useState(() => firstMelodyTrack(score))
   const [key, setKey] = useState(() => CHORD_KEYS.find(item => item.key.toLowerCase() === score.key.toLowerCase())?.key ?? '')
@@ -56,6 +58,15 @@ export default function ChordSuggestionsPanel({ score, onPreview, onSave }: Prop
     setError('')
   }, [bars])
   useEffect(() => {
+    if (!selectedSectionRange) return
+    setStartBar(selectedSectionRange.startBar)
+    setEndBar(selectedSectionRange.endBar)
+    setSuggestions([])
+    setSuggestionContext(null)
+    setSelected(0)
+    setError('')
+  }, [selectedSectionRange?.startBar, selectedSectionRange?.endBar, bars])
+  useEffect(() => {
     setKey(CHORD_KEYS.find(item => item.key.toLowerCase() === score.key.toLowerCase())?.key ?? '')
   }, [score.key])
 
@@ -72,17 +83,6 @@ export default function ChordSuggestionsPanel({ score, onPreview, onSave }: Prop
       setSuggestionContext(null)
       setError(cause instanceof Error ? cause.message : '无法生成和弦建议。')
     }
-  }
-  const useSuggestion = (action: 'preview' | 'save') => {
-    if (!sameContext(suggestionContext, currentContext)) {
-      clearSuggestions()
-      setError('作品或建议条件已变化，请重新生成和弦建议。')
-      return
-    }
-    const suggestion = currentSuggestions[selected]
-    if (!suggestion) return
-    const callback = action === 'preview' ? onPreview : onSave
-    callback(suggestion, trackIndex, startBar, endBar, style, octave, scoreFingerprint)
   }
   const inputClass = 'mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900'
 
@@ -150,15 +150,11 @@ export default function ChordSuggestionsPanel({ score, onPreview, onSave }: Prop
           </span>
         </label>)}
       </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" onClick={() => useSuggestion('preview')} className="inline-flex items-center gap-2 rounded-lg border border-violet-200 px-3 py-2 text-xs font-semibold text-violet-800 hover:bg-violet-50">
-          <Headphones size={14} />试听建议
-        </button>
-        <button type="button" onClick={() => useSuggestion('save')} className="inline-flex items-center gap-2 rounded-lg bg-violet-700 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-800">
-          <Check size={14} />应用为伴奏轨
-        </button>
-      </div>
     </fieldset>}
+    {currentSuggestions.length > 0 && <ChordProgressionPreviewPanel score={score}
+      suggestion={currentSuggestions[selected] ?? null} trackIndex={trackIndex} startBar={startBar} endBar={endBar}
+      style={style} octave={octave} scoreFingerprint={scoreFingerprint} isChordPreviewPlaying={isChordPreviewPlaying}
+      onPreview={onPreview} onStopPreview={onStopPreview} onDiscard={() => setSelected(-1)} onApply={onApply} />}
     {error && <p role="alert" className="mt-3 text-xs text-rose-700">{error}</p>}
   </section>
 }

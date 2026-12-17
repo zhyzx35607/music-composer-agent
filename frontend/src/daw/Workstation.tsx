@@ -20,12 +20,13 @@ import WorkTransposePanel from './WorkTransposePanel'
 import PracticeExcerptPanel from './PracticeExcerptPanel'
 import DraftsPanel from './DraftsPanel'
 import ChordSuggestionsPanel from './ChordSuggestionsPanel'
-import { buildSuggestedChordTrack, type ChordSuggestion } from './chordSuggestions'
+import type { ChordProgressionApplyRequest, ChordProgressionPreviewRequest } from './ChordProgressionPreviewPanel'
+import { buildSuggestedChordTrack } from './chordSuggestions'
 import type { HarmonyVariant } from './harmonyVariants'
 import { applyRhythmPattern, loadRhythmPatterns, saveRhythmPattern, type RhythmPattern } from './rhythmPatterns'
 import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
-import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig, type ChordAccompanimentStyle } from './accompaniment'
+import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
 import { encodeAccompanimentMidi, encodeMidi } from './midi'
 import { parseMidi } from './midiImport'
@@ -60,7 +61,7 @@ const warningLabels: Record<string, string> = {
 const PROJECT_STORAGE_KEY = 'composer-v2.project'
 const copy = <T,>(value: T): T => structuredClone(value)
 const chordSuggestionsFingerprint = (score: Score) => JSON.stringify({ title: score.title, key: score.key,
-  time_signature: score.time_signature, total_beats: score.total_beats,
+  time_signature: score.time_signature, tempo_bpm: score.tempo_bpm, total_beats: score.total_beats,
   tracks: score.tracks.map(track => ({ name: track.name, is_drum: track.is_drum, notes: track.notes })) })
 const volumesFor = (score: Score, settings: TrackMixSettings) => new Map(normalizeTrackMixSettings(score, settings).map((control, index) => [index, control.volume]))
 const mutedFor = (score: Score, settings: TrackMixSettings) => {
@@ -141,6 +142,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [zoom, setZoom] = useState(30)
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [chordPreviewPlaying, setChordPreviewPlaying] = useState(false)
   const [accompanimentOnly, setAccompanimentOnly] = useState(false)
   const [barLoopRange, setBarLoopRange] = useState<BarRange>(() => ({
     startBar: 1,
@@ -209,6 +211,12 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     [score, arrangement])
   const playbackScoreRef = useRef(playbackScore)
   playbackScoreRef.current = playbackScore
+  const selectedSection = score.section_markers.find(marker => marker.id === selectedSectionId)
+  const selectedSectionRange = selectedSection ? {
+    startBar: Math.floor(selectedSection.startBeat / measureBeats(score.time_signature)) + 1,
+    endBar: Math.max(Math.floor(selectedSection.startBeat / measureBeats(score.time_signature)) + 1,
+      Math.ceil(selectedSection.endBeat / measureBeats(score.time_signature))),
+  } : null
   const barLoopTotalBars = totalBarsFor(playbackScore.total_beats, measureBeats(playbackScore.time_signature))
   const boundedBarLoop = normalizeBarRange(barLoopRange.startBar, barLoopRange.endBar, barLoopTotalBars)
   const harmonyVariantRange = barRangeToBeats(boundedBarLoop, measureBeats(score.time_signature), score.total_beats)
@@ -375,10 +383,19 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       ...note, velocity: note.velocity * control.volume ** (1 / 1.45),
     }).catch(() => {})
   }
-  const stop = () => { playbackRequest.current++; playbackPending.current = false; synth.current?.stop(); synth.current?.dispose(); synth.current = null; setPlaying(false) }
+  const stop = () => {
+    playbackRequest.current++
+    playbackPending.current = false
+    synth.current?.stop()
+    synth.current?.dispose()
+    synth.current = null
+    setPlaying(false)
+    setChordPreviewPlaying(false)
+  }
   const playScore = async (target: Score, from: number, settings = trackMix,
     clicks: MetronomeSettings | null | undefined = metronomeEnabled ? metronomeSettings : undefined,
-    loopOverride?: boolean, rangeOverride?: BarRange, accompanimentOnlyOverride = accompanimentOnly) => {
+    loopOverride?: boolean, rangeOverride?: BarRange, accompanimentOnlyOverride = accompanimentOnly,
+    chordPreview = false) => {
     stop()
     const request = playbackRequest.current
     playbackPending.current = true
@@ -402,6 +419,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       if (request !== playbackRequest.current) return
       playbackPending.current = false
       setPlaying(true)
+      setChordPreviewPlaying(chordPreview)
     } catch (cause) {
       if (request === playbackRequest.current) {
         playbackPending.current = false
@@ -691,59 +709,39 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setPosition(0)
     notify('和弦伴奏轨已删除')
   }
-  const previewChordSuggestion = (suggestion: ChordSuggestion, sourceTrack: number, startBar: number,
-    endBar: number, style: ChordAccompanimentStyle, octave: number, expectedFingerprint: string) => {
-    try {
-      const currentScore = chordSuggestionScore.current
-      if (chordSuggestionsFingerprint(currentScore) !== expectedFingerprint) {
-        throw new Error('作品内容已变化，请重新生成和弦建议。')
-      }
-      const melody = currentScore.tracks[sourceTrack]
-      if (!melody || melody.is_drum) throw new Error('请选择一条旋律轨。')
-      const accompaniment = buildSuggestedChordTrack(currentScore, suggestion, startBar, endBar, style, octave)
-      const barBeats = measureBeats(currentScore.time_signature)
-      const startBeat = (startBar - 1) * barBeats
-      const endBeat = Math.min(currentScore.total_beats, endBar * barBeats)
-      accompaniment.notes = accompaniment.notes.filter(note => note.start >= startBeat && note.start < endBeat)
-      const preview: Score = {
-        ...currentScore,
-        tracks: [copy(melody), accompaniment],
-        total_beats: endBeat,
-        duration_seconds: endBeat * 60 / currentScore.tempo_bpm,
-      }
-      setPosition(startBeat * 60 / currentScore.tempo_bpm)
-      setError('')
-      void playScore(preview, startBeat, defaultMixFor(preview))
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '无法试听和弦建议。')
+  const previewChordSuggestion = async (request: ChordProgressionPreviewRequest) => {
+    const currentScore = chordSuggestionScore.current
+    if (chordSuggestionsFingerprint(currentScore) !== request.scoreFingerprint) {
+      throw new Error('作品内容已变化，请重新生成和弦建议。')
     }
+    const melody = currentScore.tracks[request.trackIndex]
+    if (!melody || melody.is_drum) throw new Error('请选择一条旋律轨。')
+    setPosition(request.startBeat * 60 / request.score.tempo_bpm)
+    setError('')
+    await playScore(request.score, request.startBeat, defaultMixFor(request.score), null, false, undefined, false, true)
   }
-  const saveChordSuggestion = (suggestion: ChordSuggestion, _sourceTrack: number, startBar: number,
-    endBar: number, style: ChordAccompanimentStyle, octave: number, expectedFingerprint: string) => {
-    try {
-      const currentScore = chordSuggestionScore.current
-      if (chordSuggestionsFingerprint(currentScore) !== expectedFingerprint) {
-        throw new Error('作品内容已变化，请重新生成和弦建议。')
-      }
-      const accompaniment = buildSuggestedChordTrack(currentScore, suggestion, startBar, endBar, style, octave)
-      const next = copy(currentScore)
-      const trackToSelect = next.tracks.findIndex(track => track.name === CHORD_TRACK_NAME)
-      if (trackToSelect < 0 && next.tracks.length >= 32) {
-        throw new Error('作品已达到 32 条音轨上限，无法添加和弦伴奏。')
-      }
-      if (trackToSelect < 0) next.tracks.push(accompaniment)
-      else next.tracks[trackToSelect] = accompaniment
-      stop()
-      const updated = withTiming(next)
-      commit(updated)
-      setTrackMix(normalizeTrackMixSettings(updated, trackMix))
-      setTrackIndex(trackToSelect < 0 ? updated.tracks.length - 1 : trackToSelect)
-      setPosition(0)
-      setError('')
-      notify('和弦伴奏已写入独立音轨；点击“保存作品”后可在之后重新打开')
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : '无法保存和弦伴奏。')
+  const saveChordSuggestion = (request: ChordProgressionApplyRequest) => {
+    const currentScore = chordSuggestionScore.current
+    if (chordSuggestionsFingerprint(currentScore) !== request.scoreFingerprint) {
+      throw new Error('作品内容已变化，请重新生成和弦建议。')
     }
+    const accompaniment = buildSuggestedChordTrack(currentScore, request.suggestion,
+      request.startBar, request.endBar, request.style, request.octave)
+    const next = copy(currentScore)
+    const trackToSelect = next.tracks.findIndex(track => track.name === CHORD_TRACK_NAME)
+    if (trackToSelect < 0 && next.tracks.length >= 32) {
+      throw new Error('作品已达到 32 条音轨上限，无法添加和弦伴奏。')
+    }
+    if (trackToSelect < 0) next.tracks.push(accompaniment)
+    else next.tracks[trackToSelect] = accompaniment
+    stop()
+    const updated = withTiming(next)
+    commit(updated)
+    setTrackMix(normalizeTrackMixSettings(updated, trackMix))
+    setTrackIndex(trackToSelect < 0 ? updated.tracks.length - 1 : trackToSelect)
+    setPosition(0)
+    setError('')
+    notify('和弦伴奏已写入独立音轨；点击“保存作品”后可在之后重新打开')
   }
   const previewDrumAccompaniment = (settings: DrumAccompanimentConfig) => {
     try {
@@ -1282,7 +1280,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
             notify('练习 MIDI 已导出')
           }} />
       </div>
-      <ChordSuggestionsPanel score={score} onPreview={previewChordSuggestion} onSave={saveChordSuggestion} />
+      <ChordSuggestionsPanel score={score} selectedSectionRange={selectedSectionRange}
+        isChordPreviewPlaying={chordPreviewPlaying} onPreview={previewChordSuggestion}
+        onStopPreview={stop} onApply={saveChordSuggestion} />
       {numberedScoreOpen && <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="numbered-score-heading">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div><h2 id="numbered-score-heading" className="text-sm font-semibold">简谱预览与导出</h2><p className="mt-1 text-xs text-slate-500">选择单声部旋律轨道。支持 4/4 拍、全音符至十六分音符、附点、休止符、升降音、八度点与跨小节延音。</p></div>
