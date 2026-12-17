@@ -248,7 +248,7 @@ npm run test:e2e -- e2e/drum-accompaniment.spec.mjs
 如果所选段落范围内没有音符，点击“MIDI”会显示“所选段落没有可导出的音符。”且不会下载文件；无效范围或导出失败也会显示错误提示，不会修改原作品。运行真实工作站段落 MIDI 导出烟测，可验证下载文件的可读性、音符范围、速度、拍号、轨道与乐器信息，以及导出前后作品未改变：
 
 ```sh
-python scripts/smoke_midi_section_export.py
+python scripts/smoke_section_midi_export.py
 ```
 
 烟测需要 Python 3.10+、Node.js/npm 和 Playwright 可用的 Chromium；可通过 `PLAYWRIGHT_BROWSERS_PATH` 指定已有浏览器缓存（例如 `~/.cache/ms-playwright`）。脚本不会下载浏览器；前端依赖和烟测产物会放在临时目录中。
