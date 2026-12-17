@@ -115,9 +115,13 @@ npm test --prefix frontend -- src/test/daw/sectionTranspose.test.ts src/test/daw
 在仓库根目录运行以下命令，可用组件单测和真实工作站烟测检查候选生成、试听、应用、保存、重新打开及 MIDI 导出：
 
 ```sh
+npm ci --prefix frontend
+export PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
 npm test --prefix frontend -- src/test/daw/SectionVariationPanel.test.tsx
 python scripts/smoke_rhythm_variants.py
 ```
+
+烟测会启动真实工作站并复用 Playwright Chromium 缓存；首次使用时需在前端依赖安装后准备 Chromium（Linux 可执行 `npx --prefix frontend playwright install chromium`）。烟测会在临时目录内运行浏览器，并验证变奏候选可生成、展示、试听和应用，以及保存重开和 MIDI 导出结果。
 
 ### 和声变体
 
