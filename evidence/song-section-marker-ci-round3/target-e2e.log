@@ -1,0 +1,10 @@
+
+> frontend@0.0.0 test:e2e
+> playwright test e2e/song-section-markers.spec.mjs
+
+
+Running 1 test using 1 worker
+
+  ✓  1 e2e/song-section-markers.spec.mjs:5:1 › adds, edits, saves, restores, and exports a song section marker (27.0s)
+
+  1 passed (37.7s)

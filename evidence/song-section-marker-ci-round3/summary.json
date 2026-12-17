@@ -1,0 +1,23 @@
+{
+  "entry": "real Chromium /#/workstation",
+  "browser": {
+    "console_errors": [],
+    "page_errors": [],
+    "server_errors": [],
+    "downloads": [
+      "song-sections.tsv"
+    ],
+    "result": "passed",
+    "marker": "最终副歌",
+    "start": {
+      "bar": 5,
+      "beat": 16,
+      "position": "5.1"
+    },
+    "end": {
+      "bar": 6,
+      "beat": 24,
+      "position": "7.1"
+    }
+  }
+}
