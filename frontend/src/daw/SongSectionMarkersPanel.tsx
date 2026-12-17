@@ -12,6 +12,9 @@ interface SongSectionMarkersPanelProps {
   selectedMarkerId: string | null
   selectedMarkerSemitones: number
   hasSelectedMarkerSnapshot: boolean
+  transposeCandidate: { markerId: string; markerName: string; semitones: number } | null
+  transposeCandidateIsStale: boolean
+  transposeCandidateSaving: boolean
   transposeAmount: number
   onAdd: (name: string, startBeat: number, endBeat: number) => void
   onUpdate: (id: string, name: string, startBeat: number, endBeat: number) => void
@@ -21,6 +24,8 @@ interface SongSectionMarkersPanelProps {
   onTranspose: (id: string, semitones: number) => void
   onPreviewTranspose: (marker: SectionMarker, semitones: number) => void
   onRestore: (id: string) => void
+  onConfirmTransposeCandidate: () => void
+  onDiscardTransposeCandidate: () => void
   onTransposeAmountChange: (semitones: number) => void
   onExport: () => void
   onPreview: (marker: SectionMarker) => void
@@ -29,9 +34,10 @@ interface SongSectionMarkersPanelProps {
 }
 
 export default function SongSectionMarkersPanel({ markers, totalBeats, timeSignature, playbackBeat,
-  tempoBpm, selectedMarkerId, selectedMarkerSemitones, hasSelectedMarkerSnapshot, transposeAmount,
+  tempoBpm, selectedMarkerId, selectedMarkerSemitones, hasSelectedMarkerSnapshot, transposeCandidate,
+  transposeCandidateIsStale, transposeCandidateSaving, transposeAmount,
   onAdd, onUpdate, onDelete, onSeek, onSelect, onTranspose, onPreviewTranspose, onRestore, onTransposeAmountChange,
-  onExport, onPreview, onCancelPreview, onExportMarker }: SongSectionMarkersPanelProps) {
+  onConfirmTransposeCandidate, onDiscardTransposeCandidate, onExport, onPreview, onCancelPreview, onExportMarker }: SongSectionMarkersPanelProps) {
   const [name, setName] = useState('主歌')
   const [startBar, setStartBar] = useState('1')
   const [endBar, setEndBar] = useState('2')
@@ -151,11 +157,11 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
           <button type="button" className="tool !p-1.5" aria-label="试听升高预览" onClick={() => onPreviewTranspose(selectedMarker, transposeAmount)}>
             <ArrowUp size={13} />试听升高预览
           </button>
-          <button type="button" className="tool !p-1.5" aria-label="应用降低移调" onClick={() => onTranspose(selectedMarker.id, -transposeAmount)}>
-            <ArrowDown size={13} />应用降低
+          <button type="button" className="tool !p-1.5" aria-label="生成降低移调候选" onClick={() => onTranspose(selectedMarker.id, -transposeAmount)}>
+            <ArrowDown size={13} />生成降低候选
           </button>
-          <button type="button" className="tool !p-1.5" aria-label="应用升高移调" onClick={() => onTranspose(selectedMarker.id, transposeAmount)}>
-            <ArrowUp size={13} />应用升高
+          <button type="button" className="tool !p-1.5" aria-label="生成升高移调候选" onClick={() => onTranspose(selectedMarker.id, transposeAmount)}>
+            <ArrowUp size={13} />生成升高候选
           </button>
           <button type="button" className="tool !p-1.5" aria-label="恢复所选段落原音高" disabled={!hasSelectedMarkerSnapshot} onClick={() => onRestore(selectedMarker.id)}>
             恢复原音
@@ -167,6 +173,25 @@ export default function SongSectionMarkersPanel({ markers, totalBeats, timeSigna
             <X size={13} />取消预览
           </button>
         </div>
+      </div>
+    </div>}
+
+    {transposeCandidate && <div data-testid="section-transpose-candidate" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
+      <div>
+        <h3 className="text-xs font-semibold text-amber-950">移调候选 · {transposeCandidate.markerName}</h3>
+        <p className="mt-1 text-[10px] text-amber-800">
+          候选调整 {transposeCandidate.semitones > 0 ? '+' : ''}{transposeCandidate.semitones} 半音，已试听；确认前不会修改编辑器中的乐谱。
+          {transposeCandidateIsStale && ' 原乐谱已变化，请丢弃此候选并重新生成。'}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="tool !p-1.5" aria-label="确认移调候选并保存为新版本"
+          disabled={transposeCandidateIsStale || transposeCandidateSaving} onClick={onConfirmTransposeCandidate}>
+          <Check size={13} />{transposeCandidateSaving ? '保存中…' : '确认并保存为新版本'}
+        </button>
+        <button type="button" className="tool !p-1.5" aria-label="丢弃移调候选" disabled={transposeCandidateSaving} onClick={onDiscardTransposeCandidate}>
+          <X size={13} />丢弃候选
+        </button>
       </div>
     </div>}
 
