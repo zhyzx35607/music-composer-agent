@@ -22,6 +22,9 @@ EXAMPLE = ROOT / "examples" / "track_mix" / "after-rain.music.json"
 SECTION_NAME = "雨滴片段"
 SECTION_START = 4.5
 SECTION_END = 10.5
+EMPTY_SECTION_NAME = "无音符片段"
+EMPTY_SECTION_START = 15.5
+EMPTY_SECTION_END = 16
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT))
 
@@ -87,15 +90,24 @@ try {
   await page.goto(`${config.url}/#/workstation`, { waitUntil: 'networkidle' })
   await page.getByRole('button', { name: '打开作品', exact: true }).click()
   await page.locator('input[aria-label="打开乐谱或版本记录"]').setInputFiles(config.fixture)
-  const section = page.getByRole('region', { name: '歌曲段落标记' }).getByTestId('section-marker')
+  const sectionList = page.getByRole('region', { name: '歌曲段落标记' }).getByTestId('section-marker')
+  const section = sectionList.filter({ hasText: config.section_name })
+  const emptySection = sectionList.filter({ hasText: config.empty_section_name })
   await expect(section).toBeVisible()
   await expect(section).toContainText(config.section_name)
+  await expect(emptySection).toBeVisible()
 
   const imported = await exportScore('imported.music.json')
-  assert.deepEqual(imported.section_markers, [{
-    id: 'smoke-section', name: config.section_name,
-    startBeat: config.section_start, endBeat: config.section_end,
-  }])
+  assert.deepEqual(imported.section_markers, [
+    {
+      id: 'smoke-section', name: config.section_name,
+      startBeat: config.section_start, endBeat: config.section_end,
+    },
+    {
+      id: 'smoke-empty-section', name: config.empty_section_name,
+      startBeat: config.empty_section_start, endBeat: config.empty_section_end,
+    },
+  ])
   await download(
     page.getByRole('button', { name: '导出 MIDI', exact: true }),
     `${config.expected_song_filename}.mid`,
@@ -106,6 +118,14 @@ try {
   await expect.poll(() => page.evaluate(() => window.__sectionExportAudioStarts)).toBeGreaterThan(beforePreview)
   evidence.audio_starts = await page.evaluate(() => window.__sectionExportAudioStarts) - beforePreview
   await page.getByRole('button', { name: '停止播放', exact: true }).click()
+
+  const unexpectedDownload = page.waitForEvent('download', { timeout: 1000 })
+    .then(() => true, () => false)
+  await emptySection.getByRole('button', { name: `导出 ${config.empty_section_name} MIDI`, exact: true }).click()
+  assert.equal(await unexpectedDownload, false, 'An empty section unexpectedly downloaded a MIDI file')
+  await expect(page.getByRole('alert')).toContainText('所选段落没有可导出的音符。')
+  assert.deepEqual(await exportScore('after-empty-section-export.music.json'), imported,
+    'An empty section export attempt modified the loaded score')
 
   const expectedFilename = `${config.expected_filename}.mid`
   const midiPath = await download(
@@ -118,6 +138,16 @@ try {
   assert.deepEqual(evidence.console_errors, [], 'Browser console.error occurred')
   assert.deepEqual(evidence.page_errors, [], 'An uncaught browser exception occurred')
   assert.deepEqual(evidence.server_errors, [], 'An HTTP 5xx response occurred')
+  const sectionPanel = page.getByRole('region', { name: '歌曲段落标记' })
+  await sectionPanel.getByRole('button', { name: `重命名${config.section_name}`, exact: true }).click()
+  await page.getByRole('spinbutton', { name: `编辑起始小节：${config.section_name}` }).fill('2')
+  await page.getByRole('spinbutton', { name: `编辑结束小节：${config.section_name}` }).fill('1')
+  await page.getByRole('button', { name: `保存${config.section_name}修改`, exact: true }).click()
+  await expect(sectionPanel.getByRole('alert')).toContainText('小节范围须为')
+  await expect(sectionPanel.getByRole('button', { name: `取消重命名`, exact: true })).toBeVisible()
+  await sectionPanel.getByRole('button', { name: '取消重命名', exact: true }).click()
+  assert.deepEqual(await exportScore('after-invalid-section-range.music.json'), imported,
+    'An invalid section range modified the loaded score')
   Object.assign(evidence, {
     result: 'passed',
     section: config.section_name,
@@ -169,6 +199,11 @@ def marker_fixture(destination: Path, source: bytes) -> dict:
         "name": SECTION_NAME,
         "startBeat": SECTION_START,
         "endBeat": SECTION_END,
+    }, {
+        "id": "smoke-empty-section",
+        "name": EMPTY_SECTION_NAME,
+        "startBeat": EMPTY_SECTION_START,
+        "endBeat": EMPTY_SECTION_END,
     }]
     destination.write_text(json.dumps(score, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return score
@@ -299,11 +334,11 @@ def verify_midi(artifacts: Path, score: dict) -> dict:
     }
 
 
-def prepare_dependencies(temporary: Path, environment: dict[str, str], temp_root: Path) -> None:
+def prepare_dependencies(temporary: Path, environment: dict[str, str], temp_root: Path) -> Path | None:
     dependencies = FRONTEND / "node_modules"
     if ((dependencies / "@playwright" / "test" / "package.json").is_file() and
             (dependencies / "vite" / "bin" / "vite.js").is_file()):
-        return
+        return None
     if dependencies.exists() or dependencies.is_symlink():
         raise RuntimeError("Frontend dependencies are incomplete; run npm ci in frontend first.")
     fingerprint = hashlib.sha256((FRONTEND / "package-lock.json").read_bytes()).hexdigest()[:12]
@@ -318,9 +353,11 @@ def prepare_dependencies(temporary: Path, environment: dict[str, str], temp_root
                            env=environment, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=600)
     try:
         dependencies.symlink_to(installed, target_is_directory=True)
+        return installed
     except FileExistsError:
         if not (dependencies / "@playwright" / "test" / "package.json").is_file():
             raise
+        return None
 
 
 def cached_chromium(environment: dict[str, str]) -> str | None:
@@ -361,6 +398,9 @@ def run_browser(temporary: Path, environment: dict[str, str], fixture: Path, exp
     config.write_text(json.dumps({
         "frontend": str(FRONTEND), "artifacts": str(temporary), "fixture": str(fixture),
         "section_name": SECTION_NAME, "section_start": SECTION_START, "section_end": SECTION_END,
+        "empty_section_name": EMPTY_SECTION_NAME,
+        "empty_section_start": EMPTY_SECTION_START,
+        "empty_section_end": EMPTY_SECTION_END,
         "expected_filename": expected_filename, "expected_song_filename": song_title,
         "url": url, "chromium": cached_chromium(environment),
     }, ensure_ascii=False), encoding="utf-8")
@@ -415,11 +455,12 @@ def main() -> None:
     }
     original = EXAMPLE.read_bytes()
     fixture = temporary / "marked-song.music.json"
+    temporary_dependencies: Path | None = None
     try:
         score = marker_fixture(fixture, original)
         fixture_hash = hashlib.sha256(fixture.read_bytes()).hexdigest()
         expected_filename = "雨后小径---雨滴片段"
-        prepare_dependencies(temporary, environment, temp_root)
+        temporary_dependencies = prepare_dependencies(temporary, environment, temp_root)
         run_browser(temporary, environment, fixture, expected_filename)
         independent = verify_midi(temporary, score)
         assert hashlib.sha256(fixture.read_bytes()).hexdigest() == fixture_hash, "The UI modified the imported score fixture"
@@ -435,6 +476,10 @@ def main() -> None:
         (temporary / "failure.txt").write_text(f"{type(error).__name__}: {error}\n", encoding="utf-8")
         print(f"段落试听与 MIDI 导出烟测失败；日志、截图与 trace 保留在：{temporary}", file=sys.stderr)
         raise
+    finally:
+        dependencies = FRONTEND / "node_modules"
+        if temporary_dependencies and dependencies.is_symlink() and dependencies.resolve() == temporary_dependencies.resolve():
+            dependencies.unlink()
     print("段落试听与 MIDI 导出烟测通过：真实工作站载入标记作品；预览启动音频；MIDI 拍数、所有轨道音符、起止边界裁切、速度与拍号校验通过；作品导出前后不变。")
     print(f"烟测产物：{temporary}")
 

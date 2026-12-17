@@ -245,10 +245,19 @@ npm run test:e2e -- e2e/drum-accompaniment.spec.mjs
 
 打开或导入作品后，在“歌曲段落标记”面板填写段落名称和起止小节，再点击“添加段落”。小节编号从 1 开始，起止小节都包含在段落中；添加后可重命名、调整范围或删除标记。点击段落名称可跳到起始位置，“试听”会单独播放该段落；“MIDI”会下载仅包含该段落的独立 MIDI 文件。段落边界上的长音会截在段落范围内，不会延伸到段落之外。导出段落不会修改当前作品；“导出段落清单”可另存标记名称与小节范围。点击“保存作品”后，标记会随作品保存在当前浏览器中；导出的 `.music.json` 文件也会包含标记。
 
+如果所选段落范围内没有音符，点击“MIDI”会显示“所选段落没有可导出的音符。”且不会下载文件；无效范围或导出失败也会显示错误提示，不会修改原作品。运行真实工作站段落 MIDI 导出烟测，可验证下载文件的可读性、音符范围、速度、拍号、轨道与乐器信息，以及导出前后作品未改变：
+
+```sh
+python scripts/smoke_midi_section_export.py
+```
+
+烟测需要 Python 3.10+、Node.js/npm 和 Playwright 可用的 Chromium；可通过 `PLAYWRIGHT_BROWSERS_PATH` 指定已有浏览器缓存（例如 `~/.cache/ms-playwright`）。脚本不会下载浏览器；前端依赖和烟测产物会放在临时目录中。
+
 运行真实工作站的 Chromium 冒烟测试，检查段落标记的添加、编辑、保存与恢复、清单导出和 JSON 导出：
 
 ```sh
 cd frontend
+npm ci
 npm run e2e:install
 npm run test:e2e -- e2e/song-section-markers.spec.mjs
 ```

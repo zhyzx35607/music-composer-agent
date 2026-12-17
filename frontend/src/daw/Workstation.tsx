@@ -976,8 +976,17 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     void playScore(excerpt, 0, trackMix, null, false, undefined, false)
   }
   const exportSongSectionMidi = (marker: SectionMarker) => {
-    const excerpt = buildSectionExcerpt(score, marker)
-    saveBlob(new Blob([encodeMidi(excerpt)], { type: 'audio/midi' }), `${filename(excerpt.title)}.mid`)
+    try {
+      const excerpt = buildSectionExcerpt(score, marker)
+      if (!excerpt.tracks.some(track => track.notes.length > 0)) {
+        setError('所选段落没有可导出的音符。')
+        return
+      }
+      saveBlob(new Blob([encodeMidi(excerpt)], { type: 'audio/midi' }), `${filename(excerpt.title)}.mid`)
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法导出段落 MIDI。')
+    }
   }
   const exportJson = () => saveBlob(new Blob([JSON.stringify(score, null, 2)], { type: 'application/json' }), `${filename(score.title)}.music.json`)
   const exportMidi = () => saveBlob(new Blob([encodeMidi(score, arrangement)], { type: 'audio/midi' }), `${filename(score.title)}.mid`)
