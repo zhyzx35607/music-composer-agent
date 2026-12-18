@@ -28,6 +28,7 @@ const keyForShift = (key: string, semitones: number) => {
     return key
   }
 }
+const clampSemitones = (semitones: number) => Math.max(-127, Math.min(127, semitones))
 
 export default function WorkTransposePanel({ score, trackIndex, onPreview, onCancelPreview, onApply }: Props) {
   const melodyTracks = useMemo(() => score.tracks.flatMap((track, index) =>
@@ -83,6 +84,10 @@ export default function WorkTransposePanel({ score, trackIndex, onPreview, onCan
     setPreviewedScore(null)
     onCancelPreview()
   }
+  const restoreOriginalPitch = () => {
+    setMethod('semitones')
+    setSemitones(0)
+  }
 
   return <section className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm" aria-labelledby="work-transpose-title" data-testid="work-transpose-panel">
     <div className="mb-4">
@@ -118,10 +123,11 @@ export default function WorkTransposePanel({ score, trackIndex, onPreview, onCan
             onChange={event => setSemitones(Number(event.target.value))} />
         </label>
         <div className="mt-2 flex gap-2">
-          <button type="button" className="tool" aria-label="降低一个半音" onClick={() => setSemitones(value => value - 1)}>−1 半音</button>
-          <button type="button" className="tool" aria-label="升高一个半音" onClick={() => setSemitones(value => value + 1)}>+1 半音</button>
+          <button type="button" className="tool" aria-label="降低一个半音" onClick={() => setSemitones(value => clampSemitones(value - 1))}>−1 半音</button>
+          <button type="button" className="tool" aria-label="升高一个半音" onClick={() => setSemitones(value => clampSemitones(value + 1))}>+1 半音</button>
         </div>
       </div>}
+      <button type="button" className="tool self-end" onClick={restoreOriginalPitch}>恢复原音高</button>
     </div>
 
     <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900" data-testid="transpose-key-summary">

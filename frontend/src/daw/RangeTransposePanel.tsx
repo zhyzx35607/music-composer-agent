@@ -114,6 +114,7 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
             <button type="button" className="tool" disabled={!transposed} onClick={() => transposed && onPreviewTransposed(transposed, semitones)}><Headphones size={14} />试听移调版</button>
             <button type="button" className="tool" disabled={!transposed} onClick={() => transposed && onSaveAsNew(transposed, semitones)}><Save size={14} />另存为独立版本</button>
             <button type="button" className="tool" disabled={!transposed} onClick={() => transposed && onExportMidi(transposed, semitones)}><Download size={14} />导出移调 MIDI</button>
+            {semitones !== 0 && <button type="button" className="tool" onClick={() => setSemitones(0)}>恢复原音高</button>}
           </div>
         </div>
         <p className="mt-2 text-[10px] text-slate-400">另存的版本会出现在下方版本树中；原作品保持不变，可在版本树恢复后导出 MIDI。</p>

@@ -73,6 +73,28 @@ describe('音域移调面板', () => {
     expect(actions.onPreviewTransposed.mock.calls[0][0].tracks[0].notes.map(note => note.pitch)).toEqual([60, 84])
   })
 
+  it('音符越界时阻止导出，恢复原音高后导出原始乐谱', () => {
+    const score = scoreWithLead([0])
+    const actions = callbacks()
+    render(<RangeTransposePanel score={score} trackIndex={0} {...actions} />)
+
+    fireEvent.change(screen.getByLabelText('自选移调半音数'), { target: { value: '-1' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('已阻止试听、另存和导出')
+    for (const name of ['试听移调版', '另存为独立版本', '导出移调 MIDI']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '恢复原音高' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '导出移调 MIDI' }))
+
+    expect(actions.onExportMidi).toHaveBeenCalledOnce()
+    expect(actions.onExportMidi.mock.calls[0][0]).toEqual(score)
+    expect(actions.onExportMidi.mock.calls[0][1]).toBe(0)
+    expect(actions.onExportMidi.mock.calls[0][0].tempo_bpm).toBe(score.tempo_bpm)
+    expect(actions.onExportMidi.mock.calls[0][0].tracks.map(track => track.notes)).toEqual(score.tracks.map(track => track.notes))
+  })
+
   it('不提供鼓轨作为有音高轨道候选，也不允许选择鼓轨移调', () => {
     const score = scoreWithLead([60, 72])
     const actions = callbacks()
