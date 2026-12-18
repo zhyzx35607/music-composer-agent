@@ -91,6 +91,7 @@ export default function RangeTransposePanel({ score, trackIndex, onTrackChange, 
             <button type="button" className="tool" disabled={!hasPitchNotes || !validSemitones || semitones <= -127} aria-label="降低一个半音" onClick={() => adjustSemitones(-1)}>−1 半音</button>
             <button type="button" className="tool" disabled={!hasPitchNotes || !validSemitones || semitones >= 127} aria-label="升高一个半音" onClick={() => adjustSemitones(1)}>+1 半音</button>
             <button type="button" className="tool" disabled={!hasPitchNotes || !validSemitones || semitones > 115} aria-label="升高一个八度" onClick={() => adjustSemitones(12)}>+12 半音</button>
+            <button type="button" className="tool" disabled={semitones === 0} title="将移调量重置为 0；原作品保持不变" onClick={() => setSemitones(0)}>恢复原始音高</button>
           </div>
         </div>
         {analysis.canFitByTransposition

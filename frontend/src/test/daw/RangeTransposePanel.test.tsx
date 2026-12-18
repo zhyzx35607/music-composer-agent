@@ -73,6 +73,21 @@ describe('音域移调面板', () => {
     expect(actions.onPreviewTransposed.mock.calls[0][0].tracks[0].notes.map(note => note.pitch)).toEqual([60, 84])
   })
 
+  it('恢复原始音高只将移调量归零，不修改原作品', () => {
+    const score = scoreWithLead([60, 72])
+    const actions = callbacks()
+    render(<RangeTransposePanel score={score} trackIndex={0} {...actions} />)
+
+    fireEvent.change(screen.getByLabelText('自选移调半音数'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: '恢复原始音高' }))
+
+    expect(screen.getByLabelText('自选移调半音数')).toHaveValue(0)
+    expect(score.tracks[0].notes.map(note => note.pitch)).toEqual([60, 72])
+    fireEvent.click(screen.getByRole('button', { name: '试听移调版' }))
+    expect(actions.onPreviewTransposed).toHaveBeenCalledWith(expect.anything(), 0)
+    expect(actions.onPreviewTransposed.mock.calls[0][0].tracks[0].notes.map(note => note.pitch)).toEqual([60, 72])
+  })
+
   it('不提供鼓轨作为有音高轨道候选，也不允许选择鼓轨移调', () => {
     const score = scoreWithLead([60, 72])
     const actions = callbacks()
