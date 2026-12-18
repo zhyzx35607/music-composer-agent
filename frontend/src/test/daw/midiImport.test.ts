@@ -185,4 +185,39 @@ describe('MIDI export from an imported source', () => {
       { trackIndex: 0, tick: 0, data: [0xff, 0x58, 4, 5, 2, 24, 8] },
     ])
   })
+
+  it('exports unmapped score tracks at their actual indexes without duplicating mapped tracks', () => {
+    const source = twoTrackMidi(480, 480)
+    const imported = parseMidi(source.buffer as ArrayBuffer)
+    const mappedTrack = {
+      ...imported.tracks[0],
+      notes: [{ pitch: 62, start: 0, duration: 1, velocity: 90 }],
+    }
+    const addedTrack = {
+      ...imported.tracks[0],
+      name: 'Added',
+      channel: 1,
+      notes: [{ pitch: 72, start: 0, duration: 1, velocity: 80 }],
+    }
+    const scoreTrackSources: number[] = []
+    const scoreTrackChannels: number[] = []
+    scoreTrackSources[1] = 0
+    scoreTrackChannels[1] = 0
+    const score = {
+      ...imported,
+      tracks: [addedTrack, mappedTrack],
+      midi_source: { ...imported.midi_source!, score_track_sources: scoreTrackSources, score_track_channels: scoreTrackChannels },
+    }
+
+    const exported = encodeMidi(score)
+    const events = midiEvents(exported)
+    const noteOns = events.filter(event => event.data[0] >> 4 === 0x9)
+
+    expect(new DataView(exported.buffer).getUint16(8)).toBe(1)
+    expect(new DataView(exported.buffer).getUint16(10)).toBe(3)
+    expect(noteOns.map(event => [event.trackIndex, event.data[1]])).toEqual([[0, 62], [1, 64], [2, 72]])
+    expect(events.filter(event => event.trackIndex === 1)).toEqual(
+      midiEvents(source).filter(event => event.trackIndex === 1),
+    )
+  })
 })

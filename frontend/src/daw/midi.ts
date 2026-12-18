@@ -192,7 +192,9 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
   const [meterCount, meterDenominator] = parseMeter(score.time_signature)
   const meterData = [0xff, 0x58, 4, meterCount, Math.log2(meterDenominator), initialMeter?.data[5] ?? 24, initialMeter?.data[6] ?? 8]
   const mappings = new Map<number, number[]>()
+  const mappedScoreTrackIndexes = new Set<number>()
   source.score_track_sources.forEach((sourceIndex, trackIndex) => {
+    mappedScoreTrackIndexes.add(trackIndex)
     const collection = mappings.get(sourceIndex) ?? []
     collection.push(trackIndex)
     mappings.set(sourceIndex, collection)
@@ -256,8 +258,9 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
     const endEvent: SourceEvent = { tick: latest, order: Number.MAX_SAFE_INTEGER, kind: 'end', data: [0xff, 0x2f, 0] }
     return encodeRawEvents([...kept, ...inserted, endEvent])
   })
-  const mappedCount = source.score_track_sources.length
-  const newTracks = score.tracks.slice(mappedCount).map(track => encodeTrack(track, division, Math.round(score.total_beats * division)))
+  const newTracks = score.tracks
+    .filter((_, trackIndex) => !mappedScoreTrackIndexes.has(trackIndex))
+    .map(track => encodeTrack(track, division, Math.round(score.total_beats * division)))
   const chunks = [...stems, ...newTracks]
   const format = source.format === 0 && chunks.length === 1 ? 0 : 1
   const header = [...bytes('MThd'), 0, 0, 0, 6, 0, format, ...be(chunks.length, 2), ...be(division, 2)]

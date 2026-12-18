@@ -622,3 +622,18 @@ bash scripts/smoke_ruff_midi_recovery.sh
 ## 许可
 
 项目代码采用 [MIT 许可](LICENSE)。打包的第三方组件适用各自许可，详见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+## 移调后 MIDI 导出恢复验证
+
+本任务的浏览器烟测会从正式工作站页面导入示例 MIDI，分别执行升调、降调、恢复原音高和越界操作，再实际下载 MIDI 文件。脚本会独立解析下载文件，逐轨逐音符核对音高、起始时间、时值、力度、速度、轨道名称、程序、通道、鼓轨以及相关拍号等元数据；它不会直接调用前端导出函数，也不会用音符数量或截图代替内容比对。
+
+在仓库根目录冷启动并复制执行：
+
+```sh
+export TMPDIR="${TMPDIR:-$PWD/.tmp}/transpose-export-recovery"
+mkdir -p "$TMPDIR"
+npm ci --prefix frontend
+python3 scripts/smoke_transpose_export_recovery.py
+```
+
+脚本会复用 `PLAYWRIGHT_BROWSERS_PATH` 指向的 Chromium 缓存，日志、脱敏后的 JSON 摘要和关键截图写入 `$TMPDIR`，不会把 MIDI、截图、构建产物或临时虚拟环境提交到仓库。若需先单独运行前端开发服务器，可执行 `npm run dev --prefix frontend`，但烟测脚本会自行启动并在结束时停止临时服务器。
