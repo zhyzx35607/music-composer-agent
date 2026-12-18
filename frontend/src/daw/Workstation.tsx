@@ -42,6 +42,7 @@ import { emptyTrackMixSettings, normalizeTrackMixSettings, type TrackMixSettings
 import { renderTrackMixWav } from './trackMixWav'
 import { renderTrackMixMp3 } from './trackMixMp3'
 import { audioPreviewTrackMix, buildAudioPreviewScore, hasNonEmptyAccompaniment, playbackMuteOverlay } from './audioPreviewExport'
+import { exportMidiAtTempo } from './practiceTempoExport'
 import { clamp, demoScore, editNote, measureBeats, parseScore, pitchName, setVoice, trackColor, voiceFor, withTiming, type DrumAccompanimentConfig, type Note, type Score, type Selection, type Voice } from './score'
 import { DRUM_KEYS, type TapEvent } from './tapRhythm'
 import { buildNumberedScore, numberedScoreHtml, NUMBERED_SCORE_TONICS, PRINT_PAGE_SIZES, renderNumberedScoreSvg, renderNumberedScoreSvgDocument } from './numberedScore'
@@ -193,6 +194,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [midiEditorError, setMidiEditorError] = useState('')
   const [originalMidiSource, setOriginalMidiSource] = useState<OriginalMidiSource | null>(null)
   const [selectedMidiTrackIndexes, setSelectedMidiTrackIndexes] = useState<number[]>([])
+  const [selectedMidiTempoRatio, setSelectedMidiTempoRatio] = useState(1)
   const [selectedMidiError, setSelectedMidiError] = useState('')
   const [selectedMidiNotice, setSelectedMidiNotice] = useState('')
   const [variationsSourceVersion, setVariationsSourceVersion] = useState(0)
@@ -914,6 +916,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setMidiImportOpen(false)
     setOriginalMidiSource(null)
     setSelectedMidiTrackIndexes([])
+    setSelectedMidiTempoRatio(1)
     setMidiImportError('')
     setMidiEditorError('')
     setSelectedMidiError('')
@@ -953,6 +956,20 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       setSelectedMidiNotice(`已下载 ${selectedTracks.length} 个原始声部，源文件未改动。`)
     } catch (cause) {
       setSelectedMidiError(cause instanceof Error ? cause.message : '无法导出所选 MIDI 声部，请重新选择后重试。')
+    }
+  }
+  const downloadPracticeMidi = () => {
+    if (!originalMidiSource) return
+    setSelectedMidiError('')
+    setSelectedMidiNotice('')
+    try {
+      const bytes = exportMidiAtTempo(originalMidiSource.buffer, selectedMidiTempoRatio)
+      const name = filename(originalMidiSource.fileName.replace(/\.(?:mid|midi)$/i, ''))
+      const ratioLabel = Number.isInteger(selectedMidiTempoRatio) ? String(selectedMidiTempoRatio) : String(selectedMidiTempoRatio).replace('.', '_')
+      saveBlob(new Blob([bytes], { type: 'audio/midi' }), `${name}-练习-${ratioLabel}x.mid`)
+      setSelectedMidiNotice(`已下载全部 ${originalMidiSource.tracks.length} 条原始轨道的 ${selectedMidiTempoRatio}× 练习版本，源文件未改动。`)
+    } catch (cause) {
+      setSelectedMidiError(cause instanceof Error ? cause.message : '无法导出练习 MIDI，请调整速度后重试。')
     }
   }
   const confirmMidiImport = () => {
@@ -1282,7 +1299,9 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const selectedTrackMidiPanel = originalMidiSource && <SelectedTrackMidiPanel fileName={originalMidiSource.fileName}
     tracks={originalMidiSource.tracks} selectedTrackIndexes={selectedMidiTrackIndexes}
     onSelectionChange={indexes => { setSelectedMidiTrackIndexes(indexes); setSelectedMidiError(''); setSelectedMidiNotice('') }}
-    onDownload={downloadSelectedMidiTracks} error={selectedMidiError} notice={selectedMidiNotice} />
+    onDownload={downloadSelectedMidiTracks} tempoRatio={selectedMidiTempoRatio}
+    onTempoRatioChange={ratio => { setSelectedMidiTempoRatio(ratio); setSelectedMidiError(''); setSelectedMidiNotice('') }}
+    onPracticeDownload={downloadPracticeMidi} error={selectedMidiError} notice={selectedMidiNotice} />
   return <main className="daw min-h-screen bg-[#f6f7f9] px-3 py-4 text-slate-900 sm:px-5">
     <input className="hidden" ref={scoreFile} type="file" accept=".json,application/json" aria-label="打开乐谱或版本记录" onChange={event => void importJson(event.target.files?.[0])} />
     <input className="hidden" ref={midiFile} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" aria-label="选择要导入的 MIDI 文件" onChange={event => void importMidiFile(event.target.files?.[0])} />

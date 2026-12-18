@@ -27,15 +27,18 @@ function midiTracks(tracks = [melody, accompaniment, drums]) {
 function renderPanel(tracks: SelectedTrackMidiTrack[] = midiTracks()) {
   const onSelectionChange = vi.fn()
   const onDownload = vi.fn()
+  const onTempoRatioChange = vi.fn()
+  const onPracticeDownload = vi.fn()
   function SelectionHarness() {
     const [selectedTrackIndexes, setSelectedTrackIndexes] = useState(
       () => tracks.filter(track => !track.isConductor).map(track => track.index),
     )
     return <SelectedTrackMidiPanel fileName="夏夜合奏.mid" tracks={tracks} selectedTrackIndexes={selectedTrackIndexes}
-      onSelectionChange={indexes => { onSelectionChange(indexes); setSelectedTrackIndexes(indexes) }} onDownload={onDownload} />
+      onSelectionChange={indexes => { onSelectionChange(indexes); setSelectedTrackIndexes(indexes) }}
+      onDownload={onDownload} onTempoRatioChange={onTempoRatioChange} onPracticeDownload={onPracticeDownload} />
   }
   render(<SelectionHarness />)
-  return { onSelectionChange, onDownload }
+  return { onSelectionChange, onDownload, onTempoRatioChange, onPracticeDownload }
 }
 
 describe('原始 MIDI 声部选择面板', () => {
@@ -83,6 +86,9 @@ describe('原始 MIDI 声部选择面板', () => {
     expect(screen.getByRole('button', { name: '下载所选声部 MIDI' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: '下载所选声部 MIDI' }))
     expect(callbacks.onDownload).not.toHaveBeenCalled()
+    expect(screen.getByTestId('practice-tempo-download')).toBeEnabled()
+    fireEvent.click(screen.getByTestId('practice-tempo-download'))
+    expect(callbacks.onPracticeDownload).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('selected-track-midi-conductors')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '全选声部' }))
@@ -130,5 +136,33 @@ describe('原始 MIDI 声部选择面板', () => {
     expect(callbacks.onSelectionChange).toHaveBeenLastCalledWith([0])
     fireEvent.click(screen.getByRole('button', { name: '下载所选声部 MIDI' }))
     expect(callbacks.onDownload).toHaveBeenCalledTimes(1)
+  })
+
+  it('可输入有效速度百分比、选择快捷比例并拒绝范围外数值', () => {
+    const callbacks = renderPanel()
+    const input = screen.getByRole('spinbutton', { name: '练习速度百分比' })
+
+    expect(input).toHaveValue(100)
+    expect(screen.getByTestId('practice-tempo-relative-speed')).toHaveTextContent('相对原曲速度 100%')
+
+    fireEvent.click(screen.getByRole('button', { name: '75%' }))
+    expect(callbacks.onTempoRatioChange).toHaveBeenLastCalledWith(0.75)
+    expect(screen.getByTestId('practice-tempo-relative-speed')).toHaveTextContent('相对原曲速度 75%')
+    expect(screen.getByRole('button', { name: '75%' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.change(input, { target: { value: '125' } })
+    expect(callbacks.onTempoRatioChange).toHaveBeenLastCalledWith(1.25)
+    expect(screen.getByTestId('practice-tempo-relative-speed')).toHaveTextContent('相对原曲速度 125%')
+    expect(screen.getByTestId('practice-tempo-download')).toBeEnabled()
+
+    fireEvent.change(input, { target: { value: '301' } })
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByRole('alert')).toHaveTextContent('请输入 25% 至 300% 的整数速度比例')
+    expect(screen.getByTestId('practice-tempo-download')).toBeDisabled()
+    expect(callbacks.onTempoRatioChange).toHaveBeenLastCalledWith(1.25)
+
+    fireEvent.change(input, { target: { value: '25' } })
+    expect(callbacks.onTempoRatioChange).toHaveBeenLastCalledWith(0.25)
+    expect(screen.getByTestId('practice-tempo-download')).toBeEnabled()
   })
 })
