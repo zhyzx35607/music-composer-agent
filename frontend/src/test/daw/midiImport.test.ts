@@ -61,6 +61,8 @@ function midiEvents(midi: Uint8Array) {
 
 const isInitialMeter = (event: { tick: number; data: number[] }) =>
   event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x58
+const isInitialTempo = (event: { tick: number; data: number[] }) =>
+  event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x51
 const isEndOfTrack = (event: { data: number[] }) => event.data[0] === 0xff && event.data[1] === 0x2f
 
 describe('MIDI import track boundaries', () => {
@@ -107,6 +109,24 @@ describe('MIDI export from an imported source', () => {
       { trackIndex: 0, tick: 0, data: [0xff, 0x58, 4, 3, 2, 24, 8] },
       { trackIndex: 0, tick: 0, data: [0xff, 0x51, 3, 7, 0xa1, 0x20] },
     ])
+  })
+
+  it('moves the edited initial tempo from a nonzero source track to track 0', () => {
+    const source = new Uint8Array([
+      ...bytes('MThd'), ...be(6, 4), 0, 1, 0, 2, ...be(480, 2),
+      ...track(noteWithRelease('A', 480)),
+      ...track([
+        0, 0xff, 0x51, 3, 7, 0xa1, 0x20,
+        ...noteWithRelease('B', 480),
+      ]),
+    ])
+    const imported = parseMidi(source.buffer as ArrayBuffer)
+    const exported = encodeMidi({ ...imported, tempo_bpm: 90 })
+    const expectedTempo = [{ trackIndex: 0, tick: 0, data: [0xff, 0x51, 3, 0x0a, 0x2c, 0x2b] }]
+
+    expect(imported.tempo_bpm).toBe(120)
+    expect(midiEvents(exported).filter(isInitialTempo)).toEqual(expectedTempo)
+    expect(parseMidi(exported.buffer as ArrayBuffer).tempo_bpm).toBe(90)
   })
 
   it.each([0, 1])('preserves initial meter details from source track %i when editing and round-tripping', meterTrackIndex => {

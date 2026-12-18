@@ -202,7 +202,8 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
   const stems = sourceTracks.map(({ bytes: original, events }, sourceIndex) => {
     const trackIndexes = mappings.get(sourceIndex) ?? []
     const hasInitialMeter = events.some(event => event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x58)
-    if (!trackIndexes.length && sourceIndex !== 0 && !hasInitialMeter) return Array.from(original)
+    const hasInitialTempo = events.some(event => event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x51)
+    if (!trackIndexes.length && sourceIndex !== 0 && !hasInitialMeter && !hasInitialTempo) return Array.from(original)
     const replacedChannels = new Set(trackIndexes.map(index => source.score_track_channels[index]))
     const tempoData = [0xff, 0x51, 3, ...be(Math.round(60_000_000 / score.tempo_bpm), 3)]
     let foundInitialTempo = false
@@ -210,19 +211,18 @@ function encodeImportedMidi(score: Score): Uint8Array<ArrayBuffer> {
     const kept = events.flatMap(event => {
       if (event.kind === 'end' ||
           (event.kind && event.channel !== undefined && replacedChannels.has(event.channel))) return []
+      if (event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x51) {
+        if (sourceIndex !== 0 || foundInitialTempo) return []
+        foundInitialTempo = true
+        return [{ ...event, data: tempoData }]
+      }
       if (event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x58) {
         if (sourceIndex !== 0 || foundInitialMeter) return []
         foundInitialMeter = true
         return [{ ...event, data: meterData }]
       }
       return [event]
-    }).map(event => {
-        if (sourceIndex === 0 && event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x51) {
-          foundInitialTempo = true
-          return { ...event, data: tempoData }
-        }
-        return event
-      })
+    })
     if (sourceIndex === 0 && !foundInitialTempo) kept.push({ tick: 0, order: -1, data: tempoData })
     if (sourceIndex === 0 && !foundInitialMeter) {
       const trackName = events.find(event => event.tick === 0 && event.data[0] === 0xff && event.data[1] === 0x03)

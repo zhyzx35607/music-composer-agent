@@ -84,6 +84,10 @@ export default function WorkTransposePanel({ score, trackIndex, onPreview, onCan
     setPreviewedScore(null)
     onCancelPreview()
   }
+  const restoreOriginalPitch = () => {
+    setMethod('semitones')
+    setSemitones(0)
+  }
 
   return <section className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm" aria-labelledby="work-transpose-title" data-testid="work-transpose-panel">
     <div className="mb-4">
@@ -123,6 +127,7 @@ export default function WorkTransposePanel({ score, trackIndex, onPreview, onCan
           <button type="button" className="tool" aria-label="升高一个半音" onClick={() => setSemitones(value => clampSemitones(value + 1))}>+1 半音</button>
         </div>
       </div>}
+      <button type="button" className="tool self-end" onClick={restoreOriginalPitch}>恢复原音高</button>
     </div>
 
     <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-xs font-medium text-violet-900" data-testid="transpose-key-summary">
