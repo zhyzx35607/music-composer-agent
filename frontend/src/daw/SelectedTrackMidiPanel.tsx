@@ -1,4 +1,9 @@
+import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
+
+const MIN_PRACTICE_TEMPO_PERCENT = 25
+const MAX_PRACTICE_TEMPO_PERCENT = 300
+const PRACTICE_TEMPO_PRESETS = [50, 75, 100, 125, 150]
 
 export type SelectedTrackMidiTrack = {
   index: number
@@ -14,15 +19,41 @@ type Props = {
   selectedTrackIndexes: number[]
   onSelectionChange: (indexes: number[]) => void
   onDownload: () => void
+  tempoRatio?: number
+  onTempoRatioChange?: (ratio: number) => void
+  onPracticeDownload?: () => void
   error?: string
   notice?: string
 }
 
-export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrackIndexes, onSelectionChange, onDownload, error, notice }: Props) {
+export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrackIndexes, onSelectionChange, onDownload,
+  tempoRatio = 1, onTempoRatioChange = () => {}, onPracticeDownload = () => {}, error, notice }: Props) {
+  const [tempoPercentInput, setTempoPercentInput] = useState(() => String(tempoRatio * 100))
   const musicTracks = tracks.filter(track => !track.isConductor)
   const conductorTracks = tracks.filter(track => track.isConductor)
   const selectedTracks = musicTracks.filter(track => selectedTrackIndexes.includes(track.index))
   const selectedNoteCount = selectedTracks.reduce((total, track) => total + track.noteCount, 0)
+  const tempoPercent = Number(tempoPercentInput)
+  const isTempoPercentValid = tempoPercentInput.trim() !== '' && Number.isInteger(tempoPercent)
+    && tempoPercent >= MIN_PRACTICE_TEMPO_PERCENT && tempoPercent <= MAX_PRACTICE_TEMPO_PERCENT
+
+  useEffect(() => {
+    setTempoPercentInput(String(tempoRatio * 100))
+  }, [tempoRatio])
+
+  const changeTempoPercent = (value: string) => {
+    setTempoPercentInput(value)
+    const nextPercent = Number(value)
+    if (value.trim() && Number.isInteger(nextPercent)
+      && nextPercent >= MIN_PRACTICE_TEMPO_PERCENT && nextPercent <= MAX_PRACTICE_TEMPO_PERCENT) {
+      onTempoRatioChange(nextPercent / 100)
+    }
+  }
+
+  const selectTempoPreset = (percent: number) => {
+    setTempoPercentInput(String(percent))
+    onTempoRatioChange(percent / 100)
+  }
 
   const toggleTrack = (trackIndex: number) => {
     const nextSelection = selectedTrackIndexes.includes(trackIndex)
@@ -73,6 +104,37 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
       <button type="button" data-testid="selected-track-midi-download" disabled={!selectedTracks.length} onClick={onDownload}
         className="flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300">
         <Download size={14} />下载所选声部 MIDI
+      </button>
+    </div>
+    <div data-testid="practice-tempo-export-panel" className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-violet-100 pt-3">
+      <div className="min-w-0 flex-1 space-y-2 text-xs text-slate-700">
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="practice-tempo-ratio" className="font-medium">练习速度</label>
+          <input id="practice-tempo-ratio" data-testid="practice-tempo-ratio" type="number" inputMode="numeric"
+            aria-label="练习速度百分比" aria-invalid={!isTempoPercentValid}
+            aria-describedby={isTempoPercentValid ? 'practice-tempo-help' : 'practice-tempo-help practice-tempo-error'}
+            min={MIN_PRACTICE_TEMPO_PERCENT} max={MAX_PRACTICE_TEMPO_PERCENT} step={1}
+            className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-semibold"
+            value={tempoPercentInput} onChange={event => changeTempoPercent(event.target.value)} />
+          <span className="font-semibold">%</span>
+          <span data-testid="practice-tempo-relative-speed" className="text-slate-600">
+            {isTempoPercentValid ? `相对原曲速度 ${tempoPercent}%` : '速度比例无效'}
+          </span>
+        </div>
+        <div role="group" aria-label="常用速度比例" className="flex flex-wrap items-center gap-1.5">
+          {PRACTICE_TEMPO_PRESETS.map(percent => <button key={percent} type="button" aria-pressed={isTempoPercentValid && tempoPercent === percent}
+            onClick={() => selectTempoPreset(percent)}
+            className={`rounded-md border px-2 py-1 font-medium ${isTempoPercentValid && tempoPercent === percent
+              ? 'border-violet-300 bg-violet-100 text-violet-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-violet-50'}`}>
+            {percent}%
+          </button>)}
+        </div>
+        <p id="practice-tempo-help" className="text-slate-500">可输入 25%–300% 的整数，100% 为原速。练习版保留全部原始轨道与音符，独立于声部筛选。</p>
+        {!isTempoPercentValid && <p id="practice-tempo-error" role="alert" className="text-red-700">请输入 25% 至 300% 的整数速度比例。</p>}
+      </div>
+      <button type="button" data-testid="practice-tempo-download" disabled={!isTempoPercentValid} onClick={onPracticeDownload}
+        className="flex items-center gap-2 rounded-lg border border-violet-300 bg-white px-4 py-2 text-xs font-semibold text-violet-800 hover:bg-violet-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400">
+        <Download size={14} />下载练习版本
       </button>
     </div>
     {error && <p role="alert" data-testid="selected-track-midi-error" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
