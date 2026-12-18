@@ -625,15 +625,18 @@ bash scripts/smoke_ruff_midi_recovery.sh
 
 ## 移调后 MIDI 导出恢复验证
 
-本任务的浏览器烟测会从正式工作站页面导入示例 MIDI，分别执行升调、降调、恢复原音高和越界操作，再实际下载 MIDI 文件。脚本会独立解析下载文件，逐轨逐音符核对音高、起始时间、时值、力度、速度、轨道名称、程序、通道、鼓轨以及相关拍号等元数据；它不会直接调用前端导出函数，也不会用音符数量或截图代替内容比对。
+在工作站的“音轨移调与对比试听”面板，选择当前有音高轨道，或选择“全部有音高轨道（鼓轨保持不变）”，再按半音升降。鼓轨不会参与移调。若移调会让任何音符超出 MIDI 音高 0–127，面板会列出越界音符，并阻止试听移调版、另存为独立版本和导出移调 MIDI，不会截断音符。
 
-在仓库根目录冷启动并复制执行：
+要导出未移调的乐谱，点击“恢复原音高”将移调量归零，再点击“导出移调 MIDI”。下载文件会保留原有音高、节奏、力度、速度及轨道元数据；只有当前选择的有音高轨道会按非零移调量改变音高，其他轨道和鼓轨保持不变。
+
+本节的浏览器烟测会从正式工作站页面导入示例 MIDI，分别执行升调、降调、恢复原音高和越界操作，再实际下载 MIDI 文件。脚本会独立解析下载文件，逐轨逐音符核对音高、起始时间、时值、力度、速度、轨道名称、程序、通道、鼓轨以及相关拍号等元数据；它不会直接调用前端导出函数，也不会用音符数量或截图代替内容比对。
+
+首次运行时，在仓库根目录安装前端依赖，然后执行烟测命令：
 
 ```sh
-export TMPDIR="${TMPDIR:-$PWD/.tmp}/transpose-export-recovery"
-mkdir -p "$TMPDIR"
 npm ci --prefix frontend
-python3 scripts/smoke_transpose_export_recovery.py
+export TMPDIR="$(mktemp -d "${TMPDIR:-/tmp}/transpose-export-recovery.XXXXXX")"
+python scripts/smoke_transpose_export_recovery.py
 ```
 
-脚本会复用 `PLAYWRIGHT_BROWSERS_PATH` 指向的 Chromium 缓存，日志、脱敏后的 JSON 摘要和关键截图写入 `$TMPDIR`，不会把 MIDI、截图、构建产物或临时虚拟环境提交到仓库。若需先单独运行前端开发服务器，可执行 `npm run dev --prefix frontend`，但烟测脚本会自行启动并在结束时停止临时服务器。
+脚本会复用 `PLAYWRIGHT_BROWSERS_PATH` 指向的 Chromium 缓存，日志、脱敏后的 JSON 摘要和关键截图写入 `$TMPDIR`。若需先单独运行前端开发服务器，可执行 `npm run dev --prefix frontend`；烟测脚本会自行启动并在结束时停止临时服务器。
