@@ -144,7 +144,7 @@ const drums = [
 
 const fixture = () => midiFile(1, [conductor, melody, accompaniment, drums])
 const isChannelEvent = ({ data }: TimedEvent) => data[0] >= 0x80 && data[0] < 0xf0
-const isGlobalEvent = ({ data }: TimedEvent) => data[0] === 0xff && [0x51, 0x58, 0x59].includes(data[1])
+const isGlobalEvent = ({ data }: TimedEvent) => data[0] === 0xff && [0x51, 0x54, 0x58, 0x59].includes(data[1])
 const channelEvents = (midi: DecodedMidi) => midi.tracks.flat().filter(isChannelEvent)
 const globalEvents = (midi: DecodedMidi) => midi.tracks.flat().filter(isGlobalEvent)
 
@@ -234,6 +234,92 @@ describe('原始 MIDI 声部选择导出', () => {
     expect(reopened.tracks.find(track => track.some(isGlobalEvent))?.some(isChannelEvent)).toBe(false)
     expect(channelEvents(reopened)).toEqual(original.tracks[1].filter(isChannelEvent))
     expect(reopened.tracks.find(track => track.some(isChannelEvent))).toEqual(original.tracks[1])
+  })
+
+  it('存在独立指挥轨时仍保留取消轨中的全部时序变化和独立控制轨', () => {
+    const timedMelody = [
+      event(0, ...textEvent(3, '携带分散时序的旋律')),
+      event(0, 0xff, 0x54, 5, 0x20, 1, 2, 3, 4),
+      event(0, 0xc0, 73),
+      event(60, 0x90, 76, 91),
+      event(240, 0x80, 76, 45),
+      event(720, 0xff, 0x51, 3, 0x09, 0x27, 0xc0),
+      event(720, 0xff, 0x58, 4, 7, 3, 36, 8),
+      event(1440, 0xff, 0x59, 2, 0xff, 0),
+      endEvent(),
+    ]
+    const controlTrack = [
+      event(0, ...textEvent(3, '独立表情控制')),
+      event(0, 0xc2, 0),
+      event(480, 0xb2, 11, 96),
+      event(960, 0xe2, 0, 64),
+      endEvent(),
+    ]
+    const source = midiFile(1, [conductor, timedMelody, accompaniment, controlTrack])
+    const original = decodeMidi(source)
+    const reopened = decodeMidi(exportSelectedMidiTracks(source.buffer, [2]))
+
+    expect(reopened.tracks).toEqual([
+      original.tracks[0],
+      [...original.tracks[1].filter(isGlobalEvent), endEvent()],
+      original.tracks[2],
+      original.tracks[3],
+    ])
+    expect(globalEvents(reopened)).toEqual(globalEvents(original))
+    expect(channelEvents(reopened)).toEqual([
+      ...original.tracks[2].filter(isChannelEvent),
+      ...original.tracks[3].filter(isChannelEvent),
+    ])
+    expect(inspectMidiTracks(source.buffer)[3]).toMatchObject({
+      name: '独立表情控制', noteCount: 0, channels: [2], isConductor: true,
+    })
+  })
+
+  it('取消音乐轨时保留共享通道控制，移除无关 SysEx、音符及通道控制，并保留源轨尾部时长', () => {
+    const supportingEvents = [
+      event(0, 0xb2, 0, 0),
+      event(0, 0xb2, 32, 0),
+      event(0, 0xc2, 4),
+      event(60, 0xb2, 7, 87),
+      event(180, 0xb2, 64, 127),
+      event(240, 0xa2, 48, 55),
+      event(300, 0xd2, 61),
+      event(360, 0xe2, 0x21, 0x45),
+      event(960, 0xb2, 64, 0),
+    ]
+    const removedTrack = [
+      event(0, ...textEvent(3, '携带伴奏控制的旋律')),
+      event(0, 0xf0, 5, 0x7e, 0x7f, 0x09, 0x01, 0xf7),
+      ...supportingEvents,
+      event(0, 0xc0, 73),
+      event(0, 0xb0, 7, 100),
+      event(0, 0x90, 76, 91),
+      event(120, 0x80, 76, 45),
+      event(420, 0xb0, 64, 127),
+      event(450, 0xb1, 7, 43),
+      event(480, 0xf7, 3, 0x7d, 0, 0xf7),
+      event(600, 0x90, 80, 64),
+      event(720, 0x90, 80, 0),
+      endEvent(),
+    ].sort((first, second) => first.tick - second.tick)
+    const retainedTrack = [
+      event(0, ...textEvent(3, '共享通道伴奏')),
+      event(60, 0x92, 48, 73),
+      event(540, 0x82, 48, 37),
+      endEvent(),
+    ]
+    const source = midiFile(1, [conductor, removedTrack, retainedTrack])
+    const original = decodeMidi(source)
+    const reopened = decodeMidi(exportSelectedMidiTracks(source.buffer, [2]))
+
+    expect(reopened.tracks).toEqual([
+      original.tracks[0],
+      [...supportingEvents, endEvent()],
+      original.tracks[2],
+    ])
+    expect(inspectMidiTracks(exportSelectedMidiTracks(source.buffer, [2]).buffer)
+      .filter(track => !track.isConductor).map(track => ({ name: track.name, noteCount: track.noteCount })))
+      .toEqual([{ name: '共享通道伴奏', noteCount: 1 }])
   })
 
   it.each([0, 1] as const)('preserves a single physical format-%i track with multiple channels and its original division', format => {

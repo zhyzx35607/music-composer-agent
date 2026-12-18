@@ -13,8 +13,15 @@ export interface MidiTrackInfo {
 
 export type MidiTrackMetadata = MidiTrackInfo
 
-type GlobalEvent = Pick<SourceEvent, 'tick' | 'order' | 'data'>
-type RawTrack = { info: MidiTrackInfo; chunk: Uint8Array; globalEvents: GlobalEvent[] }
+type SupportingEvent = Pick<SourceEvent, 'tick' | 'order' | 'data' | 'channel'>
+type RawTrack = {
+  info: MidiTrackInfo
+  chunk: Uint8Array
+  endTick: number
+  supportingEvents: SupportingEvent[]
+  instrumentEvents: SourceEvent[]
+  instrumentName: string
+}
 type MidiFile = { header: Uint8Array; tracks: RawTrack[] }
 
 const decoder = new TextDecoder()
@@ -54,9 +61,13 @@ export function exportSelectedMidiTracks(buffer: ArrayBuffer, ids: Iterable<numb
   if (source.tracks.every(track => track.info.noteCount === 0 || selected.has(track.info.index))) {
     return new Uint8Array(buffer.slice(0))
   }
+  const selectedChannels = new Set(source.tracks
+    .filter(track => selected.has(track.info.index))
+    .flatMap(track => track.info.channels))
   const chunks = source.tracks.flatMap(track => {
     if (track.info.isConductor || selected.has(track.info.index)) return [track.chunk]
-    return track.globalEvents.length ? [globalTrack(track.globalEvents)] : []
+    const events = track.supportingEvents.filter(event => event.channel === undefined || selectedChannels.has(event.channel))
+    return events.length ? [supportingTrack(events, track.endTick)] : []
   })
   const header = source.header.slice()
   new DataView(header.buffer, header.byteOffset, header.byteLength).setUint16(10, chunks.length)
@@ -93,70 +104,79 @@ function readMidiFile(buffer: ArrayBuffer): MidiFile {
     tracks.push(readTrack(chunk, index))
     offset += 8 + length
   }
+  describeTrackInstruments(tracks)
   return { header: bytes.subarray(0, headerLength + 8), tracks }
 }
 
 function readTrack(chunk: Uint8Array, index: number): RawTrack {
   const { events } = rawTrackEvents(chunk)
-  const globalEvents: GlobalEvent[] = []
+  const supportingEvents: SupportingEvent[] = []
+  const instrumentEvents: SourceEvent[] = []
   const channels = new Set<number>()
-  const programs = new Set<number>()
-  const channelPrograms = new Map<number, number>()
-  const voices = new Set<string>()
   let noteCount = 0
+  let endTick = 0
   let name = ''
   let instrument = ''
   for (const event of events) {
     if (event.metaType !== undefined) {
+      if (event.kind === 'end') endTick = event.tick
       if (event.metaType === 0x03 && !name) name = decodeText(Uint8Array.from(event.payload ?? []))
       if (event.metaType === 0x04 && !instrument) instrument = decodeText(Uint8Array.from(event.payload ?? []))
-      if (globalMetaTypes.has(event.metaType)) globalEvents.push({ tick: event.tick, order: event.order, data: event.data })
+      if (globalMetaTypes.has(event.metaType)) supportingEvents.push(event)
       continue
     }
-    if (event.channel === undefined || event.command === undefined) continue
+    if (event.channel === undefined || event.command === undefined) {
+      continue
+    }
     const channel = event.channel
     channels.add(channel)
-    if (event.command === 0xc) {
-      const program = event.data[1]
-      channelPrograms.set(channel, program)
-      programs.add(program)
-    }
-    if (event.kind === 'on') {
-      noteCount++
-      const program = channelPrograms.get(channel) ?? 0
-      programs.add(program)
-      voices.add(channel === 9 ? '架子鼓' : instrumentNames[program])
-    }
+    if (event.kind === undefined) supportingEvents.push(event)
+    if (event.command === 0xc || event.kind === 'on') instrumentEvents.push(event)
+    if (event.kind === 'on') noteCount++
   }
   return {
     chunk,
-    globalEvents,
+    endTick,
+    supportingEvents,
+    instrumentEvents,
+    instrumentName: instrument,
     info: {
       id: index,
       index,
       name: name || `轨道 ${index + 1}`,
-      instrument: instrument || [...voices].join('、') || (noteCount ? '原声大钢琴' : '全局指挥轨'),
+      instrument: instrument || (noteCount ? '原声大钢琴' : '全局指挥轨'),
       noteCount,
       channels: [...channels],
-      programs: [...programs],
+      programs: [],
       isConductor: noteCount === 0,
     },
   }
 }
 
-function globalTrack(events: GlobalEvent[]): Uint8Array<ArrayBuffer> {
-  const latest = Math.max(...events.map(event => event.tick))
-  const endEvent: SourceEvent = { tick: latest, order: Number.MAX_SAFE_INTEGER, kind: 'end', data: [0xff, 0x2f, 0] }
-  return new Uint8Array(encodeRawEvents([...events.map(event => ({ ...event, data: Array.from(event.data) })), endEvent]))
+function describeTrackInstruments(tracks: RawTrack[]) {
+  const channelPrograms = new Map<number, number>()
+  const programs = tracks.map(() => new Set<number>())
+  const voices = tracks.map(() => new Set<string>())
+  const events = tracks.flatMap(track => track.instrumentEvents.map(event => ({ track, event })))
+    .sort((first, second) => first.event.tick - second.event.tick
+      || first.track.info.index - second.track.info.index || first.event.order - second.event.order)
+  for (const { track, event } of events) {
+    const channel = event.channel!
+    const program = event.command === 0xc ? event.data[1] : channelPrograms.get(channel) ?? 0
+    programs[track.info.index].add(program)
+    if (event.command === 0xc) channelPrograms.set(channel, program)
+    else voices[track.info.index].add(channel === 9 ? '架子鼓' : instrumentNames[program])
+  }
+  for (const track of tracks) {
+    track.info.programs = [...programs[track.info.index]]
+    track.info.instrument = track.instrumentName || [...voices[track.info.index]].join('、') || track.info.instrument
+  }
 }
 
-function variableLength(value: number) {
-  if (!Number.isInteger(value) || value < 0 || value > 0x0fffffff) throw new Error('MIDI 事件间隔超出可导出范围。')
-  const result = [value & 0x7f]
-  for (let remaining = Math.floor(value / 128); remaining; remaining = Math.floor(remaining / 128)) {
-    result.unshift((remaining & 0x7f) | 0x80)
-  }
-  return new Uint8Array(result)
+function supportingTrack(events: SupportingEvent[], sourceEndTick: number): Uint8Array<ArrayBuffer> {
+  const latest = events.reduce((tick, event) => Math.max(tick, event.tick), sourceEndTick)
+  const endEvent: SourceEvent = { tick: latest, order: Number.MAX_SAFE_INTEGER, kind: 'end', data: [0xff, 0x2f, 0] }
+  return new Uint8Array(encodeRawEvents([...events.map(event => ({ ...event, data: Array.from(event.data) })), endEvent]))
 }
 
 function decodeText(bytes: Uint8Array) {

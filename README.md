@@ -52,14 +52,14 @@ npm ci --prefix frontend
 npm run dev --prefix frontend
 ```
 
-打开开发服务器打印的本地地址，并进入 `/#/workstation` 工作站页面。点击顶部“导入 MIDI”，选择 `.mid` 或 `.midi` 文件，在“选择原始声部，下载伴奏 MIDI”面板中选择原始轨道。轨道列表提供名称、乐器和音符数，可同时勾选多条轨道；没有名称的轨道会使用编号。按要保留的声部勾选后，点击“下载所选声部 MIDI”下载新文件。至少保留一条有音符的轨道；未选择时不会下载空文件。列表按 MIDI 原始轨道显示，不会自动拆开同一原轨中的多件乐器。
+打开开发服务器打印的本地地址，并进入 `/#/workstation` 工作站页面。点击顶部“导入 MIDI”，选择 `.mid` 或 `.midi` 文件，在弹出的“检测到 MIDI 轨道”对话框上方找到“选择原始声部，下载伴奏 MIDI”面板。轨道列表提供名称、乐器和音符数，可同时勾选多条轨道；没有名称的轨道会使用编号。按要保留的声部勾选后，直接点击“下载所选声部 MIDI”下载新文件，无需先载入编辑器。下方用于选择钢琴卷帘编辑轨的单选项与下载多选无关；点击“在工作站中编辑选中轨道”后，原始声部下载面板仍会保留在工作站顶部。至少保留一条有音符的轨道；“清空选择”后会显示中文提示并禁用下载按钮，不会下载空文件。列表按 MIDI 原始轨道显示，不会自动拆开同一原轨中的多件乐器。
 
 不含音符的全局信息轨无需手动选择：全曲速度及其变化、拍号及其变化等全局事件会自动保留，所选轨道的音符与原有 MIDI 事件按原始时序保留。选择不会改变原 MIDI 文件，也不会删除工作站中的其他轨道。
 
 两个操作示例都可使用仓库原创的 [examples/range_transpose/after-rain.mid](examples/range_transpose/after-rain.mid)：
 
-1. **去掉主旋律，制作练习伴奏：** 导入示例，取消“雨天散步 - 旋律”（16 个音符），勾选“和弦铺底”（12 个音符）和“轻节奏鼓轨”（32 个音符），再下载所选轨道 MIDI。下载文件保留和弦与鼓点，适合自己演奏或演唱主旋律；全局信息自动保留。
-2. **单独导出声部：** 再次导入同一示例，只勾选“雨天散步 - 旋律”，再下载所选轨道 MIDI。下载文件只有这条旋律声部及必要的全局信息，可交给教师、导入 DAW 或单独练习；也可以改为只勾选鼓轨或其他声部。
+1. **去掉主旋律，制作练习伴奏：** 导入示例，取消“雨天散步 - 旋律”（16 个音符），保留“和弦铺底”（12 个音符）和“轻节奏鼓轨”（32 个音符），再点击“下载所选声部 MIDI”。下载文件保留和弦与鼓点，适合自己演奏或演唱主旋律；全局信息自动保留。
+2. **单独导出声部：** 在同一面板点击“清空选择”，只勾选“雨天散步 - 旋律”，再点击“下载所选声部 MIDI”。下载文件只有这条旋律声部及必要的全局信息，可交给教师、导入 DAW 或单独练习；也可以改为只勾选鼓轨或其他声部，无需重新导入原文件。
 
 请区分以下入口，避免把试听或编辑操作误认为原始轨道筛选：
 
@@ -69,19 +69,29 @@ npm run dev --prefix frontend
 
 #### 原始轨道下载浏览器烟测
 
-从仓库根目录执行下面的命令，先安装前端依赖，再运行真实工作站浏览器烟测。需要 Python 3.10 或更高版本、Node.js 22.12 或更高版本及 npm；脚本使用项目内的 MIDI 解析器，不需要 API 密钥、后端服务或 SoundFont。
+从仓库根目录在 POSIX shell 中执行以下命令。需要 Python 3.10 或更高版本、Node.js 22.12 或更高版本及 npm；浏览器驱动使用前端依赖中的 `@playwright/test`，MIDI 下载结果由 Python 标准库独立解析校验，无需另外安装 Python 包，也不需要 API 密钥、后端服务或 SoundFont。
 
 ```sh
 export TMPDIR="${TMPDIR:-/tmp}"
 export PYTHONDONTWRITEBYTECODE=1
 export npm_config_cache="$TMPDIR/music-composer-npm-cache"
 npm ci --prefix frontend
-python scripts/smoke_selected_track_accompaniment.py
 ```
 
-本环境已经安装 Playwright Chromium，请保留现有 `PLAYWRIGHT_BROWSERS_PATH` 环境变量，让脚本复用它指向的浏览器缓存，不要重复执行浏览器下载。只有首次使用且尚未安装 Chromium 的环境，才需要将 `PLAYWRIGHT_BROWSERS_PATH` 设到 `TMPDIR` 下的缓存目录，再执行 `npm run e2e:install --prefix frontend`；Linux 还需具备 Chromium 所需系统库。若自行创建 Python 虚拟环境，也应将其放在 `TMPDIR` 下，而不是源码目录。
+已安装 Playwright Chromium 时，请保留现有 `PLAYWRIGHT_BROWSERS_PATH` 环境变量，复用浏览器缓存，无需重复下载。只有首次使用且尚未安装 Chromium 的环境，才执行以下命令；未指定过缓存位置时，浏览器会安装到 `TMPDIR` 下。Linux 还需具备 Chromium 所需系统库，缺失时应先按 Playwright 的启动错误提示补齐。
 
-烟测会自动启动并停止临时工作站，实际勾选轨道并下载 MIDI，再独立解析下载内容，检查所选声部、被排除声部、全局速度和拍号，以及原文件未修改。截图、下载的 MIDI、日志与验证摘要保留在 `TMPDIR` 下，实际证据目录由脚本打印；可按打印路径打开截图和 MIDI，核对页面入口与下载结果。
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$TMPDIR/music-composer-playwright}"
+npm run e2e:install --prefix frontend
+```
+
+然后运行真实浏览器烟测，无需另开终端启动 Vite：
+
+```sh
+python3 scripts/smoke_selected_track_accompaniment.py
+```
+
+烟测会自动启动并停止临时工作站，在导入对话框中先下载伴奏与鼓轨，再载入旋律轨道编辑，并确认编辑轨选择不会改变下载选择；随后实际勾选轨道并下载 MIDI。脚本独立解析下载内容，检查所选声部、被排除声部、全局速度和拍号，以及原文件未修改。截图、下载的 MIDI、日志与验证摘要保留在 `TMPDIR` 下，实际证据目录由脚本打印；可按打印路径打开截图和 MIDI，核对页面入口与下载结果。
 
 ## 音轨或全曲移调并对比试听
 

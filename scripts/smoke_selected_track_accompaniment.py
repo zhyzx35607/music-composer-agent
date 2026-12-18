@@ -37,7 +37,7 @@ const config = JSON.parse(await readFile(process.argv[2], 'utf8'))
 const require = createRequire(join(config.frontend, 'package.json'))
 const { chromium, expect } = require('@playwright/test')
 const executablePath = existsSync(chromium.executablePath()) ? chromium.executablePath() : config.chromium
-assert.ok(executablePath && existsSync(executablePath), 'No cached Chromium found; install Chromium with Playwright first')
+assert.ok(executablePath && existsSync(executablePath), '未找到缓存的 Chromium；请先准备 Playwright 浏览器缓存')
 const browser = await chromium.launch({ executablePath, headless: true })
 const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 1000 } })
 await context.tracing.start({ screenshots: true, snapshots: true, sources: true })
@@ -46,6 +46,7 @@ page.setDefaultTimeout(20000)
 const evidence = {
   console_errors: [], page_errors: [], server_errors: [], screenshots: [], downloads: [],
   imported: false, empty_selection_blocked: false, multiple_track_selection: [],
+  dialog_download_before_editor: false, edit_track_independent_from_download_selection: false,
   empty_selection_message: null, melody_cancelled_conductor_retained: false,
   single_track_selection: [], transpose_export_downloaded: false, downloads_separate_from_source: true,
 }
@@ -70,11 +71,11 @@ async function downloadMidi(name, action) {
   const pending = page.waitForEvent('download')
   await action()
   const file = await pending
-  assert.ok(file.suggestedFilename().toLowerCase().endsWith('.mid'), `${name}: download was not a MIDI file`)
+  assert.ok(file.suggestedFilename().toLowerCase().endsWith('.mid'), `${name}：下载文件不是 MIDI 文件`)
   const destination = join(config.artifacts, name)
-  assert.notEqual(resolve(destination), resolve(config.fixture), `${name}: download would overwrite the source MIDI`)
+  assert.notEqual(resolve(destination), resolve(config.fixture), `${name}：下载文件会覆盖源 MIDI`)
   await file.saveAs(destination)
-  assert.equal(await file.failure(), null, `${name}: browser reported a failed download`)
+  assert.equal(await file.failure(), null, `${name}：浏览器报告下载失败`)
   evidence.downloads.push({ artifact: name, filename: file.suggestedFilename() })
   return destination
 }
@@ -89,13 +90,29 @@ try {
   await fileChooser.setFiles(config.fixture)
   const dialog = page.getByRole('dialog', { name: '检测到 MIDI 轨道' })
   await expect(dialog).toBeVisible()
+  const panel = page.getByTestId('selected-track-midi-panel')
+  const accompaniment = page.getByTestId('selected-track-midi-track-2')
+  const drums = page.getByTestId('selected-track-midi-track-3')
+  const melody = page.getByTestId('selected-track-midi-track-1')
+  await expect(panel).toBeVisible()
+  await melody.uncheck()
+  await expect(accompaniment).toBeChecked()
+  await expect(drums).toBeChecked()
+  await downloadMidi('dialog-accompaniment-and-drums.mid', () => dialog.getByTestId('selected-track-midi-download').click())
+  evidence.dialog_download_before_editor = true
   await dialog.getByRole('radio', { name: new RegExp(config.melodyName) }).check()
+  await expect(melody).not.toBeChecked()
+  await expect(accompaniment).toBeChecked()
+  await expect(drums).toBeChecked()
   await dialog.getByRole('button', { name: '在工作站中编辑选中轨道' }).click()
   await expect(dialog).toBeHidden()
   evidence.imported = true
 
-  const panel = page.getByTestId('selected-track-midi-panel')
   await expect(panel).toBeVisible()
+  await expect(melody).not.toBeChecked()
+  await expect(accompaniment).toBeChecked()
+  await expect(drums).toBeChecked()
+  evidence.edit_track_independent_from_download_selection = true
   await page.screenshot({ path: join(config.artifacts, 'imported-workstation.png'), fullPage: true })
   evidence.screenshots.push('imported-workstation.png')
 
@@ -108,14 +125,11 @@ try {
   evidence.empty_selection_message = await emptyMessage.innerText()
   const unexpectedDownload = page.waitForEvent('download', { timeout: 800 }).then(() => true, () => false)
   await downloadButton.evaluate(element => element.click())
-  assert.equal(await unexpectedDownload, false, 'Cleared selection unexpectedly downloaded a MIDI file')
+  assert.equal(await unexpectedDownload, false, '清空选择后意外下载了 MIDI 文件')
   evidence.empty_selection_blocked = true
   await page.screenshot({ path: join(config.artifacts, 'empty-selection.png'), fullPage: true })
   evidence.screenshots.push('empty-selection.png')
 
-  const accompaniment = page.getByTestId('selected-track-midi-track-2')
-  const drums = page.getByTestId('selected-track-midi-track-3')
-  const melody = page.getByTestId('selected-track-midi-track-1')
   await page.getByTestId('selected-track-midi-select-all').click()
   await expect(melody).toBeChecked()
   await melody.uncheck()
@@ -153,9 +167,9 @@ try {
   await page.screenshot({ path: join(config.artifacts, 'transpose-regression.png'), fullPage: true })
   evidence.screenshots.push('transpose-regression.png')
 
-  assert.deepEqual(evidence.console_errors, [], 'Browser console.error occurred')
-  assert.deepEqual(evidence.page_errors, [], 'An uncaught browser exception occurred')
-  assert.deepEqual(evidence.server_errors, [], 'An HTTP 5xx response occurred')
+  assert.deepEqual(evidence.console_errors, [], '浏览器控制台出现错误')
+  assert.deepEqual(evidence.page_errors, [], '浏览器出现未捕获异常')
+  assert.deepEqual(evidence.server_errors, [], '出现 HTTP 5xx 响应')
   evidence.result = 'passed'
 } catch (error) {
   evidence.result = 'failed'
@@ -174,6 +188,36 @@ try {
     }
   }
 }
+"""
+
+VITE_SERVER = r"""
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { readFile } from 'node:fs/promises'
+
+const config = JSON.parse(await readFile(process.argv[2], 'utf8'))
+const require = createRequire(join(config.frontend, 'package.json'))
+const { createServer } = await import(pathToFileURL(require.resolve('vite')).href)
+const { default: react } = await import(pathToFileURL(require.resolve('@vitejs/plugin-react')).href)
+const server = await createServer({
+  root: config.frontend,
+  configFile: false,
+  base: './',
+  plugins: [react()],
+  resolve: { alias: { '@': join(config.frontend, 'src') } },
+  cacheDir: config.viteCache,
+  server: {
+    host: '127.0.0.1', port: config.port, strictPort: true,
+    proxy: {
+      '/api': { target: 'http://localhost:8080', changeOrigin: true },
+      '/outputs': { target: 'http://localhost:8080', changeOrigin: true },
+    },
+  },
+})
+await server.listen()
+console.log(`Vite 烟测服务已启动：${config.url}`)
+process.once('SIGTERM', () => { void server.close().finally(() => process.exit(0)) })
 """
 
 
@@ -437,6 +481,17 @@ def verify_selected_export(
     assert (exported["format"], exported["division"]) == (source["format"], source["division"]), (
         f"{path.name}: MIDI format or tick division changed"
     )
+    retained_source_tracks = [
+        track for track in source["tracks"] if track["name"] == TRACK_NAMES[0] or track["name"] in expected_names
+    ]
+    expected_track_names = [track["name"] for track in retained_source_tracks]
+    assert [track["name"] for track in exported["tracks"]] == expected_track_names, (
+        f"{path.name}：导出轨道顺序或集合不符，排除轨道仍可能残留元数据或控制事件"
+    )
+    for original_track, exported_track in zip(retained_source_tracks, exported["tracks"], strict=True):
+        assert exported_track["events"] == original_track["events"], (
+            f"{path.name}：保留轨道 {original_track['name']!r} 的完整 MIDI 事件发生变化"
+        )
     actual = named_notes(exported)
     expected_source = named_notes(source)
     assert set(actual) == expected_names, (
@@ -495,6 +550,8 @@ def verify_selected_export(
     assert TRACK_NAMES[0] in conductor_names, f"{path.name}: conductor track was not retained"
     return {
         "file": path.name,
+        "retained_track_names": expected_track_names,
+        "all_retained_track_events_unchanged": True,
         "track_names_with_notes": sorted(actual),
         "notes_per_track": {name: len(notes) for name, notes in actual.items()},
         "excluded_tracks_absent": sorted(excluded),
@@ -510,6 +567,23 @@ def verify_selected_export(
 
 def verify_transpose_regression(source: dict[str, Any], path: Path) -> dict[str, Any]:
     exported = parse_smf(path.read_bytes())
+    assert (exported["format"], exported["division"]) == (source["format"], source["division"]), (
+        f"{path.name}：移调导出的 MIDI 格式或时间精度发生变化"
+    )
+    assert [track["name"] for track in exported["tracks"]] == [track["name"] for track in source["tracks"]], (
+        f"{path.name}：移调导出的完整轨道集合或顺序发生变化"
+    )
+    assert global_events(exported) == global_events(source), f"{path.name}：移调导出的速度或拍号事件发生变化"
+    for original_track, exported_track in zip(source["tracks"], exported["tracks"], strict=True):
+        original_non_note_events = [
+            event for event in track_channel_events(original_track) if event[1] not in {0x8, 0x9}
+        ]
+        exported_non_note_events = [
+            event for event in track_channel_events(exported_track) if event[1] not in {0x8, 0x9}
+        ]
+        assert exported_non_note_events == original_non_note_events, (
+            f"{path.name}：移调导出改变了轨道 {original_track['name']!r} 的控制器或其他非音符通道事件"
+        )
     actual = named_notes(exported)
     expected = named_notes(source)
     assert set(actual) == set(expected), f"{path.name}: transpose export track set changed"
@@ -525,6 +599,8 @@ def verify_transpose_regression(source: dict[str, Any], path: Path) -> dict[str,
         "track_names_with_notes": sorted(actual),
         "offsets_by_track": {name: (1 if name == TRACK_NAMES[MELODY_INDEX] else 0) for name in expected},
         "note_pitch_time_velocity_verified": True,
+        "global_events_unchanged": True,
+        "non_note_channel_events_unchanged": True,
     }
 
 
@@ -568,17 +644,21 @@ def stop_process(process: subprocess.Popen[bytes]) -> None:
 def run_browser(temporary: Path, environment: dict[str, str], fixture: Path) -> str:
     dependencies = FRONTEND / "node_modules"
     if not (dependencies / "@playwright" / "test" / "package.json").is_file():
-        raise RuntimeError("Frontend dependencies are missing; run npm ci --prefix frontend first")
-    if not (dependencies / "vite" / "bin" / "vite.js").is_file():
-        raise RuntimeError("Vite is missing; run npm ci --prefix frontend first")
+        raise RuntimeError("缺少前端依赖；请先运行 npm ci --prefix frontend")
+    if not (dependencies / "vite" / "package.json").is_file():
+        raise RuntimeError("缺少 Vite；请先运行 npm ci --prefix frontend")
 
     driver = temporary / "browser-driver.mjs"
     driver.write_text(BROWSER_DRIVER, encoding="utf-8")
-    url = f"http://127.0.0.1:{free_port()}"
+    server_driver = temporary / "vite-server.mjs"
+    server_driver.write_text(VITE_SERVER, encoding="utf-8")
+    port = free_port()
+    url = f"http://127.0.0.1:{port}"
     config = temporary / "browser-config.json"
     config.write_text(json.dumps({
         "frontend": str(FRONTEND), "artifacts": str(temporary), "fixture": str(fixture),
         "url": url, "chromium": cached_chromium(environment),
+        "port": port, "viteCache": str(temporary / "vite-cache"),
         "melodyName": TRACK_NAMES[MELODY_INDEX], "accompanimentName": TRACK_NAMES[ACCOMPANIMENT_INDEX],
         "drumName": TRACK_NAMES[DRUM_INDEX],
     }, ensure_ascii=False), encoding="utf-8")
@@ -593,9 +673,8 @@ def run_browser(temporary: Path, environment: dict[str, str], fixture: Path) -> 
     try:
         with logs[0].open("w", encoding="utf-8") as vite_log:
             server = subprocess.Popen(
-                ["node", str(FRONTEND / "node_modules" / "vite" / "bin" / "vite.js"),
-                 "--host", "127.0.0.1", "--port", url.rsplit(":", 1)[1], "--strictPort"],
-                cwd=FRONTEND, env=server_environment, stdout=vite_log, stderr=subprocess.STDOUT,
+                ["node", str(server_driver), str(config)],
+                cwd=temporary, env=server_environment, stdout=vite_log, stderr=subprocess.STDOUT,
                 start_new_session=True,
             )
             try:
@@ -655,6 +734,8 @@ def main() -> None:
         checks = [
             verify_selected_export(source, temporary / "selected-accompaniment-only.mid",
                                    {TRACK_NAMES[ACCOMPANIMENT_INDEX]}),
+            verify_selected_export(source, temporary / "dialog-accompaniment-and-drums.mid",
+                                   {TRACK_NAMES[ACCOMPANIMENT_INDEX], TRACK_NAMES[DRUM_INDEX]}),
             verify_selected_export(source, temporary / "selected-accompaniment-and-drums.mid",
                                    {TRACK_NAMES[ACCOMPANIMENT_INDEX], TRACK_NAMES[DRUM_INDEX]}),
             verify_selected_export(source, temporary / "selected-melody-only.mid", {TRACK_NAMES[MELODY_INDEX]}),
@@ -665,6 +746,8 @@ def main() -> None:
         browser_evidence = json.loads((temporary / "browser-evidence.json").read_text(encoding="utf-8"))
         assert browser_evidence.get("result") == "passed", "Browser evidence does not report a passing run"
         assert browser_evidence.get("empty_selection_message") == "尚未选择声部，请至少勾选一个音乐轨道后下载。"
+        assert browser_evidence.get("dialog_download_before_editor") is True
+        assert browser_evidence.get("edit_track_independent_from_download_selection") is True
         assert browser_evidence.get("melody_cancelled_conductor_retained") is True
         assert browser_evidence.get("downloads_separate_from_source") is True
         browser_evidence["source_sha256_before"] = original_hash
@@ -684,6 +767,10 @@ def main() -> None:
             "global_events_origin": TRACK_NAMES[0],
             "global_events_origin_verified_after_melody_excluded": True,
             "source_channel_events_verified": True,
+            "dialog_download_before_editor": browser_evidence["dialog_download_before_editor"],
+            "edit_track_independent_from_download_selection": browser_evidence[
+                "edit_track_independent_from_download_selection"
+            ],
             "melody_cancelled_conductor_retained": browser_evidence["melody_cancelled_conductor_retained"],
             "empty_selection_message_verified": browser_evidence["empty_selection_message"],
             "downloads_separate_from_source": browser_evidence["downloads_separate_from_source"],

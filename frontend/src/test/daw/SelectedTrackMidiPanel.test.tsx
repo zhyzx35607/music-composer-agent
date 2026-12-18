@@ -93,16 +93,41 @@ describe('原始 MIDI 声部选择面板', () => {
     expect(screen.getAllByRole('checkbox').every(checkbox => (checkbox as HTMLInputElement).checked)).toBe(true)
   })
 
-  it('单声部文件也可独立选择和下载，不要求存在伴奏轨', () => {
-    const callbacks = renderPanel(midiTracks([melody]))
+  it('指挥轨位于音乐轨之间时使用原始轨号，逆序重选仍按原轨顺序汇总', () => {
+    const [conductor, firstMusicTrack, secondMusicTrack, thirdMusicTrack] = midiTracks()
+    const callbacks = renderPanel([
+      { ...firstMusicTrack, index: 0 },
+      { ...conductor, index: 1 },
+      secondMusicTrack,
+      thirdMusicTrack,
+    ])
+
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+    expect(screen.getByTestId('selected-track-midi-conductors')).toHaveTextContent('原轨 2「速度与拍号」')
+    fireEvent.click(screen.getByRole('button', { name: '清空选择' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '保留原始轨道 4：鼓组' }))
+    expect(callbacks.onSelectionChange).toHaveBeenLastCalledWith([3])
+    fireEvent.click(screen.getByRole('checkbox', { name: '保留原始轨道 1：主旋律' }))
+
+    expect(callbacks.onSelectionChange).toHaveBeenLastCalledWith([0, 3])
+    expect(screen.getByRole('checkbox', { name: '保留原始轨道 3：弦乐伴奏' })).not.toBeChecked()
+    expect(screen.getByTestId('selected-track-midi-summary')).toHaveTextContent('已选 2 / 3 个声部，共 4 个音符：主旋律、鼓组')
+    fireEvent.click(screen.getByRole('button', { name: '下载所选声部 MIDI' }))
+    expect(callbacks.onDownload).toHaveBeenCalledTimes(1)
+  })
+
+  it('没有独立指挥轨的单声部文件也可独立选择和下载', () => {
+    const tracks = midiTracks([melody]).filter(track => !track.isConductor).map(track => ({ ...track, index: 0 }))
+    const callbacks = renderPanel(tracks)
 
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    expect(screen.queryByTestId('selected-track-midi-conductors')).not.toBeInTheDocument()
     expect(screen.getByTestId('selected-track-midi-summary')).toHaveTextContent('已选 1 / 1 个声部，共 2 个音符：主旋律')
     expect(screen.getByRole('button', { name: '下载所选声部 MIDI' })).toBeEnabled()
-    fireEvent.click(screen.getByRole('checkbox', { name: '保留原始轨道 2：主旋律' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: '保留原始轨道 1：主旋律' }))
     expect(screen.getByRole('button', { name: '下载所选声部 MIDI' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('checkbox', { name: '保留原始轨道 2：主旋律' }))
-    expect(callbacks.onSelectionChange).toHaveBeenLastCalledWith([1])
+    fireEvent.click(screen.getByRole('checkbox', { name: '保留原始轨道 1：主旋律' }))
+    expect(callbacks.onSelectionChange).toHaveBeenLastCalledWith([0])
     fireEvent.click(screen.getByRole('button', { name: '下载所选声部 MIDI' }))
     expect(callbacks.onDownload).toHaveBeenCalledTimes(1)
   })
