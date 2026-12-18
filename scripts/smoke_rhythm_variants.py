@@ -356,9 +356,9 @@ def run_browser(temporary: Path, environment: dict[str, str], fixture: Path) -> 
     driver.write_text(BROWSER_DRIVER, encoding="utf-8")
     browser_environment = {
         **environment,
-        "TMPDIR": str(temporary.parent),
-        "TMP": str(temporary.parent),
-        "TEMP": str(temporary.parent),
+        "TMPDIR": ".",
+        "TMP": ".",
+        "TEMP": ".",
     }
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -392,7 +392,7 @@ def run_browser(temporary: Path, environment: dict[str, str], fixture: Path) -> 
             with (temporary / "browser.log").open("w", encoding="utf-8") as browser_log:
                 browser = subprocess.Popen(
                     ["node", str(driver), str(config)],
-                    cwd=FRONTEND,
+                    cwd=environment["TMPDIR"],
                     env=browser_environment,
                     stdout=browser_log,
                     stderr=subprocess.STDOUT,

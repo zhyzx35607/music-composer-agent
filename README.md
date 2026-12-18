@@ -115,9 +115,13 @@ npm test --prefix frontend -- src/test/daw/sectionTranspose.test.ts src/test/daw
 在仓库根目录运行以下命令，可用组件单测和真实工作站烟测检查候选生成、试听、应用、保存、重新打开及 MIDI 导出：
 
 ```sh
+npm ci --prefix frontend
+export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
 npm test --prefix frontend -- src/test/daw/SectionVariationPanel.test.tsx
 python scripts/smoke_rhythm_variants.py
 ```
+
+烟测会启动真实工作站并复用 Playwright Chromium 缓存；首次使用时需在前端依赖安装后准备 Chromium（Linux 可执行 `npx --prefix frontend playwright install chromium`）。烟测会在临时目录内运行浏览器，并验证变奏候选可生成、展示、试听和应用，以及保存重开和 MIDI 导出结果。
 
 ### 和声变体
 
@@ -129,7 +133,7 @@ python scripts/smoke_rhythm_variants.py
 
 在工作站打开“段落编排”面板，填写段落名称、起始小节和小节数，点击“创建段落”加入歌曲时间线。对已有段落可点击“重复”添加关联重复，或点击“关联副本”插入仍与原段共享内容的实例；需要单独修改时点击“独立副本”，再用“编辑内容”编辑副本，修改不会影响原段。使用“上移”“下移”调整歌曲顺序，点击时间线中的段落可跳转试听，“移除”只会从编排中移除该实例。
 
-“播放编曲”、普通 MIDI 导出和“导出编曲 MIDI”都会按当前时间线顺序展开段落。点击“保存作品”会把段落内容、关联关系和排列顺序保存到当前浏览器；之后点击“重新打开作品”可恢复同一编排并继续编辑。首次运行前，在仓库根目录执行 `npm ci --prefix frontend` 安装前端依赖；使用预装 Chromium 时，将 `PLAYWRIGHT_BROWSERS_PATH` 设为 `/root/.cache/ms-playwright`（例如 `export PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright`），无需安装浏览器。然后从仓库根目录运行真实工作站烟测：
+“播放编曲”、普通 MIDI 导出和“导出编曲 MIDI”都会按当前时间线顺序展开段落。点击“保存作品”会把段落内容、关联关系和排列顺序保存到当前浏览器；之后点击“重新打开作品”可恢复同一编排并继续编辑。首次运行前，在仓库根目录执行 `npm ci --prefix frontend` 安装前端依赖；使用预装 Chromium 时，将 `PLAYWRIGHT_BROWSERS_PATH` 设为当前用户的缓存目录（例如 `export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"`），无需安装浏览器。然后从仓库根目录运行真实工作站烟测：
 
 ```sh
 python scripts/smoke_section_arrangement.py

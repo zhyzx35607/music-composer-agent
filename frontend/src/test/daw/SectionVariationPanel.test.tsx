@@ -37,6 +37,18 @@ const rhythmCases: { id: 'swing' | 'simplify'; expectedNotes: Note[] }[] = [
 ]
 
 describe('段落变奏面板', () => {
+  it('以中文提示拒绝超出范围的摇摆比例', () => {
+    const score = scoreWithNotes([{ pitch: 60, start: 0, duration: 0.5, velocity: 80 }])
+    const actions = callbacks()
+    render(<SectionVariationPanel score={score} trackIndex={0} {...actions} />)
+
+    fireEvent.change(screen.getByLabelText('段落变奏摇摆比例'), { target: { value: '80' } })
+
+    expect(screen.getByRole('alert')).toHaveTextContent('摇摆比例须为 50–75 之间的整数。')
+    expect(screen.getByTestId('section-variation-generate')).toBeDisabled()
+    expect(screen.queryByTestId('section-variation-swing-candidate')).not.toBeInTheDocument()
+  })
+
   it.each(rhythmCases)('选择、试听并应用 $id 节奏候选', ({ id, expectedNotes }) => {
     const selectedNotes: Note[] = [
       { pitch: 60, start: 0.5, duration: 0.25, velocity: 80 },
