@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 
-const sourcePath = resolve(import.meta.dirname, '../../examples/range_transpose/after-rain.mid')
-const melodyName = '雨天散步 - 旋律'
+const sourcePath = resolve(import.meta.dirname, '../../examples/melody_transpose/雨后散步.mid')
+const melodyName = '雨后散步·旋律'
 
 function readVariableLength(bytes, cursor) {
   let value = 0
@@ -98,7 +98,7 @@ async function importMidi(page, filePath, trackName) {
   await expect(dialog).toBeHidden()
 }
 
-test('真实工作站导入、选轨移调试听，保存重开并往返导出 MIDI', async ({ page }) => {
+test('真实工作站导入《雨后散步》，验证音域、移调试听、越界保护和移调 MIDI 导出', async ({ page }) => {
   test.setTimeout(180_000)
   const originalBytes = await readFile(sourcePath)
   const originalMidi = inspectMidi(originalBytes)
@@ -111,10 +111,16 @@ test('真实工作站导入、选轨移调试听，保存重开并往返导出 M
       sessionStorage.setItem('melody-transpose-smoke-initialized', 'true')
     }
     window.__scheduledAudioSources = 0
-    const start = AudioScheduledSourceNode.prototype.start
+    window.__oscillatorFrequencies = []
+    const sourceStart = AudioScheduledSourceNode.prototype.start
     AudioScheduledSourceNode.prototype.start = function (...args) {
       window.__scheduledAudioSources++
-      return Reflect.apply(start, this, args)
+      return Reflect.apply(sourceStart, this, args)
+    }
+    const oscillatorStart = OscillatorNode.prototype.start
+    OscillatorNode.prototype.start = function (...args) {
+      window.__oscillatorFrequencies.push(this.frequency.value)
+      return Reflect.apply(oscillatorStart, this, args)
     }
   })
   await page.goto('/#/workstation')
@@ -123,32 +129,65 @@ test('真实工作站导入、选轨移调试听，保存重开并往返导出 M
 
   const panel = page.locator('section[aria-labelledby="range-transpose-title"]')
   await page.getByLabel('移调有音高轨道').selectOption({ label: melodyName })
-  await page.getByLabel('自选移调半音数').fill('2')
+  await page.getByLabel('目标音域最低音').fill('62')
+  await page.getByLabel('目标音域最高音').fill('74')
+  await expect(panel.getByText('3 个音符', { exact: true })).toBeVisible()
+  const candidate = panel.getByRole('button', { name: '+2 半音 · D4–D5', exact: true })
+  await expect(candidate).toBeVisible()
+
+  const semitonesInput = page.getByLabel('自选移调半音数')
+  await panel.getByRole('button', { name: '升高一个半音', exact: true }).click()
+  await expect(semitonesInput).toHaveValue('1')
+  await panel.getByRole('button', { name: '降低一个半音', exact: true }).click()
+  await expect(semitonesInput).toHaveValue('0')
+
+  await candidate.click()
+  await expect(semitonesInput).toHaveValue('2')
+  await expect(candidate).toHaveAttribute('aria-pressed', 'true')
   const originalPlayCount = await page.evaluate(() => window.__scheduledAudioSources)
   await panel.getByRole('button', { name: '试听原版' }).click()
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(originalPlayCount)
   const transposedPlayCount = await page.evaluate(() => window.__scheduledAudioSources)
   await panel.getByRole('button', { name: '试听移调版' }).click()
   await expect.poll(() => page.evaluate(() => window.__scheduledAudioSources)).toBeGreaterThan(transposedPlayCount)
+  await expect.poll(() => page.evaluate(() => window.__oscillatorFrequencies.some((frequency) =>
+    Math.abs(frequency - 440 * 2 ** ((66 - 69) / 12)) < 0.01))).toBe(true)
   await page.getByRole('button', { name: '停止播放', exact: true }).click()
+
+  await semitonesInput.fill('-2')
+  await page.evaluate(() => { window.__oscillatorFrequencies = [] })
+  await panel.getByRole('button', { name: '试听移调版' }).click()
+  await expect.poll(() => page.evaluate(() => window.__oscillatorFrequencies.some((frequency) =>
+    Math.abs(frequency - 440 * 2 ** ((70 - 69) / 12)) < 0.01))).toBe(true)
+  await page.getByRole('button', { name: '停止播放', exact: true }).click()
+
+  const transposedPreview = panel.getByRole('button', { name: '试听移调版', exact: true })
+  const saveRevision = panel.getByRole('button', { name: '另存为独立版本', exact: true })
+  const exportTransposed = panel.getByRole('button', { name: '导出移调 MIDI', exact: true })
+  await semitonesInput.fill('127')
+  await expect(panel.getByRole('alert')).toContainText('16 个音符超出 MIDI 音高范围 0–127')
+  await expect(transposedPreview).toBeDisabled()
+  await expect(saveRevision).toBeDisabled()
+  await expect(exportTransposed).toBeDisabled()
+  await semitonesInput.fill('-127')
+  await expect(panel.getByRole('alert')).toContainText('16 个音符超出 MIDI 音高范围 0–127')
+  await expect(transposedPreview).toBeDisabled()
+  await expect(saveRevision).toBeDisabled()
+  await expect(exportTransposed).toBeDisabled()
+  await panel.getByRole('button', { name: '恢复原始音高', exact: true }).click()
+  await expect(semitonesInput).toHaveValue('0')
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+  await expect(transposedPreview).toBeEnabled()
+  await expect(saveRevision).toBeEnabled()
+  await expect(exportTransposed).toBeEnabled()
 
   await page.getByRole('button', { name: '保存作品', exact: true }).click()
   const originalProject = await page.evaluate(() => localStorage.getItem('composer-v2.project'))
-  await panel.getByRole('button', { name: '另存为独立版本' }).click()
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]').length)).toBe(1)
-  const revisionTitle = (await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions'))))[0].title
-
-  await page.reload()
-  await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
-  await expect(page.getByRole('button', { name: melodyName, exact: true })).toBeVisible()
-  expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
-  const versionTree = page.locator('section').filter({ has: page.getByRole('heading', { name: '版本树' }) })
-  await versionTree.getByRole('button', { name: revisionTitle }).click()
-  await versionTree.getByRole('button', { name: '恢复到编辑器' }).click()
+  await semitonesInput.fill('2')
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: '导出 MIDI', exact: true }).click(),
+    exportTransposed.click(),
   ])
   const exportedBytes = await readFile(await download.path())
   const exportedMidi = inspectMidi(exportedBytes)
@@ -160,6 +199,18 @@ test('真实工作站导入、选轨移调试听，保存重开并往返导出 M
     ? { ...note, pitch: note.pitch - 2 }
     : note)))
     .toEqual(originalMidi.tracks.map((track) => track.notes))
+
+  await panel.getByRole('button', { name: '另存为独立版本' }).click()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions') ?? '[]').length)).toBe(1)
+  const revisionTitle = (await page.evaluate(() => JSON.parse(localStorage.getItem('composer-v2.revisions'))))[0].title
+
+  await page.reload()
+  await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
+  await expect(page.getByRole('button', { name: melodyName, exact: true })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('composer-v2.project'))).toBe(originalProject)
+  const versionTree = page.locator('section').filter({ has: page.getByRole('heading', { name: '版本树' }) })
+  await versionTree.getByRole('button', { name: revisionTitle }).click()
+  await versionTree.getByRole('button', { name: '恢复到编辑器' }).click()
 
   await importMidi(page, await download.path(), melodyName)
   await expect(page.getByRole('button', { name: melodyName, exact: true })).toBeVisible()
