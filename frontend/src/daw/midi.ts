@@ -2,6 +2,9 @@ import { parseMeter, type Score, type Track } from './score'
 import { flattenArrangement, type SongArrangement } from './sectionArranger'
 import { isAudioPreviewAccompanimentTrack } from './audioPreviewExport'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_MIDI_MARKER } from './drumAccompaniment'
+import { encodeRawEvents, rawTrackEvents, type SourceEvent } from './midiEvents'
+
+export { exportSelectedMidiTracks } from './selectedTrackMidi'
 
 const encoder = new TextEncoder()
 const bytes = (text: string) => Array.from(encoder.encode(text))
@@ -81,88 +84,6 @@ function encodeNewMidi(score: Score, division: number): Uint8Array<ArrayBuffer> 
     offset += data.length
   }
   return buffer
-}
-
-type SourceEvent = { tick: number; order: number; data: number[]; channel?: number; command?: number; pitch?: number; kind?: 'on' | 'off' | 'end' }
-
-function decodeBase64(value: string) {
-  const binary = atob(value)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return bytes
-}
-
-function rawTrackEvents(encoded: string): { bytes: Uint8Array; events: SourceEvent[] } {
-  const bytes = decodeBase64(encoded)
-  if (bytes.length < 8 || String.fromCharCode(...bytes.slice(0, 4)) !== 'MTrk') throw new Error('Invalid saved MIDI track')
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const length = view.getUint32(4)
-  if (length + 8 !== bytes.length) throw new Error('Invalid saved MIDI track length')
-  const cursor = { value: 8 }
-  const end = bytes.length
-  const events: SourceEvent[] = []
-  let tick = 0
-  let running = 0
-  while (cursor.value < end) {
-    tick += readVariable(view, cursor, end)
-    let status = view.getUint8(cursor.value)
-    if (status & 0x80) {
-      cursor.value++
-      running = status < 0xf0 ? status : 0
-    } else {
-      if (!running) throw new Error('MIDI event is missing a status byte')
-      status = running
-    }
-    const order = events.length
-    if (status === 0xff) {
-      const type = view.getUint8(cursor.value++)
-      const size = readVariable(view, cursor, end)
-      if (cursor.value + size > end) throw new Error('MIDI meta event exceeds its track')
-      const payload = Array.from(bytes.slice(cursor.value, cursor.value + size))
-      cursor.value += size
-      events.push({ tick, order, data: [0xff, type, ...variableLength(size), ...payload], ...(type === 0x2f ? { kind: 'end' as const } : {}) })
-      if (type === 0x2f) break
-      continue
-    }
-    if (status === 0xf0 || status === 0xf7) {
-      const size = readVariable(view, cursor, end)
-      if (cursor.value + size > end) throw new Error('MIDI system event exceeds its track')
-      events.push({ tick, order, data: [status, ...variableLength(size), ...bytes.slice(cursor.value, cursor.value + size)] })
-      cursor.value += size
-      running = 0
-      continue
-    }
-    const command = status >> 4
-    const channel = status & 0x0f
-    const oneByte = command === 0xc || command === 0xd
-    const first = view.getUint8(cursor.value++)
-    const second = oneByte ? 0 : view.getUint8(cursor.value++)
-    const noteKind = command === 0x8 ? 'off' : command === 0x9 && second > 0 ? 'on' : command === 0x9 ? 'off' : undefined
-    events.push({ tick, order, data: oneByte ? [status, first] : [status, first, second], channel, command, pitch: noteKind ? first : undefined, kind: noteKind })
-  }
-  return { bytes, events }
-}
-
-function readVariable(view: DataView, cursor: { value: number }, end: number) {
-  let value = 0
-  for (let count = 0; count < 4; count++) {
-    if (cursor.value >= end) throw new Error('Unexpected end of MIDI event')
-    const byte = view.getUint8(cursor.value++)
-    value = (value << 7) | (byte & 0x7f)
-    if (!(byte & 0x80)) return value
-  }
-  throw new Error('Invalid MIDI variable-length value')
-}
-
-function encodeRawEvents(events: SourceEvent[]) {
-  events.sort((a, b) => a.tick - b.tick || a.order - b.order)
-  const body: number[] = []
-  let previous = 0
-  for (const event of events) {
-    body.push(...variableLength(event.tick - previous), ...event.data)
-    previous = event.tick
-  }
-  return [...bytes('MTrk'), ...be(body.length, 4), ...body]
 }
 
 function encodeTrack(track: Track, division: number, scoreEnd: number) {

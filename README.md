@@ -39,6 +39,60 @@ python scripts/smoke_midi_export.py
 
 可以用项目自写的[多轨 MIDI 示例《雨天散步》](examples/range_transpose/after-rain.mid)试用导入流程。示例含旋律、和弦铺底和鼓点轨道，适合比较轨道信息并选择旋律继续编辑。
 
+### 选择原始 MIDI 轨道下载练习伴奏
+
+已有多轨 MIDI 时，不必重新生成伴奏：可以保留和弦、低音、鼓等轨道，去掉准备自己演奏的主旋律，再下载一份练习用 MIDI；也可以只保留一个声部单独练习。文件解析、轨道选择和下载均在浏览器本地完成，不会上传文件，也不会覆盖原文件。
+
+首次从源码启动时，需要 Node.js 22.12 或更高版本及 npm。在仓库根目录执行以下命令；npm 缓存放在 `TMPDIR` 下，前端依赖仍安装到项目的 `frontend/node_modules/`：
+
+```sh
+export TMPDIR="${TMPDIR:-/tmp}"
+export npm_config_cache="$TMPDIR/music-composer-npm-cache"
+npm ci --prefix frontend
+npm run dev --prefix frontend
+```
+
+打开开发服务器打印的本地地址，并进入 `/#/workstation` 工作站页面。点击顶部“导入 MIDI”，选择 `.mid` 或 `.midi` 文件，在弹出的“检测到 MIDI 轨道”对话框上方找到“选择原始声部，下载伴奏 MIDI”面板。轨道列表提供名称、乐器和音符数，可同时勾选多条轨道；没有名称的轨道会使用编号。按要保留的声部勾选后，直接点击“下载所选声部 MIDI”下载新文件，无需先载入编辑器。下方用于选择钢琴卷帘编辑轨的单选项与下载多选无关；点击“在工作站中编辑选中轨道”后，原始声部下载面板仍会保留在工作站顶部。至少保留一条有音符的轨道；“清空选择”后会显示中文提示并禁用下载按钮，不会下载空文件。列表按 MIDI 原始轨道显示，不会自动拆开同一原轨中的多件乐器。
+
+不含音符的全局信息轨无需手动选择：全曲速度及其变化、拍号及其变化等全局事件会自动保留，所选轨道的音符与原有 MIDI 事件按原始时序保留。选择不会改变原 MIDI 文件，也不会删除工作站中的其他轨道。
+
+两个操作示例都可使用仓库原创的 [examples/range_transpose/after-rain.mid](examples/range_transpose/after-rain.mid)：
+
+1. **去掉主旋律，制作练习伴奏：** 导入示例，取消“雨天散步 - 旋律”（16 个音符），保留“和弦铺底”（12 个音符）和“轻节奏鼓轨”（32 个音符），再点击“下载所选声部 MIDI”。下载文件保留和弦与鼓点，适合自己演奏或演唱主旋律；全局信息自动保留。
+2. **单独导出声部：** 在同一面板点击“清空选择”，只勾选“雨天散步 - 旋律”，再点击“下载所选声部 MIDI”。下载文件只有这条旋律声部及必要的全局信息，可交给教师、导入 DAW 或单独练习；也可以改为只勾选鼓轨或其他声部，无需重新导入原文件。
+
+请区分以下入口，避免把试听或编辑操作误认为原始轨道筛选：
+
+- **原始轨道下载：** 筛选导入文件里的原始 MIDI 轨道，下载不包含之后的钢琴卷帘编辑、移调、生成伴奏、段落编排或混音设置；它不是人声消除，也不会自动生成缺少的伴奏声部。
+- **“逐轨混音”的静音／独奏：** 控制工作站试听与 WAV／MP3 音频混音，不等于从原始 MIDI 中去掉某条轨道。
+- **“音轨移调与对比试听”及“导出移调 MIDI”：** 用于试听和下载移调后的乐谱；需要保留后续音符编辑或新增伴奏时，使用工作站顶部“导出 MIDI”等对应的编辑后导出入口。
+
+#### 原始轨道下载浏览器烟测
+
+从仓库根目录在 POSIX shell 中执行以下命令。需要 Python 3.10 或更高版本、Node.js 22.12 或更高版本及 npm；浏览器驱动使用前端依赖中的 `@playwright/test`，MIDI 下载结果由 Python 标准库独立解析校验，无需另外安装 Python 包，也不需要 API 密钥、后端服务或 SoundFont。
+
+```sh
+export TMPDIR="${TMPDIR:-/tmp}"
+export PYTHONDONTWRITEBYTECODE=1
+export npm_config_cache="$TMPDIR/music-composer-npm-cache"
+npm ci --prefix frontend
+```
+
+已安装 Playwright Chromium 时，请保留现有 `PLAYWRIGHT_BROWSERS_PATH` 环境变量，复用浏览器缓存，无需重复下载。只有首次使用且尚未安装 Chromium 的环境，才执行以下命令；未指定过缓存位置时，浏览器会安装到 `TMPDIR` 下。Linux 还需具备 Chromium 所需系统库，缺失时应先按 Playwright 的启动错误提示补齐。
+
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$TMPDIR/music-composer-playwright}"
+npm run e2e:install --prefix frontend
+```
+
+然后运行真实浏览器烟测，无需另开终端启动 Vite：
+
+```sh
+python3 scripts/smoke_selected_track_accompaniment.py
+```
+
+烟测会自动启动并停止临时工作站，在导入对话框中先下载伴奏与鼓轨，再载入旋律轨道编辑，并确认编辑轨选择不会改变下载选择；随后实际勾选轨道并下载 MIDI。脚本独立解析下载内容，检查所选声部、被排除声部、全局速度和拍号，以及原文件未修改。截图、下载的 MIDI、日志与验证摘要保留在 `TMPDIR` 下，实际证据目录由脚本打印；可按打印路径打开截图和 MIDI，核对页面入口与下载结果。
+
 ## 音轨或全曲移调并对比试听
 
 打开在线工作站或本地工作站并载入、导入作品后，在页面中找到“音轨移调与对比试听”面板。可以只移调选中的有音高轨道（例如旋律或低音），也可以一次移调全部有音高的非鼓轨；鼓轨始终保持不变。面板会显示移调前后的最低音、最高音和超出目标音域的音符数，并列出可行偏移量及移调后的音域。舒适音域以 MIDI 音高表示，范围为 0–127（C4 = 60）。如果移调会让音符超出 0–127，面板会列出轨道名称、音符位置和越界前后的音高，并阻止试听移调版、另存和导出，不会截断音符。移调保留节奏、力度和未选轨道。使用项目原创的四小节多轨 MIDI [examples/melody_transpose/雨后散步.mid](examples/melody_transpose/雨后散步.mid)：
