@@ -31,7 +31,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 const config = JSON.parse(await readFile(process.argv[2], 'utf8'))
 const require = createRequire(join(config.frontend, 'package.json'))
@@ -46,7 +46,8 @@ page.setDefaultTimeout(20000)
 const evidence = {
   console_errors: [], page_errors: [], server_errors: [], screenshots: [], downloads: [],
   imported: false, empty_selection_blocked: false, multiple_track_selection: [],
-  single_track_selection: [], transpose_export_downloaded: false,
+  empty_selection_message: null, melody_cancelled_conductor_retained: false,
+  single_track_selection: [], transpose_export_downloaded: false, downloads_separate_from_source: true,
 }
 
 function clean(value) {
@@ -71,6 +72,7 @@ async function downloadMidi(name, action) {
   const file = await pending
   assert.ok(file.suggestedFilename().toLowerCase().endsWith('.mid'), `${name}: download was not a MIDI file`)
   const destination = join(config.artifacts, name)
+  assert.notEqual(resolve(destination), resolve(config.fixture), `${name}: download would overwrite the source MIDI`)
   await file.saveAs(destination)
   assert.equal(await file.failure(), null, `${name}: browser reported a failed download`)
   evidence.downloads.push({ artifact: name, filename: file.suggestedFilename() })
@@ -100,7 +102,10 @@ try {
   await page.getByTestId('selected-track-midi-clear').click()
   const downloadButton = page.getByTestId('selected-track-midi-download')
   await expect(downloadButton).toBeDisabled()
-  await expect(page.getByTestId('selected-track-midi-empty')).toBeVisible()
+  const emptyMessage = page.getByTestId('selected-track-midi-empty')
+  await expect(emptyMessage).toBeVisible()
+  await expect(emptyMessage).toHaveText('尚未选择声部，请至少勾选一个音乐轨道后下载。')
+  evidence.empty_selection_message = await emptyMessage.innerText()
   const unexpectedDownload = page.waitForEvent('download', { timeout: 800 }).then(() => true, () => false)
   await downloadButton.evaluate(element => element.click())
   assert.equal(await unexpectedDownload, false, 'Cleared selection unexpectedly downloaded a MIDI file')
@@ -110,7 +115,18 @@ try {
 
   const accompaniment = page.getByTestId('selected-track-midi-track-2')
   const drums = page.getByTestId('selected-track-midi-track-3')
-  await accompaniment.check()
+  const melody = page.getByTestId('selected-track-midi-track-1')
+  await page.getByTestId('selected-track-midi-select-all').click()
+  await expect(melody).toBeChecked()
+  await melody.uncheck()
+  await drums.uncheck()
+  await expect(melody).not.toBeChecked()
+  await expect(accompaniment).toBeChecked()
+  evidence.melody_cancelled_conductor_retained = true
+  await downloadMidi('selected-accompaniment-only.mid', () => downloadButton.click())
+  await page.screenshot({ path: join(config.artifacts, 'melody-cancelled.png'), fullPage: true })
+  evidence.screenshots.push('melody-cancelled.png')
+
   await drums.check()
   await expect(accompaniment).toBeChecked()
   await expect(drums).toBeChecked()
@@ -120,7 +136,6 @@ try {
   evidence.screenshots.push('multiple-selection.png')
 
   await page.getByTestId('selected-track-midi-clear').click()
-  const melody = page.getByTestId('selected-track-midi-track-1')
   await melody.check()
   await expect(melody).toBeChecked()
   evidence.single_track_selection = [config.melodyName]
@@ -198,16 +213,18 @@ def note_events(channel: int, notes: list[tuple[int, int, int, int]]) -> list[tu
 
 
 def create_fixture(path: Path) -> None:
-    conductor = make_track([(0, 0, meta_event(0x03, TRACK_NAMES[0].encode()))])
+    conductor = make_track([
+        (0, 0, meta_event(0x03, TRACK_NAMES[0].encode())),
+        (0, 1, meta_event(0x51, (500_000).to_bytes(3, "big"))),
+        (0, 2, meta_event(0x58, bytes((4, 2, 24, 8)))),
+        (960, 0, meta_event(0x51, (750_000).to_bytes(3, "big"))),
+        (960, 1, meta_event(0x58, bytes((3, 2, 24, 8)))),
+    ])
 
     melody_events = [
         (0, 0, meta_event(0x03, TRACK_NAMES[MELODY_INDEX].encode())),
-        (0, 1, meta_event(0x04, "Violin".encode())),
+        (0, 1, meta_event(0x04, b"Violin")),
         (0, 2, bytes((0xC0, 40))),
-        (0, 3, meta_event(0x51, (500_000).to_bytes(3, "big"))),
-        (0, 4, meta_event(0x58, bytes((4, 2, 24, 8)))),
-        (960, 0, meta_event(0x51, (750_000).to_bytes(3, "big"))),
-        (960, 1, meta_event(0x58, bytes((3, 2, 24, 8)))),
     ]
     melody_events.extend(note_events(0, [
         (0, 480, 72, 92), (480, 480, 74, 88),
@@ -217,8 +234,12 @@ def create_fixture(path: Path) -> None:
 
     accompaniment_events = [
         (0, 0, meta_event(0x03, TRACK_NAMES[ACCOMPANIMENT_INDEX].encode())),
-        (0, 1, meta_event(0x04, "Acoustic Grand Piano".encode())),
+        (0, 1, meta_event(0x04, b"Acoustic Grand Piano")),
         (0, 2, bytes((0xC1, 0))),
+        (0, 3, bytes((0xB1, 7, 78))),
+        (0, 4, bytes((0xB1, 10, 64))),
+        (720, 3, bytes((0xB1, 64, 127))),
+        (1440, 3, bytes((0xB1, 64, 0))),
     ]
     accompaniment_events.extend(note_events(1, [
         (0, 720, 48, 78), (0, 720, 52, 78), (0, 720, 55, 78),
@@ -386,6 +407,29 @@ def global_events(midi: dict[str, Any]) -> list[tuple[int, int, bytes]]:
     )
 
 
+def track_named(midi: dict[str, Any], name: str) -> dict[str, Any]:
+    matches = [track for track in midi["tracks"] if track["name"] == name]
+    assert len(matches) == 1, f"Expected exactly one MIDI track named {name!r}, got {len(matches)}"
+    return matches[0]
+
+
+def track_global_events(track: dict[str, Any]) -> list[tuple[int, int, bytes]]:
+    global_types = {0x51, 0x54, 0x58, 0x59}
+    return sorted(
+        (event["tick"], event["meta_type"], event["data"])
+        for event in track["events"]
+        if event["kind"] == "meta" and event["meta_type"] in global_types
+    )
+
+
+def track_channel_events(track: dict[str, Any]) -> list[tuple[int, int, int, bytes]]:
+    return [
+        (event["tick"], event["command"], event["channel"], bytes(event["data"]))
+        for event in track["events"]
+        if event["kind"] in {"channel", "on", "off"}
+    ]
+
+
 def verify_selected_export(
     source: dict[str, Any], path: Path, expected_names: set[str],
 ) -> dict[str, Any]:
@@ -404,6 +448,47 @@ def verify_selected_export(
     assert global_events(exported) == global_events(source), (
         f"{path.name}: tempo, time-signature, or other global events were not preserved"
     )
+    source_conductor = track_named(source, TRACK_NAMES[0])
+    exported_conductor = track_named(exported, TRACK_NAMES[0])
+    assert track_global_events(exported_conductor) == track_global_events(source_conductor), (
+        f"{path.name}: independent conductor tempo/time-signature events changed"
+    )
+    assert all(
+        not track_global_events(track)
+        for track in exported["tracks"] if track["name"] != TRACK_NAMES[0]
+    ), f"{path.name}: conductor metadata leaked into a music track"
+    selected_event_checks = []
+    source_tracks = {track["name"]: track for track in source["tracks"]}
+    exported_tracks = {track["name"]: track for track in exported["tracks"]}
+    for name in sorted(expected_names):
+        original_channel_events = track_channel_events(source_tracks[name])
+        assert track_channel_events(exported_tracks[name]) == original_channel_events, (
+            f"{path.name}: MIDI channel events changed on selected track {name!r}"
+        )
+        note_channels = sorted({note[0] for note in expected_source[name]})
+        note_velocities = sorted({note[2] for note in expected_source[name]})
+        control_changes = sum(1 for _, command, _, _ in original_channel_events if command == 0xB)
+        selected_event_checks.append({
+            "track": name,
+            "note_count": len(expected_source[name]),
+            "note_channels": note_channels,
+            "note_velocities": note_velocities,
+            "channel_event_count": len(original_channel_events),
+            "control_change_count": control_changes,
+            "control_change_events": [
+                {
+                    "tick": tick,
+                    "channel": channel,
+                    "controller": data[0],
+                    "value": data[1],
+                }
+                for tick, command, channel, data in original_channel_events
+                if command == 0xB
+            ],
+            "all_channel_events_unchanged": True,
+        })
+        if name == TRACK_NAMES[ACCOMPANIMENT_INDEX]:
+            assert control_changes > 0, f"{path.name}: accompaniment control-change events are missing"
     excluded = set(expected_source) - expected_names
     assert not (set(actual) & excluded), f"{path.name}: excluded tracks remain in exported notes"
     conductor_names = [track["name"] for track in exported["tracks"] if not track["notes"]]
@@ -417,6 +502,8 @@ def verify_selected_export(
             {"tick": tick, "meta_type": meta_type, "payload_hex": payload.hex()}
             for tick, meta_type, payload in global_events(exported)
         ],
+        "global_events_retained_on_independent_conductor": TRACK_NAMES[0],
+        "selected_track_events_verified": selected_event_checks,
         "conductor_track_retained": True,
     }
 
@@ -551,7 +638,10 @@ def main() -> None:
     assert len(source["tracks"]) == 4, "Generated fixture must contain four tracks"
     assert list(named_notes(source)) == [TRACK_NAMES[1], TRACK_NAMES[2], TRACK_NAMES[3]]
     source_globals = global_events(source)
+    source_conductor = track_named(source, TRACK_NAMES[0])
+    assert track_global_events(source_conductor) == source_globals
     assert len(source_globals) == 4 and {event[1] for event in source_globals} == {0x51, 0x58}
+    assert not track_global_events(track_named(source, TRACK_NAMES[MELODY_INDEX]))
 
     environment = {
         **os.environ,
@@ -563,6 +653,8 @@ def main() -> None:
     try:
         run_browser(temporary, environment, fixture)
         checks = [
+            verify_selected_export(source, temporary / "selected-accompaniment-only.mid",
+                                   {TRACK_NAMES[ACCOMPANIMENT_INDEX]}),
             verify_selected_export(source, temporary / "selected-accompaniment-and-drums.mid",
                                    {TRACK_NAMES[ACCOMPANIMENT_INDEX], TRACK_NAMES[DRUM_INDEX]}),
             verify_selected_export(source, temporary / "selected-melody-only.mid", {TRACK_NAMES[MELODY_INDEX]}),
@@ -572,6 +664,15 @@ def main() -> None:
         assert current_hash == original_hash, "Generated source MIDI was modified during browser test"
         browser_evidence = json.loads((temporary / "browser-evidence.json").read_text(encoding="utf-8"))
         assert browser_evidence.get("result") == "passed", "Browser evidence does not report a passing run"
+        assert browser_evidence.get("empty_selection_message") == "尚未选择声部，请至少勾选一个音乐轨道后下载。"
+        assert browser_evidence.get("melody_cancelled_conductor_retained") is True
+        assert browser_evidence.get("downloads_separate_from_source") is True
+        browser_evidence["source_sha256_before"] = original_hash
+        browser_evidence["source_sha256_after"] = current_hash
+        browser_evidence["source_unchanged"] = True
+        (temporary / "browser-evidence.json").write_text(
+            json.dumps(browser_evidence, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
         summary = {
             "result": "passed",
             "entry": "real Chromium /#/workstation",
@@ -580,7 +681,12 @@ def main() -> None:
             "source_sha256_after": current_hash,
             "source_unchanged": current_hash == original_hash,
             "source_track_names": [track["name"] for track in source["tracks"]],
-            "global_events_origin": TRACK_NAMES[MELODY_INDEX],
+            "global_events_origin": TRACK_NAMES[0],
+            "global_events_origin_verified_after_melody_excluded": True,
+            "source_channel_events_verified": True,
+            "melody_cancelled_conductor_retained": browser_evidence["melody_cancelled_conductor_retained"],
+            "empty_selection_message_verified": browser_evidence["empty_selection_message"],
+            "downloads_separate_from_source": browser_evidence["downloads_separate_from_source"],
             "ui": browser_evidence,
             "independent_midi_checks": checks,
         }
