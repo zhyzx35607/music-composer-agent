@@ -13,6 +13,7 @@ import SectionArrangerPanel from './SectionArrangerPanel'
 import SongSectionMarkersPanel from './SongSectionMarkersPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
+import SelectedTrackMidiPanel from './SelectedTrackMidiPanel'
 import RhythmPatternsPanel from './RhythmPatternsPanel'
 import HarmonyVariantsPanel from './HarmonyVariantsPanel'
 import RangeTransposePanel from './RangeTransposePanel'
@@ -28,8 +29,8 @@ import { quantizeTrackNotes, type QuantizeGrid } from './quantizePreview'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_TRACK, withDrumAccompaniment } from './drumAccompaniment'
 import { CHORD_TRACK_NAME, defaultChordAccompaniment, parseChordAccompanimentConfig, resizeChordConfig, type ChordAccompanimentConfig } from './accompaniment'
 import { analyzeLocally, AXES, readReport, type Metrics } from './analysis'
-import { encodeAccompanimentMidi, encodeMidi } from './midi'
-import { parseMidi } from './midiImport'
+import { encodeAccompanimentMidi, encodeMidi, exportSelectedMidiTracks } from './midi'
+import { inspectMidiTracks, parseMidi, type MidiTrackInfo } from './midiImport'
 import { transposeChordConfig } from './rangeTranspose'
 import { parseSectionTranspositions, restoreAndClearSectionTranspose, transposeSection, type SectionTransposeEntry, type SectionTransposeState } from './sectionTranspose'
 import { emptyArrangement, flattenArrangement, parseArrangement, type SongArrangement } from './sectionArranger'
@@ -76,6 +77,7 @@ const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSetti
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || '作品'
 type AudioFormat = 'wav' | 'mp3'
 type AudioExportRange = 'all' | 'range' | 'loop'
+type OriginalMidiSource = { fileName: string; buffer: ArrayBuffer; tracks: MidiTrackInfo[] }
 type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig; sectionTranspositions: SectionTransposeState; trackIndex: number }
 type SectionTransposeCandidate = {
   score: Score
@@ -187,6 +189,12 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [pendingMidiScore, setPendingMidiScore] = useState<Score | null>(null)
   const [pendingMidiTrack, setPendingMidiTrack] = useState(0)
   const [midiImportError, setMidiImportError] = useState('')
+  const [midiImportOpen, setMidiImportOpen] = useState(false)
+  const [midiEditorError, setMidiEditorError] = useState('')
+  const [originalMidiSource, setOriginalMidiSource] = useState<OriginalMidiSource | null>(null)
+  const [selectedMidiTrackIndexes, setSelectedMidiTrackIndexes] = useState<number[]>([])
+  const [selectedMidiError, setSelectedMidiError] = useState('')
+  const [selectedMidiNotice, setSelectedMidiNotice] = useState('')
   const [variationsSourceVersion, setVariationsSourceVersion] = useState(0)
   const [audioExportOpen, setAudioExportOpen] = useState(Boolean(initialAudioFormat))
   const [audioExportFormat, setAudioExportFormat] = useState<AudioFormat>(initialAudioFormat ?? 'wav')
@@ -902,15 +910,50 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   }
   const importMidiFile = async (file?: File) => {
     if (!file) return
+    setPendingMidiScore(null)
+    setMidiImportOpen(false)
+    setOriginalMidiSource(null)
+    setSelectedMidiTrackIndexes([])
+    setMidiImportError('')
+    setMidiEditorError('')
+    setSelectedMidiError('')
+    setSelectedMidiNotice('')
     try {
       if (file.size > 10_000_000) throw new Error('MIDI 文件不能超过 10 MB。')
-      const loaded = parseMidi(await file.arrayBuffer(), file.name)
-      setPendingMidiScore(loaded)
-      setPendingMidiTrack(firstMelodyTrack(loaded))
-      setMidiImportError('')
+      const buffer = await file.arrayBuffer()
+      const tracks = inspectMidiTracks(buffer)
+      setOriginalMidiSource({ fileName: file.name, buffer, tracks })
+      setSelectedMidiTrackIndexes(tracks.filter(track => !track.isConductor).map(track => track.index))
+      setMidiImportOpen(true)
+      try {
+        const loaded = parseMidi(buffer, file.name)
+        setPendingMidiScore(loaded)
+        setPendingMidiTrack(firstMelodyTrack(loaded))
+      } catch (cause) {
+        const reason = cause instanceof Error ? cause.message : '工作站无法读取此文件。'
+        setMidiEditorError(`原始轨道仍可选择下载，但暂不能在工作站中编辑：${reason}`)
+      }
     } catch (cause) {
       setMidiImportError(cause instanceof Error ? cause.message : '无法读取此 MIDI 文件，请确认文件格式有效。')
     } finally { if (midiFile.current) midiFile.current.value = '' }
+  }
+  const downloadSelectedMidiTracks = () => {
+    if (!originalMidiSource) return
+    setSelectedMidiError('')
+    setSelectedMidiNotice('')
+    const selectedTracks = originalMidiSource.tracks.filter(track => !track.isConductor && selectedMidiTrackIndexes.includes(track.index))
+    if (!selectedTracks.length) {
+      setSelectedMidiError('请至少选择一个音乐轨道后下载。')
+      return
+    }
+    try {
+      const bytes = exportSelectedMidiTracks(originalMidiSource.buffer, selectedMidiTrackIndexes)
+      const name = filename(originalMidiSource.fileName.replace(/\.(?:mid|midi)$/i, ''))
+      saveBlob(new Blob([bytes], { type: 'audio/midi' }), `${name}-所选声部.mid`)
+      setSelectedMidiNotice(`已下载 ${selectedTracks.length} 个原始声部，源文件未改动。`)
+    } catch (cause) {
+      setSelectedMidiError(cause instanceof Error ? cause.message : '无法导出所选 MIDI 声部，请重新选择后重试。')
+    }
   }
   const confirmMidiImport = () => {
     const loaded = pendingMidiScore
@@ -927,6 +970,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setChordSourceTrackIndex(pendingMidiTrack)
     setReport(null)
     setPendingMidiScore(null)
+    setMidiImportOpen(false)
     setMidiImportError('')
     notify(`已导入 ${loaded.tracks.length} 条 MIDI 轨道，正在编辑“${selectedTrack.name}”`)
   }
@@ -1235,20 +1279,25 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     if (!selection || !chosen) return
     edit(selection, { ...chosen, [key]: value })
   }
+  const selectedTrackMidiPanel = originalMidiSource && <SelectedTrackMidiPanel fileName={originalMidiSource.fileName}
+    tracks={originalMidiSource.tracks} selectedTrackIndexes={selectedMidiTrackIndexes}
+    onSelectionChange={indexes => { setSelectedMidiTrackIndexes(indexes); setSelectedMidiError(''); setSelectedMidiNotice('') }}
+    onDownload={downloadSelectedMidiTracks} error={selectedMidiError} notice={selectedMidiNotice} />
   return <main className="daw min-h-screen bg-[#f6f7f9] px-3 py-4 text-slate-900 sm:px-5">
     <input className="hidden" ref={scoreFile} type="file" accept=".json,application/json" aria-label="打开乐谱或版本记录" onChange={event => void importJson(event.target.files?.[0])} />
     <input className="hidden" ref={midiFile} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" aria-label="选择要导入的 MIDI 文件" onChange={event => void importMidiFile(event.target.files?.[0])} />
     <input className="hidden" ref={reportFile} type="file" accept=".json,application/json" aria-label="打开理论分析报告" onChange={event => void importReport(event.target.files?.[0])} />
     {midiImportError && <div role="alert" className="mx-auto mb-3 flex max-w-[1480px] items-center justify-between rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{midiImportError}<button onClick={() => setMidiImportError('')} aria-label="关闭 MIDI 导入错误">×</button></div>}
-    {pendingMidiScore && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget) setPendingMidiScore(null) }}>
+    {midiImportOpen && originalMidiSource && <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget) setMidiImportOpen(false) }}>
       <section role="dialog" aria-modal="true" aria-labelledby="midi-import-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div><h2 id="midi-import-title" className="text-base font-semibold">检测到 MIDI 轨道</h2>
-            <p className="mt-1 text-xs text-slate-500">{pendingMidiScore.title} · {pendingMidiScore.tempo_bpm} BPM · {pendingMidiScore.time_signature} 拍</p></div>
-          <button type="button" className="tool" aria-label="关闭轨道选择" onClick={() => setPendingMidiScore(null)}>取消</button>
+            <p className="mt-1 break-all text-xs text-slate-500">{pendingMidiScore ? `${pendingMidiScore.title} · ${pendingMidiScore.tempo_bpm} BPM · ${pendingMidiScore.time_signature} 拍` : originalMidiSource.fileName}</p></div>
+          <button type="button" className="tool" aria-label="关闭轨道选择" onClick={() => setMidiImportOpen(false)}>取消</button>
         </div>
-        <fieldset className="mt-4 space-y-2" aria-label="检测到的轨道">
-          <legend className="mb-2 text-xs font-medium text-slate-600">选择要在钢琴卷帘中编辑的轨道</legend>
+        <div className="mt-4">{selectedTrackMidiPanel}</div>
+        {pendingMidiScore && <fieldset className="mt-5 space-y-2 border-t border-slate-200 pt-4" aria-label="检测到的轨道">
+          <legend className="mb-2 text-xs font-medium text-slate-600">可选：选择要在钢琴卷帘中编辑的轨道（与上方下载多选无关）</legend>
           {pendingMidiScore.tracks.map((track, index) => {
             const range = pitchRange(track.notes)
             const summary = `${track.notes.length} 个音符 · ${pitchName(range.low)}–${pitchName(range.high)}（MIDI ${range.low}–${range.high}）${track.is_drum ? ' · 鼓轨' : ''}`
@@ -1257,11 +1306,11 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{track.name}</span><span className="mt-0.5 block text-[11px] text-slate-500">{summary}</span></span>
             </label>
           })}
-        </fieldset>
-        {midiImportError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-700">{midiImportError}</p>}
+        </fieldset>}
+        {midiEditorError && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">{midiEditorError}</p>}
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" className="tool" onClick={() => setPendingMidiScore(null)}>取消</button>
-          <button type="button" className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={confirmMidiImport}>在工作站中编辑选中轨道</button>
+          <button type="button" className="tool" onClick={() => setMidiImportOpen(false)}>取消</button>
+          <button type="button" disabled={!pendingMidiScore} className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300" onClick={confirmMidiImport}>在工作站中编辑选中轨道</button>
         </div>
       </section>
     </div>}
@@ -1365,6 +1414,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
           <button className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-700" onClick={() => void saveRevision()}><Save className="mr-1 inline" size={14} />保存版本</button>
         </div>
       </header>
+      {!midiImportOpen && selectedTrackMidiPanel}
       <DraftsPanel score={score} parameters={{ chordConfig, arrangement, trackMix, trackIndex, sectionTranspositions }}
         onOpenDraft={openDraft} onNotify={notify} />
       <div ref={practiceExcerptRef}>

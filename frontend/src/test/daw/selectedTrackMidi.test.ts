@@ -1,0 +1,280 @@
+import { describe, expect, it } from 'vitest'
+import { exportSelectedMidiTracks, inspectMidiTracks } from '../../daw/selectedTrackMidi'
+
+type TimedEvent = { tick: number; data: number[] }
+type DecodedMidi = { format: number; division: number; tracks: TimedEvent[][] }
+
+const textBytes = (text: string) => Array.from(new TextEncoder().encode(text))
+const bigEndian = (value: number, width: number) => Array.from({ length: width }, (_, index) =>
+  (value >>> ((width - index - 1) * 8)) & 0xff)
+
+function variableLength(value: number) {
+  const result = [value & 0x7f]
+  while ((value >>>= 7)) result.unshift((value & 0x7f) | 0x80)
+  return result
+}
+
+const event = (tick: number, ...data: number[]): TimedEvent => ({ tick, data })
+const textEvent = (type: number, value: string) => {
+  const payload = textBytes(value)
+  return [0xff, type, ...variableLength(payload.length), ...payload]
+}
+const endEvent = (tick = 2880) => event(tick, 0xff, 0x2f, 0)
+
+function midiFile(format: 0 | 1, tracks: TimedEvent[][], division = 960) {
+  const chunks = tracks.flatMap(events => {
+    let previousTick = 0
+    const body = events.flatMap(({ tick, data }) => {
+      const encoded = [...variableLength(tick - previousTick), ...data]
+      previousTick = tick
+      return encoded
+    })
+    return [...textBytes('MTrk'), ...bigEndian(body.length, 4), ...body]
+  })
+  return new Uint8Array([
+    ...textBytes('MThd'), ...bigEndian(6, 4), ...bigEndian(format, 2),
+    ...bigEndian(tracks.length, 2), ...bigEndian(division, 2), ...chunks,
+  ])
+}
+
+function decodeMidi(source: Uint8Array): DecodedMidi {
+  const view = new DataView(source.buffer, source.byteOffset, source.byteLength)
+  const tracks: TimedEvent[][] = []
+  expect(new TextDecoder().decode(source.subarray(0, 4))).toBe('MThd')
+  let offset = 8 + view.getUint32(4)
+  for (let trackIndex = 0; trackIndex < view.getUint16(10); trackIndex++) {
+    expect(new TextDecoder().decode(source.subarray(offset, offset + 4))).toBe('MTrk')
+    let cursor = offset + 8
+    const end = cursor + view.getUint32(offset + 4)
+    const events: TimedEvent[] = []
+    let tick = 0
+    let runningStatus = 0
+    const readVariable = () => {
+      let value = 0
+      let next: number
+      do {
+        if (cursor >= end) throw new Error('Truncated test MIDI event')
+        next = source[cursor++]
+        value = (value << 7) | (next & 0x7f)
+      } while (next & 0x80)
+      return value
+    }
+    while (cursor < end) {
+      tick += readVariable()
+      let status = source[cursor]
+      if (status & 0x80) {
+        cursor++
+        runningStatus = status < 0xf0 ? status : 0
+      } else {
+        if (!runningStatus) throw new Error('Missing running status in exported MIDI')
+        status = runningStatus
+      }
+      let data: number[]
+      if (status === 0xff) {
+        const type = source[cursor++]
+        const size = readVariable()
+        data = [status, type, ...variableLength(size), ...source.subarray(cursor, cursor + size)]
+        cursor += size
+      } else if (status === 0xf0 || status === 0xf7) {
+        const size = readVariable()
+        data = [status, ...variableLength(size), ...source.subarray(cursor, cursor + size)]
+        cursor += size
+      } else {
+        const size = status >> 4 === 0xc || status >> 4 === 0xd ? 1 : 2
+        data = [status, ...source.subarray(cursor, cursor + size)]
+        cursor += size
+      }
+      events.push({ tick, data })
+    }
+    expect(cursor).toBe(end)
+    expect(events.at(-1)?.data).toEqual([0xff, 0x2f, 0])
+    tracks.push(events)
+    offset = end
+  }
+  expect(offset).toBe(source.byteLength)
+  return { format: view.getUint16(8), division: view.getUint16(12), tracks }
+}
+
+const conductor = [
+  event(0, ...textEvent(3, '指挥轨')),
+  event(0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20),
+  event(0, 0xff, 0x58, 4, 4, 2, 24, 8),
+  event(0, 0xff, 0x59, 2, 0, 0),
+  event(0, 0xf0, 5, 0x7e, 0x7f, 0x09, 0x01, 0xf7),
+  event(720, 0xff, 0x51, 3, 0x06, 0x1a, 0x80),
+  event(1440, 0xff, 0x58, 4, 3, 2, 36, 8),
+  endEvent(),
+]
+const melody = [
+  event(0, ...textEvent(3, '主旋律')),
+  event(0, 0xc0, 73),
+  event(0, 0xb0, 7, 100),
+  event(0, 0x90, 76, 91),
+  event(240, 0x80, 76, 45),
+  endEvent(),
+]
+const accompaniment = [
+  event(0, ...textEvent(3, '钢琴伴奏')),
+  event(0, ...textEvent(4, 'Grand Piano')),
+  event(0, 0xc2, 0),
+  event(0, 0xb2, 0, 0),
+  event(0, 0xb2, 32, 0),
+  event(0, 0xb2, 7, 87),
+  event(60, 0x92, 48, 73),
+  event(120, 0xa2, 48, 55),
+  event(180, 0xd2, 61),
+  event(210, 0xe2, 0x21, 0x45),
+  event(300, 0xb2, 64, 127),
+  event(540, 0x82, 48, 37),
+  event(600, 0xc2, 4),
+  event(600, 0x92, 52, 96),
+  event(960, 52, 0),
+  event(1000, 0xb2, 64, 0),
+  endEvent(),
+]
+const drums = [
+  event(0, ...textEvent(3, '鼓组')),
+  event(0, 0xc9, 8),
+  event(120, 0x99, 36, 113),
+  event(180, 0x89, 36, 0),
+  event(480, 0x99, 42, 63),
+  event(540, 42, 0),
+  endEvent(),
+]
+
+const fixture = () => midiFile(1, [conductor, melody, accompaniment, drums])
+const isChannelEvent = ({ data }: TimedEvent) => data[0] >= 0x80 && data[0] < 0xf0
+const isGlobalEvent = ({ data }: TimedEvent) => data[0] === 0xff && [0x51, 0x58, 0x59].includes(data[1])
+const channelEvents = (midi: DecodedMidi) => midi.tracks.flat().filter(isChannelEvent)
+const globalEvents = (midi: DecodedMidi) => midi.tracks.flat().filter(isGlobalEvent)
+
+describe('原始 MIDI 声部选择导出', () => {
+  it('inspects physical track names, instruments, note counts and original channel/program metadata', () => {
+    const tracks = inspectMidiTracks(fixture().buffer)
+
+    expect(tracks).toMatchObject([
+      { index: 0, name: '指挥轨', noteCount: 0, channels: [], programs: [], isConductor: true },
+      { index: 1, name: '主旋律', noteCount: 1, channels: [0], programs: [73], isConductor: false },
+      { index: 2, name: '钢琴伴奏', noteCount: 2, channels: [2], programs: [0, 4], isConductor: false },
+      { index: 3, name: '鼓组', noteCount: 2, channels: [9], programs: [8], isConductor: false },
+    ])
+    expect(tracks[1].instrument).toContain('长笛')
+    expect(tracks[2].instrument).toBe('Grand Piano')
+    expect(tracks[3].instrument).toContain('鼓')
+  })
+
+  it('keeps accompaniment, drums and the independent conductor without rewriting their MIDI events', () => {
+    const source = fixture()
+    const original = decodeMidi(source)
+    const exported = exportSelectedMidiTracks(source.buffer, [2, 3])
+    const reopened = decodeMidi(exported)
+
+    expect(reopened).toEqual({
+      format: 1,
+      division: 960,
+      tracks: [original.tracks[0], original.tracks[2], original.tracks[3]],
+    })
+    expect(exported).toEqual(midiFile(1, [conductor, accompaniment, drums]))
+    expect(channelEvents(reopened).some(({ data }) => (data[0] & 0x0f) === 0)).toBe(false)
+    expect(globalEvents(reopened)).toEqual(globalEvents(original))
+  })
+
+  it.each([2, 3])('exports original music track %i alone while automatically retaining the conductor', trackIndex => {
+    const source = fixture()
+    const original = decodeMidi(source)
+    const exported = decodeMidi(exportSelectedMidiTracks(source.buffer, [trackIndex]))
+
+    expect(exported.tracks).toEqual([original.tracks[0], original.tracks[trackIndex]])
+    expect(inspectMidiTracks(exportSelectedMidiTracks(source.buffer, [trackIndex]).buffer)
+      .filter(track => !track.isConductor).map(track => track.name))
+      .toEqual([trackIndex === 2 ? '钢琴伴奏' : '鼓组'])
+  })
+
+  it('returns independent output buffers and leaves source bytes untouched for inspection, partial and all-track exports', () => {
+    const source = fixture()
+    const original = source.slice()
+
+    inspectMidiTracks(source.buffer)
+    const partial = exportSelectedMidiTracks(source.buffer, [2, 3])
+    const complete = exportSelectedMidiTracks(source.buffer, [1, 2, 3])
+
+    expect(complete).toEqual(original)
+    expect(source).toEqual(original)
+    expect(partial.buffer).not.toBe(source.buffer)
+    expect(complete.buffer).not.toBe(source.buffer)
+    partial[14] ^= 0xff
+    complete[14] ^= 0xff
+    expect(source).toEqual(original)
+    expect(exportSelectedMidiTracks(source.buffer, [1, 2, 3])).toEqual(original)
+  })
+
+  it('retains every global timing change from an unchecked melody without leaking its channel events', () => {
+    const timedMelody = [
+      event(0, ...textEvent(3, '携带速度信息的旋律')),
+      event(0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20),
+      event(0, 0xff, 0x58, 4, 6, 3, 36, 8),
+      event(0, 0xff, 0x59, 2, 2, 0),
+      event(0, 0xc0, 73),
+      event(0, 0xb0, 7, 100),
+      event(60, 0x90, 76, 91),
+      event(240, 0x80, 76, 45),
+      event(480, 0xff, 0x51, 3, 0x06, 0x1a, 0x80),
+      event(720, 0xff, 0x58, 4, 3, 2, 24, 8),
+      endEvent(),
+    ]
+    const source = midiFile(1, [timedMelody, accompaniment])
+    const original = decodeMidi(source)
+    const reopened = decodeMidi(exportSelectedMidiTracks(source.buffer, [1]))
+
+    expect(reopened.format).toBe(1)
+    expect(reopened.division).toBe(960)
+    expect(globalEvents(reopened)).toEqual(globalEvents(original))
+    expect(reopened.tracks.filter(track => track.some(isGlobalEvent)))
+      .toHaveLength(1)
+    expect(reopened.tracks.find(track => track.some(isGlobalEvent))?.some(isChannelEvent)).toBe(false)
+    expect(channelEvents(reopened)).toEqual(original.tracks[1].filter(isChannelEvent))
+    expect(reopened.tracks.find(track => track.some(isChannelEvent))).toEqual(original.tracks[1])
+  })
+
+  it.each([0, 1] as const)('preserves a single physical format-%i track with multiple channels and its original division', format => {
+    const source = midiFile(format, [[
+      event(0, ...textEvent(3, '同一原轨中的钢琴与鼓')),
+      event(0, 0xff, 0x51, 3, 0x09, 0x27, 0xc0),
+      event(0, 0xff, 0x58, 4, 5, 2, 24, 8),
+      event(0, 0xc2, 0),
+      event(0, 0xc9, 0),
+      event(15, 0x92, 48, 79),
+      event(30, 0x99, 36, 108),
+      event(120, 0x89, 36, 3),
+      event(480, 0x82, 48, 26),
+      endEvent(960),
+    ]], 480)
+
+    expect(inspectMidiTracks(source.buffer)).toMatchObject([
+      { index: 0, name: '同一原轨中的钢琴与鼓', noteCount: 2, channels: [2, 9], isConductor: false },
+    ])
+    const exported = exportSelectedMidiTracks(source.buffer, [0])
+    expect(exported).toEqual(source)
+    expect(decodeMidi(exported)).toEqual(decodeMidi(source))
+  })
+
+  it('rejects empty, conductor-only and invalid selections instead of emitting a misleading accompaniment file', () => {
+    const source = fixture()
+
+    expect(() => exportSelectedMidiTracks(source.buffer, [])).toThrow(/至少.*音符/)
+    expect(() => exportSelectedMidiTracks(source.buffer, [0])).toThrow(/至少.*音符/)
+    for (const invalidIndex of [-1, 4, 1.5, Number.NaN]) {
+      expect(() => exportSelectedMidiTracks(source.buffer, [2, invalidIndex])).toThrow(/轨道无效/)
+    }
+  })
+
+  it('rejects multiple-track format-0 headers and truncated source tracks before exporting', () => {
+    const invalidFormatZero = midiFile(0, [conductor, accompaniment])
+    const truncated = fixture().slice(0, -1)
+
+    expect(() => inspectMidiTracks(invalidFormatZero.buffer)).toThrow(/轨道/)
+    expect(() => exportSelectedMidiTracks(invalidFormatZero.buffer, [1])).toThrow(/轨道/)
+    expect(() => inspectMidiTracks(truncated.buffer)).toThrow(/不完整/)
+    expect(() => exportSelectedMidiTracks(truncated.buffer, [2])).toThrow(/不完整/)
+  })
+})

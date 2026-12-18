@@ -1,6 +1,8 @@
 import { endBeat, MAX_BEATS, withTiming, type Note, type Score, type Track } from './score'
 import { DRUM_ACCOMPANIMENT_GENERATOR, DRUM_ACCOMPANIMENT_MIDI_MARKER } from './drumAccompaniment'
 
+export { inspectMidiTracks, type MidiTrackInfo, type MidiTrackMetadata } from './selectedTrackMidi'
+
 const instruments = ['piano', 'electric', 'strings', 'bass', 'drums'] as const
 
 type MidiEvent = { tick: number; kind: 'on' | 'off' | 'program' | 'name' | 'generator' | 'tempo' | 'meter' | 'end'; channel?: number; pitch?: number; velocity?: number; program?: number; text?: string; tempo?: number; meter?: string }
