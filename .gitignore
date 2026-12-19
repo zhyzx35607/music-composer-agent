@@ -10,6 +10,7 @@
 
 # Python
 .venv/
+.venv-ci/
 venv/
 .tmp/
 __pycache__/
