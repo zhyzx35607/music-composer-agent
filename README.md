@@ -247,10 +247,11 @@ python scripts/smoke_section_arrangement.py
 真实工作站的 Chromium 冒烟测试会导入短旋律，在 Web Audio 实际播放中确认循环至少回到起点两次，检查暂停、退出循环、无效范围提示，以及保存后重开恢复第 2 至第 3 小节和循环启用状态：
 
 ```sh
-python scripts/smoke_section_loop.py
+npm ci --prefix frontend
+python scripts/smoke_section_loop_playback.py
 ```
 
-首次运行前，请在 `frontend` 目录执行 `npm ci`，并运行 `npx playwright install chromium` 安装 Chromium。
+该命令与 CI 使用的循环试听复验脚本一致。脚本会启动真实工作站并运行浏览器操作；已有 Chromium 时复用 `PLAYWRIGHT_BROWSERS_PATH` 指向的缓存，无需重复下载浏览器。
 
 ### 常用节奏型
 

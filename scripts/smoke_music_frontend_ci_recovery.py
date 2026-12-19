@@ -117,7 +117,7 @@ try {
   await bassSelection.uncheck()
   await expect(bassSelection).not.toBeChecked()
   evidence.deselected_music_track_before_practice_export = true
-  await downloadPractice(dialog, 125, 'practice-125-percent-with-bass-filtered.mid')
+  await downloadPractice(dialog, 125, 'practice-125-percent-all-tracks.mid')
 
   assert.deepEqual(evidence.console_errors, [], 'Browser console.error occurred')
   assert.deepEqual(evidence.page_errors, [], 'An uncaught browser exception occurred')
@@ -355,6 +355,7 @@ def main() -> None:
         "TMP": str(runtime),
         "TEMP": str(runtime),
         "npm_config_cache": str(artifacts / "npm-cache"),
+        "NPM_CONFIG_CACHE": str(artifacts / "npm-cache"),
         "NODE_COMPILE_CACHE": str(artifacts / "node-compile-cache"),
         "PYTHONDONTWRITEBYTECODE": "1",
     }
@@ -383,7 +384,7 @@ def main() -> None:
         checks = [
             verify_export(source, source_bytes, artifacts / "practice-50-percent.mid", 50),
             verify_export(source, source_bytes, artifacts / "practice-100-percent.mid", 100),
-            verify_export(source, source_bytes, artifacts / "practice-125-percent-with-bass-filtered.mid", 125),
+            verify_export(source, source_bytes, artifacts / "practice-125-percent-all-tracks.mid", 125),
         ]
         assert hashlib.sha256(fixture_path.read_bytes()).hexdigest() == source_hash, (
             "The source MIDI fixture was modified"
