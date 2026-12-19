@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
+import { pitchName } from './score'
 
 const MIN_PRACTICE_TEMPO_PERCENT = 25
 const MAX_PRACTICE_TEMPO_PERCENT = 300
 const PRACTICE_TEMPO_PRESETS = [50, 75, 100, 125, 150]
+const COMMON_TRANSPOSE_SEMITONES = [-12, -7, -5, -3, -2, -1, 0, 1, 2, 3, 5, 7, 12]
+const MIN_MIDI_PITCH = 0
+const MAX_MIDI_PITCH = 127
 
 export type SelectedTrackMidiTrack = {
   index: number
@@ -11,6 +15,14 @@ export type SelectedTrackMidiTrack = {
   instrument: string
   noteCount: number
   isConductor: boolean
+  /** Track metadata from newer MIDI inspection paths. */
+  isDrum?: boolean
+  is_drum?: boolean
+  channels?: number[]
+  pitchedPitches?: number[]
+  minPitch?: number
+  maxPitch?: number
+  pitches?: number[]
 }
 
 type Props = {
@@ -27,20 +39,35 @@ type Props = {
   tempoRatio?: number
   onTempoRatioChange?: (ratio: number) => void
   onPracticeDownload?: () => void
+  transposeSemitones?: number
+  onTransposeSemitonesChange?: (value: number) => void
+  onRestoreOriginalPitch?: () => void
   error?: string
   notice?: string
 }
 
 export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrackIndexes, onSelectionChange, onDownload,
   measureCount, startMeasure, endMeasure, onMeasureRangeChange, onExcerptDownload,
-  tempoRatio = 1, onTempoRatioChange = () => {}, onPracticeDownload = () => {}, error, notice }: Props) {
+  tempoRatio = 1, onTempoRatioChange = () => {}, onPracticeDownload = () => {}, transposeSemitones,
+  onTransposeSemitonesChange = () => {}, onRestoreOriginalPitch = () => {}, error, notice }: Props) {
   const [tempoPercentInput, setTempoPercentInput] = useState(() => String(tempoRatio * 100))
   const [startMeasureInput, setStartMeasureInput] = useState(() => String(startMeasure))
   const [endMeasureInput, setEndMeasureInput] = useState(() => String(endMeasure))
+  const [transposeSemitonesValue, setTransposeSemitonesValue] = useState(() => normalizeTransposeSemitones(transposeSemitones))
+  const [transposeSemitonesInput, setTransposeSemitonesInput] = useState(() => String(normalizeTransposeSemitones(transposeSemitones)))
   const musicTracks = tracks.filter(track => !track.isConductor)
   const conductorTracks = tracks.filter(track => track.isConductor)
   const selectedTracks = musicTracks.filter(track => selectedTrackIndexes.includes(track.index))
   const selectedNoteCount = selectedTracks.reduce((total, track) => total + track.noteCount, 0)
+  const selectedDrumTracks = selectedTracks.filter(isDrumTrack)
+  const drumTracks = musicTracks.filter(isDrumTrack)
+  const selectedPitchTracks = selectedTracks.filter(hasPitchedNotes)
+  const selectedPitchRanges = selectedPitchTracks.map(track => ({ track, range: getPitchRange(track) }))
+  const transposeViolations = selectedPitchRanges.filter(({ range }) => range
+    && (range.min + transposeSemitonesValue < MIN_MIDI_PITCH || range.max + transposeSemitonesValue > MAX_MIDI_PITCH))
+  const isTransposeSemitonesInputValid = transposeSemitonesInput.trim() !== ''
+    && Number.isInteger(Number(transposeSemitonesInput))
+    && Number(transposeSemitonesInput) >= -127 && Number(transposeSemitonesInput) <= 127
   const tempoPercent = Number(tempoPercentInput)
   const isTempoPercentValid = tempoPercentInput.trim() !== '' && Number.isInteger(tempoPercent)
     && tempoPercent >= MIN_PRACTICE_TEMPO_PERCENT && tempoPercent <= MAX_PRACTICE_TEMPO_PERCENT
@@ -64,6 +91,13 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
   useEffect(() => {
     setEndMeasureInput(String(endMeasure))
   }, [endMeasure])
+
+  useEffect(() => {
+    if (transposeSemitones === undefined) return
+    const nextValue = normalizeTransposeSemitones(transposeSemitones)
+    setTransposeSemitonesValue(nextValue)
+    setTransposeSemitonesInput(String(nextValue))
+  }, [transposeSemitones])
 
   const changeStartMeasure = (value: string) => {
     setStartMeasureInput(value)
@@ -93,6 +127,28 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
     onTempoRatioChange(percent / 100)
   }
 
+  const updateTransposeSemitones = (value: number) => {
+    const nextValue = normalizeTransposeSemitones(value)
+    setTransposeSemitonesValue(nextValue)
+    setTransposeSemitonesInput(String(nextValue))
+    onTransposeSemitonesChange(nextValue)
+  }
+
+  const changeTransposeSemitones = (value: string) => {
+    setTransposeSemitonesInput(value)
+    const nextValue = Number(value)
+    if (value.trim() !== '' && Number.isInteger(nextValue)
+      && nextValue >= -127 && nextValue <= 127) {
+      setTransposeSemitonesValue(nextValue)
+      onTransposeSemitonesChange(nextValue)
+    }
+  }
+
+  const restoreOriginalPitch = () => {
+    updateTransposeSemitones(0)
+    onRestoreOriginalPitch()
+  }
+
   const toggleTrack = (trackIndex: number) => {
     const nextSelection = selectedTrackIndexes.includes(trackIndex)
       ? selectedTrackIndexes.filter(index => index !== trackIndex)
@@ -105,7 +161,7 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
       <div className="min-w-0 flex-1">
         <h2 id="selected-track-midi-title" className="text-sm font-semibold text-slate-900">选择原始声部，下载伴奏 MIDI</h2>
         <p data-testid="selected-track-midi-source" className="mt-1 break-all text-xs font-medium text-slate-700">原文件：{fileName}</p>
-        <p className="mt-1 text-xs leading-5 text-slate-500">勾选要保留的原始轨道，可取消主旋律、只留下伴奏。下载只筛选上传文件，不包含工作站中的移调、量化或其他编辑，也不会改写源文件。</p>
+        <p className="mt-1 text-xs leading-5 text-slate-500">勾选要保留的原始轨道，可取消主旋律、只留下伴奏。此处移调只作用于导出的所选声部；工作站中的量化和其他编辑不会带入下载，源文件不会改写。</p>
       </div>
       <div className="flex shrink-0 gap-2">
         <button type="button" data-testid="selected-track-midi-select-all" className="tool" disabled={selectedTracks.length === musicTracks.length}
@@ -133,6 +189,55 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
       <p className="font-medium">独立指挥/控制轨自动保留，不参与声部选择</p>
       <p className="break-words">{conductorTracks.map(track => `原轨 ${track.index + 1}「${track.name}」`).join('、')}。原始速度、拍号及控制信息一并保留。</p>
     </div>}
+    <div data-testid="selected-track-midi-transpose" className="mt-4 rounded-xl border border-violet-100 bg-white/70 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-xs font-semibold text-slate-800">移调音域检查</h3>
+          <p className="mt-1 text-[11px] leading-5 text-slate-500">按半音查看所选有音高轨的移调前后音域，MIDI 通道 10 的鼓音符不参与移调。</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+          <label htmlFor="selected-track-midi-transpose-semitones" className="font-medium">移调半音</label>
+          <input id="selected-track-midi-transpose-semitones" data-testid="selected-track-midi-transpose-semitones"
+            aria-label="移调半音数" aria-invalid={!isTransposeSemitonesInputValid}
+            type="number" inputMode="numeric" min={-127} max={127} step={1}
+            className={`w-20 rounded-lg border bg-white px-2 py-1.5 text-right font-semibold ${isTransposeSemitonesInputValid ? 'border-slate-200' : 'border-red-400'}`}
+            value={transposeSemitonesInput} onChange={event => changeTransposeSemitones(event.target.value)} />
+          <button type="button" data-testid="selected-track-midi-restore-original" onClick={restoreOriginalPitch}
+            className="tool">恢复原调</button>
+        </div>
+      </div>
+      <div role="group" aria-label="常用移调半音" className="mt-3 flex flex-wrap gap-1.5">
+        {COMMON_TRANSPOSE_SEMITONES.map(value => <button key={value} type="button"
+          aria-label={`${formatSemitones(value)} 半音`} aria-pressed={transposeSemitonesValue === value}
+          onClick={() => updateTransposeSemitones(value)}
+          className={`rounded-md border px-2 py-1 text-[11px] font-medium ${transposeSemitonesValue === value
+            ? 'border-violet-300 bg-violet-100 text-violet-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-violet-50'}`}>
+          {formatSemitones(value)}
+        </button>)}
+      </div>
+      {!isTransposeSemitonesInputValid && <p data-testid="selected-track-midi-transpose-input-error" role="alert" className="mt-2 text-[11px] text-red-700">
+        请输入 -127 至 127 之间的整数半音。
+      </p>}
+      {drumTracks.length > 0 && <p data-testid="selected-track-midi-drum-notice" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-800">
+        通道 10 的鼓音符默认不参与移调：{drumTracks.map(track => track.name).join('、')}。下载时仍会按声部选择保留这些音符。
+      </p>}
+      {selectedPitchRanges.length > 0 && <div data-testid="selected-track-midi-pitch-ranges" className="mt-3 overflow-x-auto rounded-lg border border-slate-100 bg-white">
+        <div className="grid min-w-[34rem] grid-cols-[minmax(8rem,1.5fr)_repeat(4,minmax(5rem,1fr))] gap-x-2 border-b border-slate-100 px-3 py-2 text-[10px] font-medium text-slate-500">
+          <span>轨道</span><span>移调前最低音</span><span>移调前最高音</span><span>移调后最低音</span><span>移调后最高音</span>
+        </div>
+        {selectedPitchRanges.map(({ track, range }) => <div key={track.index} data-testid={`selected-track-midi-pitch-range-${track.index}`}
+          className="grid min-w-[34rem] grid-cols-[minmax(8rem,1.5fr)_repeat(4,minmax(5rem,1fr))] gap-x-2 px-3 py-2 text-[11px] text-slate-700">
+          <span className="break-words font-medium">{track.name}</span>
+          <span>{formatPitch(range?.min)}</span><span>{formatPitch(range?.max)}</span>
+          <span>{formatPitch(range ? range.min + transposeSemitonesValue : undefined)}</span>
+          <span>{formatPitch(range ? range.max + transposeSemitonesValue : undefined)}</span>
+        </div>)}
+      </div>}
+      {transposeViolations.length > 0 && <p data-testid="selected-track-midi-transpose-error" role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-[11px] leading-5 text-red-700">
+        移调后音高超出 MIDI 音高范围（0–127）：{transposeViolations.map(({ track }) => track.name).join('、')}。请调整移调半音。
+      </p>}
+      {selectedPitchRanges.length === 0 && selectedDrumTracks.length === 0 && <p data-testid="selected-track-midi-no-pitch-tracks" className="mt-3 text-[11px] text-slate-500">当前没有选中的有音高轨道。</p>}
+    </div>
     <div data-testid="midi-section-export" className="mt-4 rounded-xl border border-violet-100 bg-white/70 p-3">
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
@@ -152,7 +257,7 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
             className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-semibold"
             value={endMeasureInput} onChange={event => changeEndMeasure(event.target.value)} />
         </div>
-        <button type="button" data-testid="midi-section-download" disabled={!selectedTracks.length || !isMeasureRangeValid}
+        <button type="button" data-testid="midi-section-download" disabled={!selectedTracks.length || !isMeasureRangeValid || !isTransposeSemitonesInputValid || transposeViolations.length > 0}
           onClick={onExcerptDownload}
           className="flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300">
           <Download size={14} />下载小节片段 MIDI
@@ -172,7 +277,7 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
           : <p data-testid="selected-track-midi-empty" className="font-medium text-amber-800">尚未选择声部，请至少勾选一个音乐轨道后下载。</p>}
         {notice && <p data-testid="selected-track-midi-notice" className="mt-1 text-emerald-700">{notice}</p>}
       </div>
-      <button type="button" data-testid="selected-track-midi-download" disabled={!selectedTracks.length} onClick={onDownload}
+      <button type="button" data-testid="selected-track-midi-download" disabled={!selectedTracks.length || !isTransposeSemitonesInputValid || transposeViolations.length > 0} onClick={onDownload}
         className="flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300">
         <Download size={14} />下载所选声部 MIDI
       </button>
@@ -210,6 +315,40 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
     </div>
     {error && <p role="alert" data-testid="selected-track-midi-error" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
   </section>
+}
+
+function normalizeTransposeSemitones(value?: number): number {
+  if (value === undefined || !Number.isInteger(value)) return 0
+  return Math.max(-127, Math.min(127, value))
+}
+
+function isDrumTrack(track: SelectedTrackMidiTrack): boolean {
+  return track.isDrum === true || track.is_drum === true || track.channels?.includes(9) === true
+}
+
+function hasPitchedNotes(track: SelectedTrackMidiTrack): boolean {
+  if (track.pitchedPitches !== undefined) return track.pitchedPitches.length > 0
+  return !isDrumTrack(track)
+}
+
+function getPitchRange(track: SelectedTrackMidiTrack): { min: number; max: number } | undefined {
+  const pitches = track.pitchedPitches ?? [...(track.pitches ?? []), track.minPitch, track.maxPitch]
+    .filter((pitch): pitch is number => typeof pitch === 'number' && Number.isInteger(pitch)
+      && pitch >= MIN_MIDI_PITCH && pitch <= MAX_MIDI_PITCH)
+  const validPitches = pitches.filter(pitch => Number.isInteger(pitch)
+    && pitch >= MIN_MIDI_PITCH && pitch <= MAX_MIDI_PITCH)
+  if (!validPitches.length) return undefined
+  return { min: Math.min(...validPitches), max: Math.max(...validPitches) }
+}
+
+function formatSemitones(value: number): string {
+  return value > 0 ? `+${value}` : String(value)
+}
+
+function formatPitch(pitch?: number): string {
+  if (!Number.isInteger(pitch)) return '—'
+  if (pitch! < MIN_MIDI_PITCH || pitch! > MAX_MIDI_PITCH) return `MIDI ${pitch}`
+  return pitchName(pitch!)
 }
 
 function getMeasureRangeError(startInput: string, endInput: string, measureCount: number): string {

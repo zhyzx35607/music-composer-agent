@@ -24,26 +24,33 @@ function midiTracks(tracks = [melody, accompaniment, drums]) {
   return inspectMidiTracks(source.buffer)
 }
 
-function renderPanel(tracks: SelectedTrackMidiTrack[] = midiTracks()) {
+function renderPanel(tracks: SelectedTrackMidiTrack[] = midiTracks(), initialTransposeSemitones = 0) {
   const onSelectionChange = vi.fn()
   const onDownload = vi.fn()
   const onMeasureRangeChange = vi.fn()
   const onExcerptDownload = vi.fn()
   const onTempoRatioChange = vi.fn()
   const onPracticeDownload = vi.fn()
+  const onTransposeSemitonesChange = vi.fn()
+  const onRestoreOriginalPitch = vi.fn()
   function SelectionHarness() {
     const [selectedTrackIndexes, setSelectedTrackIndexes] = useState(
       () => tracks.filter(track => !track.isConductor).map(track => track.index),
     )
     const [measureRange, setMeasureRange] = useState({ start: 1, end: 1 })
+    const [transposeSemitones, setTransposeSemitones] = useState(initialTransposeSemitones)
     return <SelectedTrackMidiPanel fileName="夏夜合奏.mid" tracks={tracks} selectedTrackIndexes={selectedTrackIndexes}
       onSelectionChange={indexes => { onSelectionChange(indexes); setSelectedTrackIndexes(indexes) }}
       onDownload={onDownload} measureCount={8} startMeasure={measureRange.start} endMeasure={measureRange.end}
       onMeasureRangeChange={(start, end) => { onMeasureRangeChange(start, end); setMeasureRange({ start, end }) }}
-      onExcerptDownload={onExcerptDownload} onTempoRatioChange={onTempoRatioChange} onPracticeDownload={onPracticeDownload} />
+      onExcerptDownload={onExcerptDownload} onTempoRatioChange={onTempoRatioChange} onPracticeDownload={onPracticeDownload}
+      transposeSemitones={transposeSemitones}
+      onTransposeSemitonesChange={value => { onTransposeSemitonesChange(value); setTransposeSemitones(value) }}
+      onRestoreOriginalPitch={onRestoreOriginalPitch} />
   }
   render(<SelectionHarness />)
-  return { onSelectionChange, onDownload, onMeasureRangeChange, onExcerptDownload, onTempoRatioChange, onPracticeDownload }
+  return { onSelectionChange, onDownload, onMeasureRangeChange, onExcerptDownload, onTempoRatioChange,
+    onPracticeDownload, onTransposeSemitonesChange, onRestoreOriginalPitch }
 }
 
 describe('原始 MIDI 声部选择面板', () => {
@@ -63,7 +70,7 @@ describe('原始 MIDI 声部选择面板', () => {
     expect(screen.getByTestId('selected-track-midi-conductors')).toHaveTextContent('独立指挥/控制轨自动保留，不参与声部选择')
     expect(screen.getByTestId('selected-track-midi-conductors')).toHaveTextContent('原轨 1「速度与拍号」')
     expect(screen.getByTestId('selected-track-midi-conductors')).toHaveTextContent('原始速度、拍号及控制信息一并保留')
-    expect(screen.getByText(/下载只筛选上传文件，不包含工作站中的移调、量化或其他编辑/)).toBeInTheDocument()
+    expect(screen.getByText(/此处移调只作用于导出的所选声部；工作站中的量化和其他编辑不会带入下载/)).toBeInTheDocument()
     expect(screen.getByTestId('midi-section-preview')).toHaveTextContent('第 1–1 小节（首尾均包含，共 1 小节）')
     expect(screen.getByTestId('midi-section-download')).toBeEnabled()
   })
@@ -78,6 +85,117 @@ describe('原始 MIDI 声部选择面板', () => {
     expect(screen.getByTestId('midi-section-preview')).toHaveTextContent('第 2–4 小节（首尾均包含，共 3 小节）')
     fireEvent.click(screen.getByTestId('midi-section-download'))
     expect(callbacks.onExcerptDownload).toHaveBeenCalledTimes(1)
+  })
+
+  it('显示所选有音高轨的前后音域，常用半音按钮更新移调且跳过鼓轨', () => {
+    const callbacks = renderPanel()
+
+    expect(screen.getByTestId('selected-track-midi-pitch-range-1')).toHaveTextContent('主旋律C5D5C5D5')
+    expect(screen.getByTestId('selected-track-midi-pitch-range-2')).toHaveTextContent('弦乐伴奏C3G3C3G3')
+    expect(screen.queryByTestId('selected-track-midi-pitch-range-3')).not.toBeInTheDocument()
+    expect(screen.getByTestId('selected-track-midi-drum-notice')).toHaveTextContent('鼓轨默认不参与移调：鼓组')
+
+    fireEvent.click(screen.getByRole('button', { name: '+5 半音' }))
+
+    expect(callbacks.onTransposeSemitonesChange).toHaveBeenLastCalledWith(5)
+    expect(screen.getByTestId('selected-track-midi-pitch-range-1')).toHaveTextContent('主旋律C5D5F5G5')
+    expect(screen.getByTestId('selected-track-midi-pitch-range-2')).toHaveTextContent('弦乐伴奏C3G3F3C4')
+    expect(screen.getByRole('button', { name: '+5 半音' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('混合通道轨只按非鼓音符显示并预览移调音域', () => {
+    renderPanel([{
+      index: 6,
+      name: '混合通道轨',
+      instrument: '混合音色',
+      noteCount: 4,
+      isConductor: false,
+      isDrum: true,
+      channels: [0, 9],
+      pitches: [36, 60, 64, 67],
+      pitchedPitches: [60, 64, 67],
+      minPitch: 36,
+      maxPitch: 67,
+    }], 5)
+
+    expect(screen.getByTestId('selected-track-midi-pitch-range-6')).toHaveTextContent('混合通道轨C4G4F4C5')
+    expect(screen.getByTestId('selected-track-midi-pitch-range-6')).not.toHaveTextContent('C2')
+    expect(screen.getByTestId('selected-track-midi-drum-notice')).toHaveTextContent('混合通道轨')
+    expect(screen.getByTestId('selected-track-midi-download')).toBeEnabled()
+    expect(screen.getByTestId('midi-section-download')).toBeEnabled()
+  })
+
+  it('使用通道 10 标记鼓轨并安全显示缺失或越界的音高数据', () => {
+    const callbacks = renderPanel([
+      { index: 4, name: '未标记底鼓', instrument: '未知乐器', noteCount: 1, isConductor: false,
+        isDrum: false, channels: [9], minPitch: -1, maxPitch: 130 },
+      { index: 5, name: '音高未分析', instrument: '未知乐器', noteCount: 0, isConductor: false,
+        isDrum: false, channels: [0] },
+    ])
+
+    expect(screen.getByTestId('selected-track-midi-drum-notice')).toHaveTextContent('未标记底鼓')
+    expect(screen.queryByTestId('selected-track-midi-pitch-range-4')).not.toBeInTheDocument()
+    expect(screen.getByTestId('selected-track-midi-pitch-range-5')).toHaveTextContent('音高未分析————')
+    expect(callbacks.onTransposeSemitonesChange).not.toHaveBeenCalled()
+  })
+
+  it('非法手动输入不会改变移调量，且超出 MIDI 音域时禁止下载', () => {
+    const highTrack: SelectedTrackMidiTrack = {
+      index: 0, name: '高音轨', instrument: '未知乐器', noteCount: 1, isConductor: false, minPitch: 126, maxPitch: 127,
+    }
+    const callbacks = renderPanel([highTrack])
+    const transposeInput = screen.getByRole('spinbutton', { name: '移调半音数' })
+
+    fireEvent.change(transposeInput, { target: { value: '1.5' } })
+    expect(transposeInput).toHaveAttribute('aria-invalid', 'true')
+    expect(callbacks.onTransposeSemitonesChange).not.toHaveBeenCalled()
+    expect(screen.getByTestId('selected-track-midi-download')).toBeDisabled()
+    expect(screen.getByTestId('midi-section-download')).toBeDisabled()
+
+    fireEvent.change(transposeInput, { target: { value: '2' } })
+    expect(callbacks.onTransposeSemitonesChange).toHaveBeenLastCalledWith(2)
+    expect(screen.getByTestId('selected-track-midi-transpose-error')).toHaveTextContent('高音轨')
+    expect(screen.getByTestId('selected-track-midi-download')).toBeDisabled()
+    expect(screen.getByTestId('midi-section-download')).toBeDisabled()
+    fireEvent.click(screen.getByTestId('selected-track-midi-download'))
+    fireEvent.click(screen.getByTestId('midi-section-download'))
+    expect(callbacks.onDownload).not.toHaveBeenCalled()
+    expect(callbacks.onExcerptDownload).not.toHaveBeenCalled()
+  })
+
+  it('恢复原调将半音数归零并触发恢复回调', () => {
+    const callbacks = renderPanel()
+    fireEvent.click(screen.getByRole('button', { name: '+2 半音' }))
+    expect(screen.getByRole('spinbutton', { name: '移调半音数' })).toHaveValue(2)
+
+    fireEvent.click(screen.getByTestId('selected-track-midi-restore-original'))
+
+    expect(callbacks.onTransposeSemitonesChange).toHaveBeenLastCalledWith(0)
+    expect(callbacks.onRestoreOriginalPitch).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('spinbutton', { name: '移调半音数' })).toHaveValue(0)
+  })
+
+  it('同步外部受控的移调值到输入框和音域预览', () => {
+    const tracks = midiTracks()
+    const onTransposeSemitonesChange = vi.fn()
+    function ControlledPanel() {
+      const [transposeSemitones, setTransposeSemitones] = useState(0)
+      return <>
+        <button type="button" onClick={() => setTransposeSemitones(-5)}>外部设置移调</button>
+        <SelectedTrackMidiPanel fileName="夏夜合奏.mid" tracks={tracks}
+          selectedTrackIndexes={tracks.filter(track => !track.isConductor).map(track => track.index)}
+          onSelectionChange={() => {}} onDownload={() => {}} measureCount={8} startMeasure={1} endMeasure={1}
+          onMeasureRangeChange={() => {}} onExcerptDownload={() => {}}
+          transposeSemitones={transposeSemitones} onTransposeSemitonesChange={onTransposeSemitonesChange} />
+      </>
+    }
+    render(<ControlledPanel />)
+
+    fireEvent.click(screen.getByRole('button', { name: '外部设置移调' }))
+
+    expect(screen.getByRole('spinbutton', { name: '移调半音数' })).toHaveValue(-5)
+    expect(screen.getByTestId('selected-track-midi-pitch-range-1')).toHaveTextContent('主旋律C5D5G4A4')
+    expect(onTransposeSemitonesChange).not.toHaveBeenCalled()
   })
 
   it('空值、越界和逆序范围显示简中错误并禁用片段下载', () => {

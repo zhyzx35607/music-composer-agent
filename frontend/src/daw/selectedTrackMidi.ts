@@ -8,18 +8,20 @@ export interface MidiTrackInfo {
   noteCount: number
   channels: number[]
   programs: number[]
+  isDrum: boolean
+  pitchedPitches: number[]
+  minPitch?: number
+  maxPitch?: number
   isConductor: boolean
 }
 
 export type MidiTrackMetadata = MidiTrackInfo
 
-type SupportingEvent = Pick<SourceEvent, 'tick' | 'order' | 'data' | 'channel'>
 type RawTrack = {
   info: MidiTrackInfo
-  chunk: Uint8Array
+  chunk: Uint8Array<ArrayBuffer>
   endTick: number
   events: SourceEvent[]
-  supportingEvents: SupportingEvent[]
   instrumentEvents: SourceEvent[]
   instrumentName: string
 }
@@ -58,7 +60,14 @@ export function inspectMidiMeasureCount(buffer: ArrayBuffer): number {
   return measureTimeline(source).measureCount
 }
 
-export function exportSelectedMidiTracks(buffer: ArrayBuffer, ids: Iterable<number>): Uint8Array<ArrayBuffer> {
+export function exportSelectedMidiTracks(
+  buffer: ArrayBuffer,
+  ids: Iterable<number>,
+  transposeSemitones = 0,
+): Uint8Array<ArrayBuffer> {
+  if (!Number.isInteger(transposeSemitones) || transposeSemitones < -127 || transposeSemitones > 127) {
+    throw new Error('移调半音数必须是 -127 到 127 之间的整数。')
+  }
   const source = readMidiFile(buffer)
   const selected = new Set(ids)
   if ([...selected].some(index => !Number.isInteger(index) || index < 0 || index >= source.tracks.length)) {
@@ -67,27 +76,14 @@ export function exportSelectedMidiTracks(buffer: ArrayBuffer, ids: Iterable<numb
   if (!source.tracks.some(track => selected.has(track.info.index) && track.info.noteCount > 0)) {
     throw new Error('请至少保留一个包含音符的 MIDI 轨道。')
   }
-  if (source.tracks.every(track => track.info.noteCount === 0 || selected.has(track.info.index))) {
+  validateTransposeRange(source.tracks, selected, transposeSemitones)
+  if (transposeSemitones === 0) {
     return new Uint8Array(buffer.slice(0))
   }
-  const selectedChannels = new Set(source.tracks
-    .filter(track => selected.has(track.info.index))
-    .flatMap(track => track.info.channels))
-  const chunks = source.tracks.flatMap(track => {
-    if (track.info.isConductor || selected.has(track.info.index)) return [track.chunk]
-    const events = track.supportingEvents.filter(event => event.channel === undefined || selectedChannels.has(event.channel))
-    return events.length ? [supportingTrack(events, track.endTick)] : []
-  })
-  const header = source.header.slice()
-  new DataView(header.buffer, header.byteOffset, header.byteLength).setUint16(10, chunks.length)
-  const output = new Uint8Array(header.length + chunks.reduce((total, next) => total + next.length, 0))
-  output.set(header)
-  let offset = header.length
-  for (const chunk of chunks) {
-    output.set(chunk, offset)
-    offset += chunk.length
-  }
-  return output
+  const chunks = source.tracks.map(track => selected.has(track.info.index)
+    ? transposedTrack(track, transposeSemitones)
+    : track.chunk)
+  return assembleMidiFile(source.header, chunks)
 }
 
 export function exportSelectedMidiMeasureExcerpt(
@@ -95,7 +91,11 @@ export function exportSelectedMidiMeasureExcerpt(
   ids: Iterable<number>,
   startMeasure: number,
   endMeasure: number,
+  transposeSemitones = 0,
 ): Uint8Array<ArrayBuffer> {
+  if (!Number.isInteger(transposeSemitones) || transposeSemitones < -127 || transposeSemitones > 127) {
+    throw new Error('移调半音数必须是 -127 到 127 之间的整数。')
+  }
   const source = readMidiFile(buffer)
   const selected = new Set(ids)
   if ([...selected].some(index => !Number.isInteger(index) || index < 0 || index >= source.tracks.length)) {
@@ -111,13 +111,18 @@ export function exportSelectedMidiMeasureExcerpt(
   const startTick = measureBoundary(timeline.segments, startMeasure - 1)
   const endTick = measureBoundary(timeline.segments, endMeasure)
   const excerptLength = endTick - startTick
+  if (transposeSemitones !== 0) {
+    for (const track of selectedTracks) {
+      validateExcerptTransposeRange(track, startTick, endTick, transposeSemitones)
+    }
+  }
   const selectedChannels = new Set(selectedTracks.flatMap(track => track.info.channels))
   const globalEvents = source.tracks.flatMap(track => track.events
     .filter(event => event.metaType !== undefined && globalMetaTypes.has(event.metaType))
     .map(event => ({ event, trackIndex: track.info.index, priority: 0 })))
   const conductorTrack = source.tracks.find(track => track.info.noteCount === 0)
   const globalChunk = globalEvents.length
-    ? buildExcerptTrack(source, conductorTrack, globalEvents, startTick, endTick, excerptLength, selectedChannels, true)
+    ? buildExcerptTrack(source, conductorTrack, globalEvents, startTick, endTick, excerptLength, selectedChannels, true, transposeSemitones)
     : undefined
   const chunks: Uint8Array[] = []
   const format = new DataView(source.header.buffer, source.header.byteOffset, source.header.byteLength).getUint16(8)
@@ -128,16 +133,16 @@ export function exportSelectedMidiMeasureExcerpt(
       const decoded = rawTrackEvents(globalChunk).events.filter(event => event.kind !== 'end')
       trackEvents.push(...decoded.map(event => ({ event, trackIndex: -1, priority: -1 })))
     }
-    chunks.push(buildExcerptTrack(source, track, trackEvents, startTick, endTick, excerptLength, selectedChannels, false))
+    chunks.push(buildExcerptTrack(source, track, trackEvents, startTick, endTick, excerptLength, selectedChannels, false, transposeSemitones))
   } else {
     if (globalChunk) chunks.push(globalChunk)
     for (const track of source.tracks) {
       if (selected.has(track.info.index) && track.info.noteCount > 0) {
         const events = excerptEventsForTrack(source, track, startTick, endTick, selectedChannels, globalEvents)
-        chunks.push(buildExcerptTrack(source, track, events, startTick, endTick, excerptLength, selectedChannels, false))
+        chunks.push(buildExcerptTrack(source, track, events, startTick, endTick, excerptLength, selectedChannels, false, transposeSemitones))
       } else if (track.info.noteCount === 0 && track !== conductorTrack) {
         const events = excerptEventsForTrack(source, track, startTick, endTick, selectedChannels, globalEvents)
-        if (events.length) chunks.push(buildExcerptTrack(source, track, events, startTick, endTick, excerptLength, selectedChannels, false))
+        if (events.length) chunks.push(buildExcerptTrack(source, track, events, startTick, endTick, excerptLength, selectedChannels, false, transposeSemitones))
       }
     }
   }
@@ -370,6 +375,7 @@ function buildExcerptTrack(
   excerptLength: number,
   selectedChannels: Set<number>,
   includeGlobalEvents: boolean,
+  transposeSemitones: number,
 ): Uint8Array<ArrayBuffer> {
   const clipped = includeGlobalEvents
     ? globalExcerptEvents(events, startTick, endTick)
@@ -377,7 +383,7 @@ function buildExcerptTrack(
   const ordered = clipped.map(candidate => ({ ...candidate, event: { ...candidate.event } }))
     .sort((first, second) => first.event.tick - second.event.tick || first.priority - second.priority
       || first.trackIndex - second.trackIndex || first.event.order - second.event.order)
-    .map(({ event }, order) => ({ ...event, order }))
+    .map(({ event }, order) => ({ ...transposeNoteEvent(event, transposeSemitones), order }))
   ordered.push({ tick: excerptLength, order: ordered.length, kind: 'end', data: [0xff, 0x2f, 0] })
   const bytes = new Uint8Array(encodeRawEvents(ordered))
   if (!track) return bytes
@@ -411,12 +417,15 @@ function readMidiFile(buffer: ArrayBuffer): MidiFile {
   return { header: bytes.subarray(0, headerLength + 8), tracks }
 }
 
-function readTrack(chunk: Uint8Array, index: number): RawTrack {
+function readTrack(chunk: Uint8Array<ArrayBuffer>, index: number): RawTrack {
   const { events } = rawTrackEvents(chunk)
-  const supportingEvents: SupportingEvent[] = []
   const instrumentEvents: SourceEvent[] = []
   const channels = new Set<number>()
   let noteCount = 0
+  let hasDrumNotes = false
+  const pitchedPitches: number[] = []
+  let minPitch: number | undefined
+  let maxPitch: number | undefined
   let endTick = 0
   let name = ''
   let instrument = ''
@@ -425,7 +434,6 @@ function readTrack(chunk: Uint8Array, index: number): RawTrack {
       if (event.kind === 'end') endTick = event.tick
       if (event.metaType === 0x03 && !name) name = decodeText(Uint8Array.from(event.payload ?? []))
       if (event.metaType === 0x04 && !instrument) instrument = decodeText(Uint8Array.from(event.payload ?? []))
-      if (globalMetaTypes.has(event.metaType)) supportingEvents.push(event)
       continue
     }
     if (event.channel === undefined || event.command === undefined) {
@@ -433,15 +441,21 @@ function readTrack(chunk: Uint8Array, index: number): RawTrack {
     }
     const channel = event.channel
     channels.add(channel)
-    if (event.kind === undefined) supportingEvents.push(event)
     if (event.command === 0xc || event.kind === 'on') instrumentEvents.push(event)
-    if (event.kind === 'on') noteCount++
+    if (event.kind === 'on') {
+      noteCount++
+      if (event.pitch !== undefined) {
+        minPitch = minPitch === undefined ? event.pitch : Math.min(minPitch, event.pitch)
+        maxPitch = maxPitch === undefined ? event.pitch : Math.max(maxPitch, event.pitch)
+        if (channel === 9) hasDrumNotes = true
+        else pitchedPitches.push(event.pitch)
+      }
+    }
   }
   return {
     chunk,
     endTick,
     events,
-    supportingEvents,
     instrumentEvents,
     instrumentName: instrument,
     info: {
@@ -452,6 +466,10 @@ function readTrack(chunk: Uint8Array, index: number): RawTrack {
       noteCount,
       channels: [...channels],
       programs: [],
+      isDrum: hasDrumNotes,
+      pitchedPitches,
+      minPitch,
+      maxPitch,
       isConductor: noteCount === 0,
     },
   }
@@ -477,10 +495,63 @@ function describeTrackInstruments(tracks: RawTrack[]) {
   }
 }
 
-function supportingTrack(events: SupportingEvent[], sourceEndTick: number): Uint8Array<ArrayBuffer> {
-  const latest = events.reduce((tick, event) => Math.max(tick, event.tick), sourceEndTick)
-  const endEvent: SourceEvent = { tick: latest, order: Number.MAX_SAFE_INTEGER, kind: 'end', data: [0xff, 0x2f, 0] }
-  return new Uint8Array(encodeRawEvents([...events.map(event => ({ ...event, data: Array.from(event.data) })), endEvent]))
+function validateTransposeRange(tracks: RawTrack[], selected: Set<number>, transposeSemitones: number) {
+  if (transposeSemitones === 0) return
+  for (const track of tracks) {
+    if (!selected.has(track.info.index)) continue
+    for (const event of track.events) {
+      if (event.channel === undefined || event.channel === 9 || event.pitch === undefined
+        || (event.kind !== 'on' && event.kind !== 'off')) continue
+      const pitch = event.pitch + transposeSemitones
+      if (pitch < 0 || pitch > 127) {
+        throw new Error(`移调后“${track.info.name}”的音高超出 MIDI 音高范围（0–127）。`)
+      }
+    }
+  }
+}
+
+function validateExcerptTransposeRange(
+  track: RawTrack,
+  startTick: number,
+  endTick: number,
+  transposeSemitones: number,
+) {
+  const events = clipNoteEvents(track.events, startTick, endTick, track.endTick, track.info.index)
+  for (const { event } of events) {
+    if (event.channel === undefined || event.channel === 9 || event.pitch === undefined) continue
+    const pitch = event.pitch + transposeSemitones
+    if (pitch < 0 || pitch > 127) {
+      throw new Error(`移调后“${track.info.name}”的音高超出 MIDI 音高范围（0–127）。`)
+    }
+  }
+}
+
+function transposedTrack(track: RawTrack, transposeSemitones: number): Uint8Array<ArrayBuffer> {
+  const events = track.events.map(event => transposeNoteEvent(event, transposeSemitones))
+  if (events.every((event, index) => event === track.events[index])) return track.chunk
+  return new Uint8Array(encodeRawEvents(events))
+}
+
+function transposeNoteEvent(event: SourceEvent, transposeSemitones: number): SourceEvent {
+  if (transposeSemitones === 0 || event.channel === undefined || event.channel === 9
+    || event.pitch === undefined || (event.kind !== 'on' && event.kind !== 'off')) return event
+  const pitch = event.pitch + transposeSemitones
+  const data = [...event.data]
+  data[1] = pitch
+  return { ...event, pitch, data }
+}
+
+function assembleMidiFile(headerBytes: Uint8Array, chunks: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const header = headerBytes.slice()
+  new DataView(header.buffer, header.byteOffset, header.byteLength).setUint16(10, chunks.length)
+  const output = new Uint8Array(header.length + chunks.reduce((total, next) => total + next.length, 0))
+  output.set(header)
+  let offset = header.length
+  for (const chunk of chunks) {
+    output.set(chunk, offset)
+    offset += chunk.length
+  }
+  return output
 }
 
 function decodeText(bytes: Uint8Array) {

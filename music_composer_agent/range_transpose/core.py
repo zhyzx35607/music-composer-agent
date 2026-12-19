@@ -144,15 +144,20 @@ def transpose_track(
     if _named_drum_track(track) and not transpose_drums:
         raise ValueError("所选轨道标记为鼓轨，默认不会移调鼓轨")
 
+    transposable_events = [
+        (event, note)
+        for event in track.events
+        if (note := _note_pitch(event)) is not None
+        and (transpose_drums or note[0] != 9)
+    ]
     pitches = (
-        [note[1] for event in track.events if (note := _note_pitch(event)) is not None]
+        [note[1] for _event, note in transposable_events]
         if transpose_drums
         else _melody_pitches(track)
     )
     if not pitches:
         raise ValueError("所选轨道没有可移调的旋律音符")
-    shifted = [pitch + offset for pitch in pitches]
-    if any(pitch < 0 or pitch > 127 for pitch in shifted):
+    if any(not 0 <= note[1] + offset <= 127 for _event, note in transposable_events):
         raise ValueError("移调结果超出 MIDI 音高范围 0 到 127")
 
     events = []
@@ -162,7 +167,7 @@ def transpose_track(
             events.append(event)
             continue
         channel, pitch = note
-        if channel == 9 and not transpose_drums:
+        if not transpose_drums and channel == 9:
             events.append(event)
             continue
         data = bytes((pitch + offset, event.data[1])) + event.data[2:]

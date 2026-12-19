@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from music_backend.midi_timeline.midi_timeline import (
     Event,
     MidiFile,
@@ -64,6 +66,74 @@ def test_transpose_keeps_timing_velocity_other_tracks_and_drums() -> None:
     assert not findings
     melody_notes = [note for note in notes if note.channel == 0]
     assert [(note.pitch, note.velocity, note.start, note.end) for note in melody_notes] == [(62, 91, 0, 120)]
+
+
+def test_transpose_changes_note_on_and_note_off_together_without_mutating_source() -> None:
+    source = write_smf(MidiFile(0, 480, [Track([
+        Event(0, "midi", status=0x90, data=bytes((60, 91)), order=0),
+        Event(120, "midi", status=0x80, data=bytes((60, 23)), order=1),
+        Event(120, "meta", meta_type=0x2F, order=2),
+    ])]))
+    original_bytes = source
+
+    exported = transpose_track(source, 0, 2)
+
+    assert source == original_bytes
+    original_events = read_smf(source).tracks[0].events
+    exported_events = read_smf(exported).tracks[0].events
+    assert [(event.status, event.data) for event in original_events if event.kind == "midi"] == [
+        (0x90, bytes((60, 91))), (0x80, bytes((60, 23))),
+    ]
+    assert [(event.status, event.data) for event in exported_events if event.kind == "midi"] == [
+        (0x90, bytes((62, 91))), (0x80, bytes((62, 23))),
+    ]
+
+
+def test_transpose_rejects_overflow_from_note_off_without_partial_output() -> None:
+    source = write_smf(MidiFile(0, 480, [Track([
+        Event(0, "midi", status=0x90, data=bytes((127, 91)), order=0),
+        Event(120, "midi", status=0x80, data=bytes((127, 23)), order=1),
+        Event(120, "meta", meta_type=0x2F, order=2),
+    ])]))
+
+    with pytest.raises(ValueError, match="0 到 127"):
+        transpose_track(source, 0, 1)
+
+    assert [event.data for event in read_smf(source).tracks[0].events if event.kind == "midi"] == [
+        bytes((127, 91)), bytes((127, 23)),
+    ]
+
+
+def test_transpose_rejects_overflow_from_zero_velocity_note_on_without_partial_output() -> None:
+    source = write_smf(MidiFile(0, 480, [Track([
+        Event(0, "midi", status=0x90, data=bytes((60, 91)), order=0),
+        Event(120, "midi", status=0x90, data=bytes((127, 0)), order=1),
+        Event(120, "meta", meta_type=0x2F, order=2),
+    ])]))
+
+    with pytest.raises(ValueError, match="0 到 127"):
+        transpose_track(source, 0, 1)
+
+    assert [event.data for event in read_smf(source).tracks[0].events if event.kind == "midi"] == [
+        bytes((60, 91)), bytes((127, 0)),
+    ]
+
+
+def test_transpose_preserves_channel_nine_events_even_when_track_name_is_generic() -> None:
+    source = write_smf(MidiFile(0, 480, [Track([
+        Event(0, "meta", meta_type=0x03, payload=b"Kit", order=0),
+        Event(0, "midi", status=0x99, data=bytes((36, 100)), order=1),
+        Event(120, "midi", status=0x89, data=bytes((36, 10)), order=2),
+        Event(120, "meta", meta_type=0x2F, order=3),
+    ])]))
+
+    with pytest.raises(ValueError, match="没有可移调"):
+        transpose_track(source, 0, 2)
+    assert transpose_track(source, 0, 0, transpose_drums=True)
+    exported = read_smf(transpose_track(source, 0, 2, transpose_drums=True))
+    assert [(event.status, event.data) for event in exported.tracks[0].events if event.kind == "midi"] == [
+        (0x99, bytes((38, 100))), (0x89, bytes((38, 10))),
+    ]
 
 
 def test_cli_reports_candidates_and_exports_without_changing_source(tmp_path, capsys) -> None:

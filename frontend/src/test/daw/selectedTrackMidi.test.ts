@@ -158,41 +158,36 @@ describe('原始 MIDI 声部选择导出', () => {
     const tracks = inspectMidiTracks(fixture().buffer)
 
     expect(tracks).toMatchObject([
-      { index: 0, name: '指挥轨', noteCount: 0, channels: [], programs: [], isConductor: true },
-      { index: 1, name: '主旋律', noteCount: 1, channels: [0], programs: [73], isConductor: false },
-      { index: 2, name: '钢琴伴奏', noteCount: 2, channels: [2], programs: [0, 4], isConductor: false },
-      { index: 3, name: '鼓组', noteCount: 2, channels: [9], programs: [8], isConductor: false },
+      { index: 0, name: '指挥轨', noteCount: 0, channels: [], programs: [], isDrum: false, isConductor: true },
+      { index: 1, name: '主旋律', noteCount: 1, channels: [0], programs: [73], isDrum: false, minPitch: 76, maxPitch: 76, isConductor: false },
+      { index: 2, name: '钢琴伴奏', noteCount: 2, channels: [2], programs: [0, 4], isDrum: false, minPitch: 48, maxPitch: 52, isConductor: false },
+      { index: 3, name: '鼓组', noteCount: 2, channels: [9], programs: [8], isDrum: true, minPitch: 36, maxPitch: 42, isConductor: false },
     ])
     expect(tracks[1].instrument).toContain('长笛')
     expect(tracks[2].instrument).toBe('Grand Piano')
     expect(tracks[3].instrument).toContain('鼓')
   })
 
-  it('keeps accompaniment, drums and the independent conductor without rewriting their MIDI events', () => {
+  it('keeps every physical track and event when exporting selected tracks without transposition', () => {
     const source = fixture()
     const original = decodeMidi(source)
     const exported = exportSelectedMidiTracks(source.buffer, [2, 3])
     const reopened = decodeMidi(exported)
 
-    expect(reopened).toEqual({
-      format: 1,
-      division: 960,
-      tracks: [original.tracks[0], original.tracks[2], original.tracks[3]],
-    })
-    expect(exported).toEqual(midiFile(1, [conductor, accompaniment, drums]))
-    expect(channelEvents(reopened).some(({ data }) => (data[0] & 0x0f) === 0)).toBe(false)
+    expect(reopened).toEqual(original)
+    expect(exported).toEqual(source)
+    expect(channelEvents(reopened)).toEqual(channelEvents(original))
     expect(globalEvents(reopened)).toEqual(globalEvents(original))
   })
 
-  it.each([2, 3])('exports original music track %i alone while automatically retaining the conductor', trackIndex => {
+  it.each([2, 3])('preserves unselected tracks when selecting original music track %i', trackIndex => {
     const source = fixture()
     const original = decodeMidi(source)
     const exported = decodeMidi(exportSelectedMidiTracks(source.buffer, [trackIndex]))
 
-    expect(exported.tracks).toEqual([original.tracks[0], original.tracks[trackIndex]])
-    expect(inspectMidiTracks(exportSelectedMidiTracks(source.buffer, [trackIndex]).buffer)
-      .filter(track => !track.isConductor).map(track => track.name))
-      .toEqual([trackIndex === 2 ? '钢琴伴奏' : '鼓组'])
+    expect(exported.tracks).toEqual(original.tracks)
+    expect(inspectMidiTracks(exportSelectedMidiTracks(source.buffer, [trackIndex]).buffer))
+      .toEqual(inspectMidiTracks(source.buffer))
   })
 
   it('returns independent output buffers and leaves source bytes untouched for inspection, partial and all-track exports', () => {
@@ -201,8 +196,9 @@ describe('原始 MIDI 声部选择导出', () => {
 
     inspectMidiTracks(source.buffer)
     const partial = exportSelectedMidiTracks(source.buffer, [2, 3])
-    const complete = exportSelectedMidiTracks(source.buffer, [1, 2, 3])
+    const complete = exportSelectedMidiTracks(source.buffer, [1, 2, 3], 0)
 
+    expect(partial).toEqual(original)
     expect(complete).toEqual(original)
     expect(source).toEqual(original)
     expect(partial.buffer).not.toBe(source.buffer)
@@ -213,7 +209,50 @@ describe('原始 MIDI 声部选择导出', () => {
     expect(exportSelectedMidiTracks(source.buffer, [1, 2, 3])).toEqual(original)
   })
 
-  it('retains every global timing change from an unchecked melody without leaking its channel events', () => {
+  it('transposes selected note-on and note-off events while preserving other event data', () => {
+    const source = fixture()
+    const original = decodeMidi(source)
+    const exported = decodeMidi(exportSelectedMidiTracks(source.buffer, [1], 5))
+
+    expect(exported.tracks).toHaveLength(original.tracks.length)
+    expect(exported.tracks[0]).toEqual(original.tracks[0])
+    expect(exported.tracks[1]).toEqual([
+      ...original.tracks[1].slice(0, 3),
+      event(0, 0x90, 81, 91),
+      event(240, 0x80, 81, 45),
+      ...original.tracks[1].slice(5),
+    ])
+    expect(exported.tracks[2]).toEqual(original.tracks[2])
+    expect(exported.tracks[3]).toEqual(original.tracks[3])
+    expect(source).toEqual(fixture())
+  })
+
+  it('preserves drum pitches while reporting the drum channel and pitch range', () => {
+    const source = fixture()
+    const original = decodeMidi(source)
+    const exported = decodeMidi(exportSelectedMidiTracks(source.buffer, [3], -12))
+
+    expect(exported.tracks).toHaveLength(original.tracks.length)
+    expect(exported.tracks[3]).toEqual(original.tracks[3])
+    expect(exported.tracks.slice(0, 3)).toEqual(original.tracks.slice(0, 3))
+    expect(inspectMidiTracks(source.buffer)[3]).toMatchObject({
+      isDrum: true,
+      minPitch: 36,
+      maxPitch: 42,
+    })
+  })
+
+  it('rejects invalid transpose values and out-of-range pitches without changing the source buffer', () => {
+    const source = fixture()
+    const original = source.slice()
+
+    expect(() => exportSelectedMidiTracks(source.buffer, [1], 1.5)).toThrow(/移调半音数/)
+    expect(() => exportSelectedMidiTracks(source.buffer, [1], 128)).toThrow(/移调半音数/)
+    expect(() => exportSelectedMidiTracks(source.buffer, [1], 52)).toThrow(/超出 MIDI 音高范围/)
+    expect(source).toEqual(original)
+  })
+
+  it('leaves every event in an unchecked melody intact', () => {
     const timedMelody = [
       event(0, ...textEvent(3, '携带速度信息的旋律')),
       event(0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20),
@@ -231,14 +270,7 @@ describe('原始 MIDI 声部选择导出', () => {
     const original = decodeMidi(source)
     const reopened = decodeMidi(exportSelectedMidiTracks(source.buffer, [1]))
 
-    expect(reopened.format).toBe(1)
-    expect(reopened.division).toBe(960)
-    expect(globalEvents(reopened)).toEqual(globalEvents(original))
-    expect(reopened.tracks.filter(track => track.some(isGlobalEvent)))
-      .toHaveLength(1)
-    expect(reopened.tracks.find(track => track.some(isGlobalEvent))?.some(isChannelEvent)).toBe(false)
-    expect(channelEvents(reopened)).toEqual(original.tracks[1].filter(isChannelEvent))
-    expect(reopened.tracks.find(track => track.some(isChannelEvent))).toEqual(original.tracks[1])
+    expect(reopened).toEqual(original)
   })
 
   it('exports inclusive measure ranges with clipped notes and the active tempo and meter', () => {
@@ -277,10 +309,19 @@ describe('原始 MIDI 声部选择导出', () => {
         event(1260, 0x90, 64, 78),
         event(2880, 0x80, 64, 0),
       ])
+    const transposed = decodeMidi(exportSelectedMidiMeasureExcerpt(source.buffer, [1], 2, 3, 2))
+    expect(transposed.tracks[1].filter(({ data }) => [0x80, 0x90].includes(data[0] & 0xf0)))
+      .toEqual([
+        event(0, 0x90, 62, 91),
+        event(240, 0x80, 62, 0),
+        event(1260, 0x90, 66, 78),
+        event(2880, 0x80, 66, 0),
+      ])
+    expect(() => exportSelectedMidiMeasureExcerpt(source.buffer, [1], 2, 3, 64)).toThrow(/主旋律/)
     expect(() => exportSelectedMidiMeasureExcerpt(source.buffer, [1], 0, 2)).toThrow(/小节范围无效/)
   })
 
-  it('存在独立指挥轨时仍保留取消轨中的全部时序变化和独立控制轨', () => {
+  it('存在独立指挥轨时保留未选旋律中的全部时序变化和独立控制轨', () => {
     const timedMelody = [
       event(0, ...textEvent(3, '携带分散时序的旋律')),
       event(0, 0xff, 0x54, 5, 0x20, 1, 2, 3, 4),
@@ -303,24 +344,16 @@ describe('原始 MIDI 声部选择导出', () => {
     const original = decodeMidi(source)
     const reopened = decodeMidi(exportSelectedMidiTracks(source.buffer, [2]))
 
-    expect(reopened.tracks).toEqual([
-      original.tracks[0],
-      [...original.tracks[1].filter(isGlobalEvent), endEvent()],
-      original.tracks[2],
-      original.tracks[3],
-    ])
+    expect(reopened.tracks).toEqual(original.tracks)
     expect(globalEvents(reopened)).toEqual(globalEvents(original))
-    expect(channelEvents(reopened)).toEqual([
-      ...original.tracks[2].filter(isChannelEvent),
-      ...original.tracks[3].filter(isChannelEvent),
-    ])
+    expect(channelEvents(reopened)).toEqual(channelEvents(original))
     expect(inspectMidiTracks(source.buffer)[3]).toMatchObject({
       name: '独立表情控制', noteCount: 0, channels: [2], isConductor: true,
     })
   })
 
-  it('取消音乐轨时保留共享通道控制，移除无关 SysEx、音符及通道控制，并保留源轨尾部时长', () => {
-    const supportingEvents = [
+  it('preserves unselected music-track notes, controls, SysEx and end time', () => {
+    const controlEvents = [
       event(0, 0xb2, 0, 0),
       event(0, 0xb2, 32, 0),
       event(0, 0xc2, 4),
@@ -334,7 +367,7 @@ describe('原始 MIDI 声部选择导出', () => {
     const removedTrack = [
       event(0, ...textEvent(3, '携带伴奏控制的旋律')),
       event(0, 0xf0, 5, 0x7e, 0x7f, 0x09, 0x01, 0xf7),
-      ...supportingEvents,
+      ...controlEvents,
       event(0, 0xc0, 73),
       event(0, 0xb0, 7, 100),
       event(0, 0x90, 76, 91),
@@ -356,14 +389,10 @@ describe('原始 MIDI 声部选择导出', () => {
     const original = decodeMidi(source)
     const reopened = decodeMidi(exportSelectedMidiTracks(source.buffer, [2]))
 
-    expect(reopened.tracks).toEqual([
-      original.tracks[0],
-      [...supportingEvents, endEvent()],
-      original.tracks[2],
-    ])
-    expect(inspectMidiTracks(exportSelectedMidiTracks(source.buffer, [2]).buffer)
-      .filter(track => !track.isConductor).map(track => ({ name: track.name, noteCount: track.noteCount })))
-      .toEqual([{ name: '共享通道伴奏', noteCount: 1 }])
+    expect(reopened.tracks).toEqual(original.tracks)
+    expect(reopened.tracks[1]).toEqual(original.tracks[1])
+    expect(inspectMidiTracks(exportSelectedMidiTracks(source.buffer, [2]).buffer))
+      .toEqual(inspectMidiTracks(source.buffer))
   })
 
   it.each([0, 1] as const)('preserves a single physical format-%i track with multiple channels and its original division', format => {

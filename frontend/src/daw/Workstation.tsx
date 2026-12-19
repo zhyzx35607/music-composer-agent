@@ -198,6 +198,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [selectedMidiStartMeasure, setSelectedMidiStartMeasure] = useState(1)
   const [selectedMidiEndMeasure, setSelectedMidiEndMeasure] = useState(1)
   const [selectedMidiTempoRatio, setSelectedMidiTempoRatio] = useState(1)
+  const [selectedMidiTransposeSemitones, setSelectedMidiTransposeSemitones] = useState(0)
   const [selectedMidiError, setSelectedMidiError] = useState('')
   const [selectedMidiNotice, setSelectedMidiNotice] = useState('')
   const [variationsSourceVersion, setVariationsSourceVersion] = useState(0)
@@ -922,6 +923,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setSelectedMidiStartMeasure(1)
     setSelectedMidiEndMeasure(1)
     setSelectedMidiTempoRatio(1)
+    setSelectedMidiTransposeSemitones(0)
     setMidiImportError('')
     setMidiEditorError('')
     setSelectedMidiError('')
@@ -958,7 +960,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       return
     }
     try {
-      const bytes = exportSelectedMidiTracks(originalMidiSource.buffer, selectedMidiTrackIndexes)
+      const bytes = exportSelectedMidiTracks(originalMidiSource.buffer, selectedMidiTrackIndexes, selectedMidiTransposeSemitones)
       const name = filename(originalMidiSource.fileName.replace(/\.(?:mid|midi)$/i, ''))
       saveBlob(new Blob([bytes], { type: 'audio/midi' }), `${name}-所选声部.mid`)
       setSelectedMidiNotice(`已下载 ${selectedTracks.length} 个原始声部，源文件未改动。`)
@@ -991,7 +993,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     }
     try {
       const bytes = exportSelectedMidiMeasureExcerpt(originalMidiSource.buffer, selectedMidiTrackIndexes,
-        selectedMidiStartMeasure, selectedMidiEndMeasure)
+        selectedMidiStartMeasure, selectedMidiEndMeasure, selectedMidiTransposeSemitones)
       const name = filename(originalMidiSource.fileName.replace(/\.(?:mid|midi)$/i, ''))
       saveBlob(new Blob([bytes], { type: 'audio/midi' }), `${name}-第${selectedMidiStartMeasure}-${selectedMidiEndMeasure}小节练习片段.mid`)
       setSelectedMidiNotice(`已下载第 ${selectedMidiStartMeasure}–${selectedMidiEndMeasure} 小节片段，保留 ${selectedTracks.length} 个所选声部及速度、拍号信息。`)
@@ -1335,6 +1337,13 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     }} onExcerptDownload={downloadSelectedMidiMeasureExcerpt}
     onDownload={downloadSelectedMidiTracks} tempoRatio={selectedMidiTempoRatio}
     onTempoRatioChange={ratio => { setSelectedMidiTempoRatio(ratio); setSelectedMidiError(''); setSelectedMidiNotice('') }}
+    transposeSemitones={selectedMidiTransposeSemitones}
+    onTransposeSemitonesChange={semitones => {
+      setSelectedMidiTransposeSemitones(semitones)
+      setSelectedMidiError('')
+      setSelectedMidiNotice('')
+    }}
+    onRestoreOriginalPitch={() => { setSelectedMidiError(''); setSelectedMidiNotice('') }}
     onPracticeDownload={downloadPracticeMidi} error={selectedMidiError} notice={selectedMidiNotice} />
   return <main className="daw min-h-screen bg-[#f6f7f9] px-3 py-4 text-slate-900 sm:px-5">
     <input className="hidden" ref={scoreFile} type="file" accept=".json,application/json" aria-label="打开乐谱或版本记录" onChange={event => void importJson(event.target.files?.[0])} />
