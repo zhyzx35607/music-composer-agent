@@ -88,7 +88,7 @@ async function downloadMidi(name, action) {
 
 try {
   await page.addInitScript(() => localStorage.clear())
-  await page.goto(`${config.url}/#/workstation`, { waitUntil: 'networkidle' })
+  await page.goto(`${config.url}/#/workstation`, { waitUntil: 'domcontentloaded', timeout: 60000 })
   const [fileChooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: '导入 MIDI', exact: true }).click(),
