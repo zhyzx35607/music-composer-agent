@@ -13,3 +13,6 @@ music-composer = "music_composer_agent.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["music_composer_agent*", "music_backend*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["music_backend/midi_timeline"]

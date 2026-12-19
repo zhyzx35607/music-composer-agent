@@ -18,11 +18,15 @@ type RawTrack = {
   info: MidiTrackInfo
   chunk: Uint8Array
   endTick: number
+  events: SourceEvent[]
   supportingEvents: SupportingEvent[]
   instrumentEvents: SourceEvent[]
   instrumentName: string
 }
 type MidiFile = { header: Uint8Array; tracks: RawTrack[] }
+type MeterSegment = { startTick: number; endTick?: number; ticksPerMeasure: number; measureCount: number }
+type ExcerptEvent = { event: SourceEvent; trackIndex: number; priority: number }
+type PairedNote = { start: SourceEvent; end?: SourceEvent }
 
 const decoder = new TextDecoder()
 const globalMetaTypes = new Set([0x51, 0x54, 0x58, 0x59])
@@ -47,6 +51,11 @@ const instrumentNames = [
 
 export function inspectMidiTracks(buffer: ArrayBuffer): MidiTrackInfo[] {
   return readMidiFile(buffer).tracks.map(track => track.info)
+}
+
+export function inspectMidiMeasureCount(buffer: ArrayBuffer): number {
+  const source = readMidiFile(buffer)
+  return measureTimeline(source).measureCount
 }
 
 export function exportSelectedMidiTracks(buffer: ArrayBuffer, ids: Iterable<number>): Uint8Array<ArrayBuffer> {
@@ -79,6 +88,300 @@ export function exportSelectedMidiTracks(buffer: ArrayBuffer, ids: Iterable<numb
     offset += chunk.length
   }
   return output
+}
+
+export function exportSelectedMidiMeasureExcerpt(
+  buffer: ArrayBuffer,
+  ids: Iterable<number>,
+  startMeasure: number,
+  endMeasure: number,
+): Uint8Array<ArrayBuffer> {
+  const source = readMidiFile(buffer)
+  const selected = new Set(ids)
+  if ([...selected].some(index => !Number.isInteger(index) || index < 0 || index >= source.tracks.length)) {
+    throw new Error('所选 MIDI 轨道无效，请重新选择。')
+  }
+  const selectedTracks = source.tracks.filter(track => selected.has(track.info.index) && track.info.noteCount > 0)
+  if (!selectedTracks.length) throw new Error('请至少保留一个包含音符的 MIDI 轨道。')
+  const timeline = measureTimeline(source)
+  if (!Number.isInteger(startMeasure) || !Number.isInteger(endMeasure)
+    || startMeasure < 1 || endMeasure < startMeasure || endMeasure > timeline.measureCount) {
+    throw new Error(`小节范围无效，请选择第 1–${timeline.measureCount} 小节。`)
+  }
+  const startTick = measureBoundary(timeline.segments, startMeasure - 1)
+  const endTick = measureBoundary(timeline.segments, endMeasure)
+  const excerptLength = endTick - startTick
+  const selectedChannels = new Set(selectedTracks.flatMap(track => track.info.channels))
+  const globalEvents = source.tracks.flatMap(track => track.events
+    .filter(event => event.metaType !== undefined && globalMetaTypes.has(event.metaType))
+    .map(event => ({ event, trackIndex: track.info.index, priority: 0 })))
+  const conductorTrack = source.tracks.find(track => track.info.noteCount === 0)
+  const globalChunk = globalEvents.length
+    ? buildExcerptTrack(source, conductorTrack, globalEvents, startTick, endTick, excerptLength, selectedChannels, true)
+    : undefined
+  const chunks: Uint8Array[] = []
+  const format = new DataView(source.header.buffer, source.header.byteOffset, source.header.byteLength).getUint16(8)
+  if (format === 0 && selectedTracks.length === 1) {
+    const track = selectedTracks[0]
+    const trackEvents = excerptEventsForTrack(source, track, startTick, endTick, selectedChannels, globalEvents)
+    if (globalChunk) {
+      const decoded = rawTrackEvents(globalChunk).events.filter(event => event.kind !== 'end')
+      trackEvents.push(...decoded.map(event => ({ event, trackIndex: -1, priority: -1 })))
+    }
+    chunks.push(buildExcerptTrack(source, track, trackEvents, startTick, endTick, excerptLength, selectedChannels, false))
+  } else {
+    if (globalChunk) chunks.push(globalChunk)
+    for (const track of source.tracks) {
+      if (selected.has(track.info.index) && track.info.noteCount > 0) {
+        const events = excerptEventsForTrack(source, track, startTick, endTick, selectedChannels, globalEvents)
+        chunks.push(buildExcerptTrack(source, track, events, startTick, endTick, excerptLength, selectedChannels, false))
+      } else if (track.info.noteCount === 0 && track !== conductorTrack) {
+        const events = excerptEventsForTrack(source, track, startTick, endTick, selectedChannels, globalEvents)
+        if (events.length) chunks.push(buildExcerptTrack(source, track, events, startTick, endTick, excerptLength, selectedChannels, false))
+      }
+    }
+  }
+  if (!chunks.length) throw new Error('所选 MIDI 片段没有可导出的轨道。')
+  const header = source.header.slice()
+  new DataView(header.buffer, header.byteOffset, header.byteLength).setUint16(10, chunks.length)
+  const output = new Uint8Array(header.length + chunks.reduce((total, next) => total + next.length, 0))
+  output.set(header)
+  let offset = header.length
+  for (const chunk of chunks) {
+    output.set(chunk, offset)
+    offset += chunk.length
+  }
+  return output
+}
+
+function measureTimeline(source: MidiFile): { segments: MeterSegment[]; measureCount: number } {
+  const division = new DataView(source.header.buffer, source.header.byteOffset, source.header.byteLength).getUint16(12)
+  if (division & 0x8000) throw new Error('SMPTE 时间码 MIDI 暂不支持按小节截取。')
+  const endTick = Math.max(0, ...source.tracks.map(track => track.endTick))
+  const signatures = source.tracks.flatMap(track => track.events
+    .filter(event => event.metaType === 0x58 && event.payload)
+    .map(event => ({ tick: event.tick, order: event.order, trackIndex: track.info.index, payload: event.payload! })))
+    .sort((first, second) => first.tick - second.tick || first.trackIndex - second.trackIndex || first.order - second.order)
+  let numerator = 4
+  let denominatorPower = 2
+  let signatureIndex = 0
+  while (signatureIndex < signatures.length && signatures[signatureIndex].tick === 0) {
+    ;({ numerator, denominatorPower } = readTimeSignature(signatures[signatureIndex].payload))
+    signatureIndex++
+  }
+  const segments: MeterSegment[] = []
+  let cursor = 0
+  while (signatureIndex < signatures.length && signatures[signatureIndex].tick <= endTick) {
+    const tick = signatures[signatureIndex].tick
+    if (tick > cursor) {
+      const ticksPerMeasure = measureTicks(division, numerator, denominatorPower)
+      const measureCount = Math.ceil((tick - cursor) / ticksPerMeasure)
+      segments.push({ startTick: cursor, endTick: tick, ticksPerMeasure, measureCount })
+      cursor = tick
+    }
+    while (signatureIndex < signatures.length && signatures[signatureIndex].tick === tick) {
+      ;({ numerator, denominatorPower } = readTimeSignature(signatures[signatureIndex].payload))
+      signatureIndex++
+    }
+  }
+  const ticksPerMeasure = measureTicks(division, numerator, denominatorPower)
+  const measureCount = Math.ceil(Math.max(0, endTick - cursor) / ticksPerMeasure)
+  segments.push({ startTick: cursor, ticksPerMeasure, measureCount: Number.POSITIVE_INFINITY })
+  return { segments, measureCount: Math.max(1, measureCount + segments
+    .slice(0, -1).reduce((total, segment) => total + segment.measureCount, 0)) }
+}
+
+function readTimeSignature(payload: number[]): { numerator: number; denominatorPower: number } {
+  const [numerator, denominatorPower] = payload
+  if (!numerator || denominatorPower === undefined || denominatorPower > 10) {
+    throw new Error('MIDI 拍号无效，无法计算小节范围。')
+  }
+  return { numerator, denominatorPower }
+}
+
+function measureTicks(division: number, numerator: number, denominatorPower: number) {
+  const ticks = division * numerator * 4 / (2 ** denominatorPower)
+  if (!Number.isSafeInteger(ticks) || ticks <= 0) throw new Error('MIDI 拍号或时间分辨率无效，无法计算小节范围。')
+  return ticks
+}
+
+function measureBoundary(segments: MeterSegment[], measureIndex: number) {
+  let remaining = measureIndex
+  for (const segment of segments) {
+    if (remaining <= segment.measureCount) {
+      const tick = segment.startTick + remaining * segment.ticksPerMeasure
+      return segment.endTick === undefined ? tick : Math.min(tick, segment.endTick)
+    }
+    remaining -= segment.measureCount
+  }
+  const last = segments.at(-1)
+  if (!last) throw new Error('MIDI 小节映射无效。')
+  return last.startTick + remaining * last.ticksPerMeasure
+}
+
+function excerptEventsForTrack(
+  source: MidiFile,
+  track: RawTrack,
+  startTick: number,
+  endTick: number,
+  selectedChannels: Set<number>,
+  globalEvents: ExcerptEvent[],
+): ExcerptEvent[] {
+  const selectedMusic = track.info.noteCount > 0
+  const events: ExcerptEvent[] = []
+  for (const candidateTrack of source.tracks) {
+    const isSelected = selectedMusic && candidateTrack === track
+    const sharesSelectedChannel = !selectedMusic && candidateTrack === track
+      || candidateTrack.events.some(event => event.channel !== undefined && selectedChannels.has(event.channel))
+    if (!isSelected && !sharesSelectedChannel) continue
+    for (const event of candidateTrack.events) {
+      if (event.kind === 'end' || (event.metaType !== undefined && globalMetaTypes.has(event.metaType))) continue
+      const isTrackMetadata = event.metaType === 0x03 || event.metaType === 0x04
+      const isSelectedEvent = isSelected && event.kind !== 'on' && event.kind !== 'off'
+      const isSharedControl = !isSelected && ((event.channel !== undefined
+        && selectedChannels.has(event.channel) && event.kind === undefined)
+        || (event.channel === undefined && event.metaType === undefined))
+      if ((isSelectedEvent || isSharedControl) && event.tick >= startTick && event.tick < endTick) {
+        events.push({ event: { ...event, tick: event.tick - startTick }, trackIndex: candidateTrack.info.index, priority: 1 })
+      } else if (event.tick < startTick && (isSelectedEvent || isSharedControl)) {
+        if (isTrackMetadata || (event.channel !== undefined && event.kind === undefined)) {
+          events.push({ event: { ...event, tick: 0 }, trackIndex: candidateTrack.info.index, priority: -1 })
+        }
+      }
+    }
+  }
+  if (track === undefined) return events
+  const stateEvents = channelStateBefore(source, startTick, selectedChannels)
+  if (selectedMusic) {
+    const ownTrack = track.events
+    events.push(...clipNoteEvents(ownTrack, startTick, endTick, track.endTick, track.info.index))
+  }
+  if (track.info.noteCount === 0) {
+    for (const event of track.events) {
+      if (event.kind === 'end' || (event.metaType !== undefined && globalMetaTypes.has(event.metaType))) continue
+      if (event.tick >= startTick && event.tick < endTick) {
+        events.push({ event: { ...event, tick: event.tick - startTick }, trackIndex: track.info.index, priority: 1 })
+      } else if (event.tick < startTick && (event.metaType === 0x03 || event.metaType === 0x04)) {
+        events.push({ event: { ...event, tick: 0 }, trackIndex: track.info.index, priority: -1 })
+      }
+    }
+  }
+  events.push(...stateEvents)
+  if (globalEvents.length && track.info.noteCount === 0) {
+    events.push(...globalExcerptEvents(globalEvents, startTick, endTick))
+  }
+  return events
+}
+
+function globalExcerptEvents(globalEvents: ExcerptEvent[], startTick: number, endTick: number): ExcerptEvent[] {
+  const clipped = globalEvents.filter(({ event }) => event.tick >= startTick && event.tick < endTick)
+    .map(({ event, trackIndex }) => ({ event: { ...event, tick: event.tick - startTick }, trackIndex, priority: 0 }))
+  const active = new Map<number, ExcerptEvent>()
+  for (const candidate of globalEvents) {
+    const { event } = candidate
+    if (event.tick >= startTick || event.metaType === undefined || ![0x51, 0x58, 0x59].includes(event.metaType)) continue
+    active.set(event.metaType, candidate)
+  }
+  const typesAtStart = new Set(globalEvents
+    .filter(({ event }) => event.tick === startTick && event.metaType !== undefined)
+    .map(({ event }) => event.metaType!))
+  for (const [type, candidate] of active) {
+    if (!typesAtStart.has(type)) {
+      clipped.push({ ...candidate, event: { ...candidate.event, tick: 0 }, priority: -2 })
+    }
+  }
+  return clipped
+}
+
+function channelStateBefore(source: MidiFile, startTick: number, channels: Set<number>): ExcerptEvent[] {
+  const states = new Map<string, ExcerptEvent>()
+  for (const track of source.tracks) {
+    for (const event of track.events) {
+      if (event.tick >= startTick || event.channel === undefined || !channels.has(event.channel)
+        || event.command === undefined || event.kind !== undefined) continue
+      const key = event.command === 0xb ? `${event.channel}:${event.command}:${event.data[1]}`
+        : event.command === 0xa ? `${event.channel}:${event.command}:${event.data[1]}`
+          : `${event.channel}:${event.command}`
+      states.set(key, { event: { ...event, tick: 0 }, trackIndex: track.info.index, priority: -1 })
+    }
+  }
+  return [...states.values()]
+}
+
+function clipNoteEvents(
+  events: SourceEvent[],
+  startTick: number,
+  endTick: number,
+  trackEndTick: number,
+  trackIndex: number,
+): ExcerptEvent[] {
+  const open = new Map<string, PairedNote[]>()
+  const notes: PairedNote[] = []
+  for (const event of events) {
+    if (event.kind === 'on' && event.channel !== undefined && event.pitch !== undefined) {
+      const key = `${event.channel}:${event.pitch}`
+      const queue = open.get(key) ?? []
+      const note = { start: event }
+      queue.push(note)
+      open.set(key, queue)
+      notes.push(note)
+    } else if (event.kind === 'off' && event.channel !== undefined && event.pitch !== undefined) {
+      const key = `${event.channel}:${event.pitch}`
+      const queue = open.get(key)
+      const note = queue?.shift()
+      if (note) note.end = event
+    }
+  }
+  const result: ExcerptEvent[] = []
+  for (const note of notes) {
+    const noteStart = note.start.tick
+    const noteEnd = note.end?.tick ?? trackEndTick
+    const clippedStart = Math.max(noteStart, startTick)
+    const clippedEnd = Math.min(noteEnd, endTick)
+    if (clippedEnd <= clippedStart) continue
+    const startsBeforeExcerpt = noteStart < startTick
+    result.push({
+      event: { ...note.start, tick: clippedStart - startTick, ...(startsBeforeExcerpt ? { order: -1 } : {}) },
+      trackIndex,
+      priority: startsBeforeExcerpt ? 0 : 1,
+    })
+    if (note.end && noteEnd <= endTick) {
+      result.push({ event: { ...note.end, tick: noteEnd - startTick }, trackIndex, priority: 1 })
+    } else {
+      const channel = note.start.channel!
+      const pitch = note.start.pitch!
+      result.push({
+        event: { tick: clippedEnd - startTick, order: Number.MAX_SAFE_INTEGER, channel, command: 0x8,
+          pitch, kind: 'off', data: [0x80 | channel, pitch, 0] },
+        trackIndex,
+        priority: 2,
+      })
+    }
+  }
+  return result
+}
+
+function buildExcerptTrack(
+  source: MidiFile,
+  track: RawTrack | undefined,
+  events: ExcerptEvent[],
+  startTick: number,
+  endTick: number,
+  excerptLength: number,
+  selectedChannels: Set<number>,
+  includeGlobalEvents: boolean,
+): Uint8Array<ArrayBuffer> {
+  const clipped = includeGlobalEvents
+    ? globalExcerptEvents(events, startTick, endTick)
+    : events
+  const ordered = clipped.map(candidate => ({ ...candidate, event: { ...candidate.event } }))
+    .sort((first, second) => first.event.tick - second.event.tick || first.priority - second.priority
+      || first.trackIndex - second.trackIndex || first.event.order - second.event.order)
+    .map(({ event }, order) => ({ ...event, order }))
+  ordered.push({ tick: excerptLength, order: ordered.length, kind: 'end', data: [0xff, 0x2f, 0] })
+  const bytes = new Uint8Array(encodeRawEvents(ordered))
+  if (!track) return bytes
+  return bytes
 }
 
 function readMidiFile(buffer: ArrayBuffer): MidiFile {
@@ -137,6 +440,7 @@ function readTrack(chunk: Uint8Array, index: number): RawTrack {
   return {
     chunk,
     endTick,
+    events,
     supportingEvents,
     instrumentEvents,
     instrumentName: instrument,

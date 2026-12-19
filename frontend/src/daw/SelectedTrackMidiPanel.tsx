@@ -19,6 +19,11 @@ type Props = {
   selectedTrackIndexes: number[]
   onSelectionChange: (indexes: number[]) => void
   onDownload: () => void
+  measureCount: number
+  startMeasure: number
+  endMeasure: number
+  onMeasureRangeChange: (start: number, end: number) => void
+  onExcerptDownload: () => void
   tempoRatio?: number
   onTempoRatioChange?: (ratio: number) => void
   onPracticeDownload?: () => void
@@ -27,8 +32,11 @@ type Props = {
 }
 
 export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrackIndexes, onSelectionChange, onDownload,
+  measureCount, startMeasure, endMeasure, onMeasureRangeChange, onExcerptDownload,
   tempoRatio = 1, onTempoRatioChange = () => {}, onPracticeDownload = () => {}, error, notice }: Props) {
   const [tempoPercentInput, setTempoPercentInput] = useState(() => String(tempoRatio * 100))
+  const [startMeasureInput, setStartMeasureInput] = useState(() => String(startMeasure))
+  const [endMeasureInput, setEndMeasureInput] = useState(() => String(endMeasure))
   const musicTracks = tracks.filter(track => !track.isConductor)
   const conductorTracks = tracks.filter(track => track.isConductor)
   const selectedTracks = musicTracks.filter(track => selectedTrackIndexes.includes(track.index))
@@ -36,10 +44,40 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
   const tempoPercent = Number(tempoPercentInput)
   const isTempoPercentValid = tempoPercentInput.trim() !== '' && Number.isInteger(tempoPercent)
     && tempoPercent >= MIN_PRACTICE_TEMPO_PERCENT && tempoPercent <= MAX_PRACTICE_TEMPO_PERCENT
+  const measureRangeError = getMeasureRangeError(startMeasureInput, endMeasureInput, measureCount)
+  const isMeasureRangeValid = measureRangeError === ''
+  const startMeasureValue = Number(startMeasureInput)
+  const endMeasureValue = Number(endMeasureInput)
+  const hasValidStartMeasure = startMeasureInput.trim() !== '' && Number.isInteger(startMeasureValue)
+    && startMeasureValue >= 1 && startMeasureValue <= measureCount
+  const hasValidEndMeasure = endMeasureInput.trim() !== '' && Number.isInteger(endMeasureValue)
+    && endMeasureValue >= 1 && endMeasureValue <= measureCount
 
   useEffect(() => {
     setTempoPercentInput(String(tempoRatio * 100))
   }, [tempoRatio])
+
+  useEffect(() => {
+    setStartMeasureInput(String(startMeasure))
+  }, [startMeasure])
+
+  useEffect(() => {
+    setEndMeasureInput(String(endMeasure))
+  }, [endMeasure])
+
+  const changeStartMeasure = (value: string) => {
+    setStartMeasureInput(value)
+    if (!getMeasureRangeError(value, endMeasureInput, measureCount)) {
+      onMeasureRangeChange(Number(value), Number(endMeasureInput))
+    }
+  }
+
+  const changeEndMeasure = (value: string) => {
+    setEndMeasureInput(value)
+    if (!getMeasureRangeError(startMeasureInput, value, measureCount)) {
+      onMeasureRangeChange(Number(startMeasureInput), Number(value))
+    }
+  }
 
   const changeTempoPercent = (value: string) => {
     setTempoPercentInput(value)
@@ -95,6 +133,39 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
       <p className="font-medium">独立指挥/控制轨自动保留，不参与声部选择</p>
       <p className="break-words">{conductorTracks.map(track => `原轨 ${track.index + 1}「${track.name}」`).join('、')}。原始速度、拍号及控制信息一并保留。</p>
     </div>}
+    <div data-testid="midi-section-export" className="mt-4 rounded-xl border border-violet-100 bg-white/70 p-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700">
+          <label htmlFor="midi-section-start" className="font-medium">起始小节</label>
+          <input id="midi-section-start" data-testid="midi-section-start" type="number" inputMode="numeric"
+            aria-label="起始小节" aria-invalid={!hasValidStartMeasure}
+            aria-describedby={measureRangeError ? 'midi-section-help midi-section-error' : 'midi-section-help'}
+            min={1} max={measureCount} step={1}
+            className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-semibold"
+            value={startMeasureInput} onChange={event => changeStartMeasure(event.target.value)} />
+          <span>至</span>
+          <label htmlFor="midi-section-end" className="font-medium">结束小节</label>
+          <input id="midi-section-end" data-testid="midi-section-end" type="number" inputMode="numeric"
+            aria-label="结束小节" aria-invalid={!hasValidEndMeasure || (hasValidStartMeasure && endMeasureValue < startMeasureValue)}
+            aria-describedby={measureRangeError ? 'midi-section-help midi-section-error' : 'midi-section-help'}
+            min={1} max={measureCount} step={1}
+            className="w-20 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-right font-semibold"
+            value={endMeasureInput} onChange={event => changeEndMeasure(event.target.value)} />
+        </div>
+        <button type="button" data-testid="midi-section-download" disabled={!selectedTracks.length || !isMeasureRangeValid}
+          onClick={onExcerptDownload}
+          className="flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white hover:bg-violet-700 disabled:cursor-not-allowed disabled:bg-slate-300">
+          <Download size={14} />下载小节片段 MIDI
+        </button>
+      </div>
+      <p id="midi-section-help" className="mt-2 text-[11px] leading-5 text-slate-500">可选 1 至 {measureCount} 小节；起止小节均包含在片段中。</p>
+      <p data-testid="midi-section-preview" aria-live="polite" className="mt-1 text-xs font-medium text-slate-700">
+        {isMeasureRangeValid
+          ? `片段预览：第 ${startMeasureValue}–${endMeasureValue} 小节（首尾均包含，共 ${endMeasureValue - startMeasureValue + 1} 小节）`
+          : '片段预览：当前范围无效'}
+      </p>
+      {measureRangeError && <p id="midi-section-error" role="alert" className="mt-1 text-xs text-red-700">{measureRangeError}</p>}
+    </div>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-violet-100 pt-3">
       <div className="min-w-0 flex-1 text-xs leading-5" aria-live="polite">
         {selectedTracks.length ? <p data-testid="selected-track-midi-summary" className="break-words text-slate-700">已选 {selectedTracks.length} / {musicTracks.length} 个声部，共 {selectedNoteCount} 个音符：{selectedTracks.map(track => track.name).join('、')}</p>
@@ -139,4 +210,18 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
     </div>
     {error && <p role="alert" data-testid="selected-track-midi-error" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
   </section>
+}
+
+function getMeasureRangeError(startInput: string, endInput: string, measureCount: number): string {
+  if (!Number.isInteger(measureCount) || measureCount < 1) return '当前 MIDI 没有可导出的有效小节。'
+  if (startInput.trim() === '') return '请输入起始小节。'
+  const start = Number(startInput)
+  if (!Number.isInteger(start)) return '起始小节必须是整数。'
+  if (start < 1 || start > measureCount) return `起始小节须在 1 至 ${measureCount} 之间。`
+  if (endInput.trim() === '') return '请输入结束小节。'
+  const end = Number(endInput)
+  if (!Number.isInteger(end)) return '结束小节必须是整数。'
+  if (end < 1 || end > measureCount) return `结束小节须在 1 至 ${measureCount} 之间。`
+  if (end < start) return '结束小节不能早于起始小节。'
+  return ''
 }

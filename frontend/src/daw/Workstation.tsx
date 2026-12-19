@@ -14,6 +14,7 @@ import SongSectionMarkersPanel from './SongSectionMarkersPanel'
 import DrumAccompanimentPanel from './DrumAccompanimentPanel'
 import TrackMixPanel from './TrackMixPanel'
 import SelectedTrackMidiPanel from './SelectedTrackMidiPanel'
+import { exportSelectedMidiMeasureExcerpt, inspectMidiMeasureCount } from './selectedTrackMidi'
 import RhythmPatternsPanel from './RhythmPatternsPanel'
 import HarmonyVariantsPanel from './HarmonyVariantsPanel'
 import RangeTransposePanel from './RangeTransposePanel'
@@ -78,7 +79,7 @@ const defaultMixFor = (score: Score): TrackMixSettings => normalizeTrackMixSetti
 const filename = (title: string) => title.normalize('NFKD').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-|-$/g, '').slice(0, 80) || '作品'
 type AudioFormat = 'wav' | 'mp3'
 type AudioExportRange = 'all' | 'range' | 'loop'
-type OriginalMidiSource = { fileName: string; buffer: ArrayBuffer; tracks: MidiTrackInfo[] }
+type OriginalMidiSource = { fileName: string; buffer: ArrayBuffer; tracks: MidiTrackInfo[]; measureCount: number }
 type WorkSnapshot = { score: Score; chordConfig: ChordAccompanimentConfig; sectionTranspositions: SectionTransposeState; trackIndex: number }
 type SectionTransposeCandidate = {
   score: Score
@@ -194,6 +195,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const [midiEditorError, setMidiEditorError] = useState('')
   const [originalMidiSource, setOriginalMidiSource] = useState<OriginalMidiSource | null>(null)
   const [selectedMidiTrackIndexes, setSelectedMidiTrackIndexes] = useState<number[]>([])
+  const [selectedMidiStartMeasure, setSelectedMidiStartMeasure] = useState(1)
+  const [selectedMidiEndMeasure, setSelectedMidiEndMeasure] = useState(1)
   const [selectedMidiTempoRatio, setSelectedMidiTempoRatio] = useState(1)
   const [selectedMidiError, setSelectedMidiError] = useState('')
   const [selectedMidiNotice, setSelectedMidiNotice] = useState('')
@@ -916,6 +919,8 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
     setMidiImportOpen(false)
     setOriginalMidiSource(null)
     setSelectedMidiTrackIndexes([])
+    setSelectedMidiStartMeasure(1)
+    setSelectedMidiEndMeasure(1)
     setSelectedMidiTempoRatio(1)
     setMidiImportError('')
     setMidiEditorError('')
@@ -925,7 +930,10 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       if (file.size > 10_000_000) throw new Error('MIDI 文件不能超过 10 MB。')
       const buffer = await file.arrayBuffer()
       const tracks = inspectMidiTracks(buffer)
-      setOriginalMidiSource({ fileName: file.name, buffer, tracks })
+      let measureCount = 0
+      try { measureCount = inspectMidiMeasureCount(buffer) } catch { /* unsupported divisions remain available for full-track export */ }
+      setOriginalMidiSource({ fileName: file.name, buffer, tracks, measureCount })
+      setSelectedMidiEndMeasure(measureCount || 1)
       setSelectedMidiTrackIndexes(tracks.filter(track => !track.isConductor).map(track => track.index))
       setMidiImportOpen(true)
       try {
@@ -970,6 +978,25 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       setSelectedMidiNotice(`已下载全部 ${originalMidiSource.tracks.length} 条原始轨道的 ${selectedMidiTempoRatio}× 练习版本，源文件未改动。`)
     } catch (cause) {
       setSelectedMidiError(cause instanceof Error ? cause.message : '无法导出练习 MIDI，请调整速度后重试。')
+    }
+  }
+  const downloadSelectedMidiMeasureExcerpt = () => {
+    if (!originalMidiSource) return
+    setSelectedMidiError('')
+    setSelectedMidiNotice('')
+    const selectedTracks = originalMidiSource.tracks.filter(track => !track.isConductor && selectedMidiTrackIndexes.includes(track.index))
+    if (!selectedTracks.length) {
+      setSelectedMidiError('请至少选择一个音乐轨道后导出小节片段。')
+      return
+    }
+    try {
+      const bytes = exportSelectedMidiMeasureExcerpt(originalMidiSource.buffer, selectedMidiTrackIndexes,
+        selectedMidiStartMeasure, selectedMidiEndMeasure)
+      const name = filename(originalMidiSource.fileName.replace(/\.(?:mid|midi)$/i, ''))
+      saveBlob(new Blob([bytes], { type: 'audio/midi' }), `${name}-第${selectedMidiStartMeasure}-${selectedMidiEndMeasure}小节练习片段.mid`)
+      setSelectedMidiNotice(`已下载第 ${selectedMidiStartMeasure}–${selectedMidiEndMeasure} 小节片段，保留 ${selectedTracks.length} 个所选声部及速度、拍号信息。`)
+    } catch (cause) {
+      setSelectedMidiError(cause instanceof Error ? cause.message : '无法导出所选小节片段，请检查范围后重试。')
     }
   }
   const confirmMidiImport = () => {
@@ -1299,6 +1326,13 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
   const selectedTrackMidiPanel = originalMidiSource && <SelectedTrackMidiPanel fileName={originalMidiSource.fileName}
     tracks={originalMidiSource.tracks} selectedTrackIndexes={selectedMidiTrackIndexes}
     onSelectionChange={indexes => { setSelectedMidiTrackIndexes(indexes); setSelectedMidiError(''); setSelectedMidiNotice('') }}
+    measureCount={originalMidiSource.measureCount} startMeasure={selectedMidiStartMeasure} endMeasure={selectedMidiEndMeasure}
+    onMeasureRangeChange={(startMeasure, endMeasure) => {
+      setSelectedMidiStartMeasure(startMeasure)
+      setSelectedMidiEndMeasure(endMeasure)
+      setSelectedMidiError('')
+      setSelectedMidiNotice('')
+    }} onExcerptDownload={downloadSelectedMidiMeasureExcerpt}
     onDownload={downloadSelectedMidiTracks} tempoRatio={selectedMidiTempoRatio}
     onTempoRatioChange={ratio => { setSelectedMidiTempoRatio(ratio); setSelectedMidiError(''); setSelectedMidiNotice('') }}
     onPracticeDownload={downloadPracticeMidi} error={selectedMidiError} notice={selectedMidiNotice} />

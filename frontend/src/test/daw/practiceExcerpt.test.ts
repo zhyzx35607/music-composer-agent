@@ -59,4 +59,13 @@ describe('practice excerpt', () => {
       startBar: 1, endBar: 8, trackIndexes: [0], repeatCount: 27, restBars: 0,
     })).toThrow()
   })
+
+  it('rejects a selected range with no notes on the selected tracks', () => {
+    const score = demoScore()
+    score.tracks[0].notes = [{ pitch: 60, start: 4, duration: 1, velocity: 90 }]
+
+    expect(() => buildPracticeExcerpt(score, {
+      startBar: 1, endBar: 1, trackIndexes: [0], repeatCount: 1, restBars: 0,
+    })).toThrow('所选轨道在该范围内没有音符，请调整范围或轨道。')
+  })
 })

@@ -75,6 +75,8 @@ jobs:
         working-directory: .
       - run: python scripts/smoke_midi_export.py
         working-directory: .
+      - run: python scripts/smoke_midi_section_export.py
+        working-directory: .
       - run: python scripts/smoke_selected_track_accompaniment.py
         working-directory: .
       - uses: actions/upload-pages-artifact@v3

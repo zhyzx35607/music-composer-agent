@@ -17,6 +17,19 @@ export function practiceExcerptBars(options: PracticeExcerptOptions): number {
   return selectedBars * options.repeatCount + options.restBars * (options.repeatCount - 1)
 }
 
+export function practiceExcerptHasNotes(
+  score: Score,
+  startBar: number,
+  endBar: number,
+  trackIndexes: number[],
+): boolean {
+  const beatsPerBar = measureBeats(score.time_signature)
+  const sourceStart = (startBar - 1) * beatsPerBar
+  const sourceEnd = Math.min(score.total_beats, endBar * beatsPerBar)
+  return trackIndexes.some(index => score.tracks[index]?.notes.some(note =>
+    note.duration > 0 && note.start < sourceEnd && note.start + note.duration > sourceStart))
+}
+
 export function buildPracticeExcerpt(score: Score, options: PracticeExcerptOptions): Score {
   const beatsPerBar = measureBeats(score.time_signature)
   const availableBars = Math.ceil(score.total_beats / beatsPerBar)
@@ -28,6 +41,9 @@ export function buildPracticeExcerpt(score: Score, options: PracticeExcerptOptio
     !Number.isInteger(index) || index < 0 || index >= score.tracks.length) ||
       new Set(options.trackIndexes).size !== options.trackIndexes.length) {
     throw new Error('请至少选择一条有效轨道')
+  }
+  if (!practiceExcerptHasNotes(score, options.startBar, options.endBar, options.trackIndexes)) {
+    throw new Error('所选轨道在该范围内没有音符，请调整范围或轨道。')
   }
   if (!Number.isInteger(options.repeatCount) || options.repeatCount < 1 ||
       !Number.isInteger(options.restBars) || options.restBars < 0) {
