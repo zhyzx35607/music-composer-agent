@@ -1,0 +1,5 @@
+command: python scripts/smoke_song_section_markers.py
+working_directory=/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery
+
+段落标记烟测通过：添加、重命名、保存、删除、重开恢复及小节/拍位导出均通过。
+烟测产物：/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/ssm-5hrkhj3q

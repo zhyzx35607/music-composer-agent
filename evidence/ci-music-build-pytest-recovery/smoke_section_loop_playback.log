@@ -1,0 +1,12 @@
+command: python scripts/smoke_section_loop_playback.py
+working_directory=/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery
+
+小节循环播放烟测失败；日志、截图与 trace 保留在：/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/section-loop-playback-smoke-5ws1r8v2
+Traceback (most recent call last):
+  File "/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/scripts/smoke_section_loop_playback.py", line 242, in <module>
+    main()
+  File "/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/scripts/smoke_section_loop_playback.py", line 230, in main
+    run_browser(temporary, environment, fixture)
+  File "/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/scripts/smoke_section_loop_playback.py", line 202, in run_browser
+    raise subprocess.CalledProcessError(returncode, browser.args)
+subprocess.CalledProcessError: Command '['node', '/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/section-loop-playback-smoke-5ws1r8v2/browser-driver.mjs', '/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/section-loop-playback-smoke-5ws1r8v2/browser-config.json']' returned non-zero exit status 1.

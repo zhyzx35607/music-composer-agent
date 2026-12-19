@@ -1,0 +1,6 @@
+$ ruff check agent music_composer_agent
+commit=69b625447da3a0067b9e801ab09f47d0768de130
+python=3.12.3 ruff=0.12.12
+All checks passed!
+
+exit_code=0

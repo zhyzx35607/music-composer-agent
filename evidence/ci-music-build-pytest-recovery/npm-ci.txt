@@ -1,0 +1,5 @@
+npm error process terminated
+npm error signal SIGTERM
+npm error A complete log of this run can be found in: /data/goal-cache/npm/_logs/2026-12-19T04_19_02_695Z-debug-0.log
+
+exit_code=1

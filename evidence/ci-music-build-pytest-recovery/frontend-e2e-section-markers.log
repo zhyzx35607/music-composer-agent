@@ -1,0 +1,20 @@
+command: npm run test:e2e -- e2e/song-section-markers.spec.mjs
+working_directory=/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/frontend
+
+
+> frontend@0.0.0 test:e2e
+> playwright test e2e/song-section-markers.spec.mjs
+
+[WebServer] (node:2603498) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:2603856) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 2 tests using 1 worker
+
+(node:2604220) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/song-section-markers.spec.mjs:8:1 › adds, edits, saves, restores, and exports a song section marker (53.0s)
+  ✓  2 e2e/song-section-markers.spec.mjs:73:1 › shows a message and does not download MIDI for an empty song section (16.9s)
+
+  2 passed (1.5m)
