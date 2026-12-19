@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { exportSelectedMidiTracks, inspectMidiTracks } from '../../daw/selectedTrackMidi'
+import {
+  exportSelectedMidiMeasureExcerpt,
+  exportSelectedMidiTracks,
+  inspectMidiMeasureCount,
+  inspectMidiTracks,
+} from '../../daw/selectedTrackMidi'
 
 type TimedEvent = { tick: number; data: number[] }
 type DecodedMidi = { format: number; division: number; tracks: TimedEvent[][] }
@@ -234,6 +239,45 @@ describe('原始 MIDI 声部选择导出', () => {
     expect(reopened.tracks.find(track => track.some(isGlobalEvent))?.some(isChannelEvent)).toBe(false)
     expect(channelEvents(reopened)).toEqual(original.tracks[1].filter(isChannelEvent))
     expect(reopened.tracks.find(track => track.some(isChannelEvent))).toEqual(original.tracks[1])
+  })
+
+  it('exports inclusive measure ranges with clipped notes and the active tempo and meter', () => {
+    const source = midiFile(1, [
+      [
+        event(0, 0xff, 0x51, 3, 0x07, 0xa1, 0x20),
+        event(0, 0xff, 0x58, 4, 6, 3, 24, 8),
+        event(720, 0xff, 0x51, 3, 0x06, 0x1a, 0x80),
+        endEvent(4800),
+      ],
+      [
+        event(0, ...textEvent(3, '主旋律')),
+        event(0, 0xc0, 73),
+        event(1200, 0x90, 60, 91),
+        event(1680, 0x80, 60, 0),
+        event(2700, 0x90, 64, 78),
+        event(4500, 0x80, 64, 0),
+        endEvent(4800),
+      ],
+    ], 480)
+
+    expect(inspectMidiMeasureCount(source.buffer)).toBe(4)
+    const exported = decodeMidi(exportSelectedMidiMeasureExcerpt(source.buffer, [1], 2, 3))
+
+    expect(exported).toMatchObject({ format: 1, division: 480 })
+    expect(exported.tracks).toHaveLength(2)
+    expect(exported.tracks.map(track => track.at(-1)?.tick)).toEqual([2880, 2880])
+    expect(globalEvents(exported)).toEqual([
+      event(0, 0xff, 0x58, 4, 6, 3, 24, 8),
+      event(0, 0xff, 0x51, 3, 0x06, 0x1a, 0x80),
+    ])
+    expect(exported.tracks[1].filter(({ data }) => [0x80, 0x90].includes(data[0] & 0xf0)))
+      .toEqual([
+        event(0, 0x90, 60, 91),
+        event(240, 0x80, 60, 0),
+        event(1260, 0x90, 64, 78),
+        event(2880, 0x80, 64, 0),
+      ])
+    expect(() => exportSelectedMidiMeasureExcerpt(source.buffer, [1], 0, 2)).toThrow(/小节范围无效/)
   })
 
   it('存在独立指挥轨时仍保留取消轨中的全部时序变化和独立控制轨', () => {
