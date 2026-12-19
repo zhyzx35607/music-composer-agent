@@ -1,0 +1,36 @@
+{
+  "console_errors": [],
+  "page_errors": [],
+  "server_errors": [],
+  "import_completed": true,
+  "tempo_ratios": [
+    50,
+    100,
+    125
+  ],
+  "downloads": [
+    {
+      "percent": 50,
+      "filename": "tempo-map-fixture-练习-0_5x.mid",
+      "artifact": "practice-50-percent.mid"
+    },
+    {
+      "percent": 100,
+      "filename": "tempo-map-fixture-练习-1x.mid",
+      "artifact": "practice-100-percent.mid"
+    },
+    {
+      "percent": 125,
+      "filename": "tempo-map-fixture-练习-1_25x.mid",
+      "artifact": "practice-125-percent-with-bass-filtered.mid"
+    }
+  ],
+  "screenshots": [
+    "imported-midi.png",
+    "practice-50-percent.png",
+    "practice-100-percent.png",
+    "practice-125-percent.png"
+  ],
+  "deselected_music_track_before_practice_export": true,
+  "result": "passed"
+}

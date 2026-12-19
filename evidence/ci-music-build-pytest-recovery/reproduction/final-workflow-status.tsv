@@ -4,6 +4,17 @@ CI / python / ruff	0
 CI / java / mvn test	0
 CI / frontend / npm ci	0
 CI / frontend / playwright install	0
-CI / frontend / npm test	1
+CI / frontend / npm test	0
 CI / frontend / build default	0
 CI / frontend / build workstation	0
+CI / frontend / e2e song markers	0
+CI / frontend / smoke song section markers	0
+CI / frontend / smoke section loop playback	1
+CI / frontend / smoke section MIDI export	0
+CI / frontend / smoke section arrangement	0
+CI / frontend / smoke section transpose	0
+CI / frontend / smoke rhythm variants	0
+CI / frontend / smoke MIDI export	0
+CI / frontend / smoke MIDI section export	0
+CI / frontend / smoke selected track accompaniment	0
+CI / pages	not-run

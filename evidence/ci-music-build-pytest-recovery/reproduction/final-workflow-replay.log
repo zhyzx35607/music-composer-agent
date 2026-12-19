@@ -1,49 +1,86 @@
-=== Official CI workflow replay ===
-captured_utc=2026-12-19T05:47:09Z
-target_sha=769433b8cbff25264d1ae35e0ac7bd7e68543643
-branch=ai/auto-20280203-music-build-pytest-ci-recovery
-runner=local Linux x86_64 container
-python=Python 3.12.3
-pip=pip 24.0 from /tmp/mcr2-venv/lib/python3.12/site-packages/pip (python 3.12)
-node=v22.23.1
-npm=10.9.8
-java=openjdk version "17.0.21.1" 2026-11-17
-maven=Apache Maven 3.8.7
-frontend_workdir=/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/frontend
-python_requirements=agent/requirements-dev.txt
 
 ===== CI / python / pip install =====
 $ python -m pip install -r agent/requirements-dev.txt
 Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
-Requirement already satisfied: requests<3,>=2.31 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/gpt_music_pipeline/requirements.txt (line 1)) (2.34.2)
-Requirement already satisfied: music21<11,>=9 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/gpt_music_pipeline/requirements.txt (line 2)) (10.5.2)
-Requirement already satisfied: mido<2,>=1.3 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/gpt_music_pipeline/requirements.txt (line 3)) (1.3.3)
-Requirement already satisfied: pytest<10,>=8 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/requirements-dev.txt (line 2)) (9.2.0)
-Requirement already satisfied: ruff<1,>=0.12 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/requirements-dev.txt (line 3)) (0.17.7)
-Requirement already satisfied: charset_normalizer<4,>=2 in /tmp/mcr2-venv/lib/python3.12/site-packages (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1)) (3.5.3)
-Requirement already satisfied: idna<4,>=2.5 in /tmp/mcr2-venv/lib/python3.12/site-packages (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1)) (3.22)
-Requirement already satisfied: urllib3<3,>=1.26 in /tmp/mcr2-venv/lib/python3.12/site-packages (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1)) (2.8.1)
-Requirement already satisfied: certifi>=2023.5.7 in /tmp/mcr2-venv/lib/python3.12/site-packages (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1)) (2026.11.20)
-Requirement already satisfied: chardet in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (7.7.0)
-Requirement already satisfied: joblib in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (1.6.0)
-Requirement already satisfied: jsonpickle in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (4.1.4)
-Requirement already satisfied: matplotlib in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (3.11.2)
-Requirement already satisfied: more-itertools in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (11.2.1)
-Requirement already satisfied: numpy>=1.26.4 in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (2.5.5)
-Requirement already satisfied: webcolors>=1.5 in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (25.10.0)
-Requirement already satisfied: packaging in /tmp/mcr2-venv/lib/python3.12/site-packages (from mido<2,>=1.3->-r agent/gpt_music_pipeline/requirements.txt (line 3)) (26.4)
-Requirement already satisfied: iniconfig>=2 in /tmp/mcr2-venv/lib/python3.12/site-packages (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2)) (2.3.1)
-Requirement already satisfied: pluggy<2,>=1.6 in /tmp/mcr2-venv/lib/python3.12/site-packages (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2)) (1.7.0)
-Requirement already satisfied: pygments>=2.15 in /tmp/mcr2-venv/lib/python3.12/site-packages (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2)) (2.21.0)
-Requirement already satisfied: cloudpickle>=3.0 in /tmp/mcr2-venv/lib/python3.12/site-packages (from joblib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (3.1.3)
-Requirement already satisfied: contourpy>=1.0.1 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (1.4.0)
-Requirement already satisfied: cycler>=0.10 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (0.12.1)
-Requirement already satisfied: fonttools>=4.28.2 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (4.69.1)
-Requirement already satisfied: kiwisolver>=1.3.1 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (1.5.1)
-Requirement already satisfied: pillow>=9 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (13.0.0)
-Requirement already satisfied: pyparsing>=3 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (3.3.4)
-Requirement already satisfied: python-dateutil>=2.7 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (4.0.0)
-Requirement already satisfied: tzdata in /tmp/mcr2-venv/lib/python3.12/site-packages (from python-dateutil>=2.7->matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (2026.6)
+Collecting requests<3,>=2.31 (from -r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Downloading https://mirrors.aliyun.com/pypi/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl (73 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 73.1/73.1 kB 3.8 MB/s eta 0:00:00
+Collecting music21<11,>=9 (from -r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/be/a3/4948b2326e5957d54e3a754ee66d23d44126996986bb31eb47e22d06df9b/music21-10.5.2-py3-none-any.whl (20.1 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 20.1/20.1 MB 284.6 kB/s eta 0:00:00
+Collecting mido<2,>=1.3 (from -r agent/gpt_music_pipeline/requirements.txt (line 3))
+  Downloading https://mirrors.aliyun.com/pypi/packages/fd/28/45deb15c11859d2f10702b32e71de9328a9fa494f989626916db39a9617f/mido-1.3.3-py3-none-any.whl (54 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 54.6/54.6 kB 1.6 MB/s eta 0:00:00
+Collecting pytest<10,>=8 (from -r agent/requirements-dev.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl (411 kB)
+Collecting ruff<1,>=0.12 (from -r agent/requirements-dev.txt (line 3))
+  Using cached https://mirrors.aliyun.com/pypi/packages/7f/91/9dba1e7cc912be9b9936688a48a49856bf3d5122a1f8120484c91eb8920a/ruff-0.17.7-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (10.7 MB)
+Collecting charset_normalizer<4,>=2 (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Downloading https://mirrors.aliyun.com/pypi/packages/67/92/6db11254f4009dd980e17473a0ee4a4b54945df4d8346af4bef8999ab85a/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (257 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 257.1/257.1 kB 403.2 kB/s eta 0:00:00
+Collecting idna<4,>=2.5 (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Using cached https://mirrors.aliyun.com/pypi/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl (70 kB)
+Collecting urllib3<3,>=1.26 (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Downloading https://mirrors.aliyun.com/pypi/packages/2a/6c/4df62db7d535c9b55abf7dfc92f86f15234eb82f7f45ce9ffc2be9f70743/urllib3-2.8.1-py3-none-any.whl (137 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 137.4/137.4 kB 504.9 kB/s eta 0:00:00
+Collecting certifi>=2023.5.7 (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Using cached https://mirrors.aliyun.com/pypi/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl (127 kB)
+Collecting chardet (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/28/af/8cf3a99fe518abbc314f873cc5aeaa412b4817c927b643cbe3fcf8b30122/chardet-7.7.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (1.7 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.7/1.7 MB 303.4 kB/s eta 0:00:00
+Collecting joblib (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl (306 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 306.1/306.1 kB 367.7 kB/s eta 0:00:00
+Collecting jsonpickle (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/c9/25/7fc775e2c25d5484a1333bb2d3d59adf024438dee1ff416675293fb6ea75/jsonpickle-4.1.4-py3-none-any.whl (47 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 47.8/47.8 kB 5.9 MB/s eta 0:00:00
+Collecting matplotlib (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/b8/90/2b3fd67ee273163faeda6d514be70b5596eaa0fd77b60ffc294ad0b34f5f/matplotlib-3.11.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (9.9 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 9.9/9.9 MB 298.0 kB/s eta 0:00:00
+Collecting more-itertools (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/5d/57/3c4b1c6f2e0cc29ba023802458ea3d2a996f87085559e4a5f2192d549532/more_itertools-11.2.1-py3-none-any.whl (74 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 74.4/74.4 kB 11.4 MB/s eta 0:00:00
+Collecting numpy>=1.26.4 (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/99/61/522b973ba38987b22a4a71beaed2ea6ac9fd4f687baaa2bc9a45100625e0/numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (15.7 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 15.7/15.7 MB 280.4 kB/s eta 0:00:00
+Collecting webcolors>=1.5 (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/e2/cc/e097523dd85c9cf5d354f78310927f1656c422bd7b2613b2db3e3f9a0f2c/webcolors-25.10.0-py3-none-any.whl (14 kB)
+Collecting packaging (from mido<2,>=1.3->-r agent/gpt_music_pipeline/requirements.txt (line 3))
+  Downloading https://mirrors.aliyun.com/pypi/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl (140 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 140.0/140.0 kB 526.2 kB/s eta 0:00:00
+Collecting iniconfig>=2 (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+Collecting pluggy<2,>=1.6 (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl (27 kB)
+Collecting pygments>=2.15 (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl (1.3 MB)
+Collecting cloudpickle>=3.0 (from joblib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/a4/42/3b121b42b114919ffc6195a81c1c7065a465f62f46477fbdb87a07699e51/cloudpickle-3.1.3-py3-none-any.whl (22 kB)
+Collecting contourpy>=1.0.1 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/78/f9/b6831508960d559581c448532ba4df312217072975486dbf2b24fcc5b76f/contourpy-1.4.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (383 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 383.2/383.2 kB 356.9 kB/s eta 0:00:00
+Collecting cycler>=0.10 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/e7/05/c19819d5e3d95294a6f5947fb9b9629efb316b96de511b418c53d245aae6/cycler-0.12.1-py3-none-any.whl (8.3 kB)
+Collecting fonttools>=4.28.2 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/ba/5e/f81d7eb69048a5216b28b32f24c85f4ec6d3502cef7e2ebcb968b6a8e1fb/fonttools-4.69.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (6.7 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 6.7/6.7 MB 275.3 kB/s eta 0:00:00
+Collecting kiwisolver>=1.3.1 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/fc/f4/dadfec469313c7f428efa7e84b4aba9732f813c13ea7131a24b7b008ef57/kiwisolver-1.5.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (1.5 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.5/1.5 MB 278.6 kB/s eta 0:00:00
+Collecting pillow>=9 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (7.1 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 7.1/7.1 MB 287.3 kB/s eta 0:00:00
+Collecting pyparsing>=3 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/ec/8b/ce4d6756098c77d74e9a6d7c9c3f705d72c66f9e05f4af7a0305c6a2dbb3/pyparsing-3.3.4-py3-none-any.whl (124 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 124.8/124.8 kB 556.2 kB/s eta 0:00:00
+Collecting python-dateutil>=2.7 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/2f/a9/52b89563d154433d79b51ed1eb4842bf7334cb2696891a7fe135618853d7/python_dateutil-4.0.0-py3-none-any.whl (92 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 92.9/92.9 kB 116.0 kB/s eta 0:00:00
+Collecting tzdata (from python-dateutil>=2.7->matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl (348 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 348.2/348.2 kB 379.7 kB/s eta 0:00:00
+Installing collected packages: webcolors, urllib3, tzdata, ruff, pyparsing, pygments, pluggy, pillow, packaging, numpy, more-itertools, kiwisolver, jsonpickle, iniconfig, idna, fonttools, cycler, cloudpickle, charset_normalizer, chardet, certifi, requests, python-dateutil, pytest, mido, joblib, contourpy, matplotlib, music21
+Successfully installed certifi-2026.11.20 chardet-7.7.0 charset_normalizer-3.5.3 cloudpickle-3.1.3 contourpy-1.4.0 cycler-0.12.1 fonttools-4.69.1 idna-3.22 iniconfig-2.3.1 joblib-1.6.0 jsonpickle-4.1.4 kiwisolver-1.5.1 matplotlib-3.11.2 mido-1.3.3 more-itertools-11.2.1 music21-10.5.2 numpy-2.5.5 packaging-26.4 pillow-13.0.0 pluggy-1.7.0 pygments-2.21.0 pyparsing-3.3.4 pytest-9.2.0 python-dateutil-4.0.0 requests-2.34.2 ruff-0.17.7 tzdata-2026.6 urllib3-2.8.1 webcolors-25.10.0
 exit_code=0
 
 ===== CI / python / pytest =====
@@ -83,7 +120,7 @@ music_composer_agent/tests/test_cli_help.py .......                      [ 98%]
 music_composer_agent/tests/test_practice_excerpt_cli.py ..               [ 98%]
 music_composer_agent/transpose/tests/test_transpose.py ...               [100%]
 
-============================= 288 passed in 33.98s =============================
+============================= 288 passed in 15.80s =============================
 exit_code=0
 
 ===== CI / python / ruff =====
@@ -104,13 +141,17 @@ $ mvn test
 [[1;34mINFO[m] Copying 1 resource from src/main/resources to target/classes
 [[1;34mINFO[m] 
 [[1;34mINFO[m] [1m--- [0;32mmaven-compiler-plugin:3.13.0:compile[m [1m(default-compile)[m @ [36mmusic-platform[0;1m ---[m
-[[1;34mINFO[m] Nothing to compile - all classes are up to date.
+[[1;34mINFO[m] Recompiling the module because of [1mchanged source code[m.
+[[1;34mINFO[m] Compiling 23 source files with javac [debug parameters release 17] to target/classes
+[[1;34mINFO[m] /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/backend/src/main/java/com/musicplatform/service/FileService.java: Some input files use unchecked or unsafe operations.
+[[1;34mINFO[m] /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/backend/src/main/java/com/musicplatform/service/FileService.java: Recompile with -Xlint:unchecked for details.
 [[1;34mINFO[m] 
 [[1;34mINFO[m] [1m--- [0;32mmaven-resources-plugin:3.3.1:testResources[m [1m(default-testResources)[m @ [36mmusic-platform[0;1m ---[m
 [[1;34mINFO[m] skip non existing resourceDirectory /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/backend/src/test/resources
 [[1;34mINFO[m] 
 [[1;34mINFO[m] [1m--- [0;32mmaven-compiler-plugin:3.13.0:testCompile[m [1m(default-testCompile)[m @ [36mmusic-platform[0;1m ---[m
-[[1;34mINFO[m] Nothing to compile - all classes are up to date.
+[[1;34mINFO[m] Recompiling the module because of [1mchanged dependency[m.
+[[1;34mINFO[m] Compiling 1 source file with javac [debug parameters release 17] to target/test-classes
 [[1;34mINFO[m] 
 [[1;34mINFO[m] [1m--- [0;32mmaven-surefire-plugin:3.2.5:test[m [1m(default-test)[m @ [36mmusic-platform[0;1m ---[m
 [[1;34mINFO[m] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
@@ -120,14 +161,14 @@ $ mvn test
 [[1;34mINFO[m] -------------------------------------------------------
 [[1;34mINFO[m] Running com.musicplatform.controller.[1mHealthControllerTest[m
 OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
-05:49:02.648 [main] INFO org.hibernate.validator.internal.util.Version -- HV000001: Hibernate Validator 8.0.1.Final
-05:49:08.849 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
-05:49:08.851 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
-05:49:08.922 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 14 ms
-05:49:11.657 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
-05:49:11.726 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
-05:49:11.727 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 1 ms
-[[1;34mINFO[m] [1;32mTests run: [0;1;32m2[m, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.70 s -- in com.musicplatform.controller.[1mHealthControllerTest[m
+06:51:53.911 [main] INFO org.hibernate.validator.internal.util.Version -- HV000001: Hibernate Validator 8.0.1.Final
+06:51:55.902 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+06:51:55.903 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+06:51:55.908 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 3 ms
+06:51:56.704 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+06:51:56.704 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+06:51:56.704 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 0 ms
+[[1;34mINFO[m] [1;32mTests run: [0;1;32m2[m, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.728 s -- in com.musicplatform.controller.[1mHealthControllerTest[m
 [[1;34mINFO[m] 
 [[1;34mINFO[m] Results:
 [[1;34mINFO[m] 
@@ -136,15 +177,15 @@ OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader clas
 [[1;34mINFO[m] [1m------------------------------------------------------------------------[m
 [[1;34mINFO[m] [1;32mBUILD SUCCESS[m
 [[1;34mINFO[m] [1m------------------------------------------------------------------------[m
-[[1;34mINFO[m] Total time:  51.588 s
-[[1;34mINFO[m] Finished at: 2026-12-19T05:49:12Z
+[[1;34mINFO[m] Total time:  29.353 s
+[[1;34mINFO[m] Finished at: 2026-12-19T06:51:56Z
 [[1;34mINFO[m] [1m------------------------------------------------------------------------[m
 exit_code=0
 
 ===== CI / frontend / npm ci =====
 $ npm ci
 
-added 194 packages, and audited 195 packages in 1m
+added 194 packages, and audited 195 packages in 26s
 
 42 packages are looking for funding
   run `npm fund` for details
@@ -160,10 +201,10 @@ exit_code=0
 ===== CI / frontend / playwright install =====
 $ npx playwright install --with-deps chromium
 Installing dependencies...
-Hit:1 http://security.ubuntu.com/ubuntu noble-security InRelease
-Hit:2 http://archive.ubuntu.com/ubuntu noble InRelease
-Hit:3 http://archive.ubuntu.com/ubuntu noble-updates InRelease
-Hit:4 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Hit:1 http://archive.ubuntu.com/ubuntu noble InRelease
+Hit:2 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:3 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Hit:4 http://security.ubuntu.com/ubuntu noble-security InRelease
 Hit:5 https://deb.nodesource.com/node_22.x nodistro InRelease
 Reading package lists...
 Reading package lists...
@@ -283,63 +324,13 @@ $ npm test
 
  RUN  v4.1.10 /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/frontend
 
-stderr | src/test/backingTracks/BackingTrackPage.test.tsx > backing track > advances the visible bar cursor and lets each part be muted
-An update to BackingTrackPage inside a test was not wrapped in act(...).
 
-When testing, code that causes React state updates should be wrapped into act(...):
+ Test Files  43 passed (43)
+      Tests  308 passed (308)
+   Start at  06:52:43
+   Duration  91.61s (transform 6.81s, setup 18.72s, import 16.51s, tests 37.31s, environment 80.95s)
 
-act(() => {
-  /* fire events that update state */
-});
-/* assert on the output */
-
-This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
-An update to BackingTrackPage inside a test was not wrapped in act(...).
-
-When testing, code that causes React state updates should be wrapped into act(...):
-
-act(() => {
-  /* fire events that update state */
-});
-/* assert on the output */
-
-This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
-An update to BackingTrackPage inside a test was not wrapped in act(...).
-
-When testing, code that causes React state updates should be wrapped into act(...):
-
-act(() => {
-  /* fire events that update state */
-});
-/* assert on the output */
-
-This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
-
- ❯ src/test/backingTracks/BackingTrackPage.test.tsx (4 tests | 1 failed) 13592ms
-     × advances the visible bar cursor and lets each part be muted 11626ms
-
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
-
- FAIL  src/test/backingTracks/BackingTrackPage.test.tsx > backing track > advances the visible bar cursor and lets each part be muted
-Error: Test timed out in 10000ms.
-If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
- ❯ src/test/backingTracks/BackingTrackPage.test.tsx:41:3
-     39|   })
-     40|
-     41|   it('advances the visible bar cursor and lets each part be muted', as…
-       |   ^
-     42|     vi.useFakeTimers()
-     43|     render(<BackingTrackPage />)
-
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
-
-
- Test Files  1 failed | 42 passed (43)
-      Tests  1 failed | 307 passed (308)
-   Start at  05:51:07
-   Duration  337.22s (transform 28.37s, setup 72.29s, import 69.50s, tests 132.46s, environment 306.75s)
-
-exit_code=1
+exit_code=0
 
 ===== CI / frontend / build default =====
 $ npm run build
@@ -356,16 +347,16 @@ dist/assets/index-CAhton4C.js   383.72 kB
 dist/assets/index-BHNrtR03.css   87.28 kB │ gzip:  14.05 kB
 dist/assets/index-CUDJJMoK.js   770.81 kB │ gzip: 233.06 kB
 
+✓ built in 4.64s
 [plugin builtin:vite-reporter] 
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
-✓ built in 12.99s
 exit_code=0
 
 ===== CI / frontend / build workstation =====
-$ VITE_DEFAULT_WORKSTATION=true npm run build
+$ env VITE_DEFAULT_WORKSTATION=true npm run build
 
 > frontend@0.0.0 build
 > tsc -b && vite build
@@ -379,12 +370,12 @@ dist/assets/index-CAhton4C.js   383.72 kB
 dist/assets/index-BHNrtR03.css   87.28 kB │ gzip:  14.05 kB
 dist/assets/index-CUDJJMoK.js   770.81 kB │ gzip: 233.06 kB
 
+✓ built in 4.12s
 [plugin builtin:vite-reporter] 
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
-✓ built in 16.47s
 exit_code=0
 
 ===== CI / frontend / e2e song markers =====
@@ -393,10 +384,121 @@ $ npm run test:e2e -- e2e/song-section-markers.spec.mjs
 > frontend@0.0.0 test:e2e
 > playwright test e2e/song-section-markers.spec.mjs
 
-[WebServer] (node:2854940) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (node:3064261) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 [WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
 
 Running 2 tests using 1 worker
 
-(node:2855198) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(node:3064395) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/song-section-markers.spec.mjs:8:1 › adds, edits, saves, restores, and exports a song section marker (15.7s)
+  ✓  2 e2e/song-section-markers.spec.mjs:73:1 › shows a message and does not download MIDI for an empty song section (7.5s)
+
+  2 passed (29.4s)
+exit_code=0
+
+===== CI / frontend / smoke song section markers =====
+$ python scripts/smoke_song_section_markers.py
+段落标记烟测通过：添加、重命名、保存、删除、重开恢复及小节/拍位导出均通过。
+烟测产物：/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/ssm-dxljb8dx
+exit_code=0
+
+===== CI / frontend / smoke section loop playback =====
+$ python scripts/smoke_section_loop_playback.py
+小节循环播放烟测失败；日志、截图与 trace 保留在：/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/section-loop-playback-smoke-ijjo6p_q
+Traceback (most recent call last):
+  File "/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/scripts/smoke_section_loop_playback.py", line 242, in <module>
+    main()
+  File "/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/scripts/smoke_section_loop_playback.py", line 230, in main
+    run_browser(temporary, environment, fixture)
+  File "/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/scripts/smoke_section_loop_playback.py", line 202, in run_browser
+    raise subprocess.CalledProcessError(returncode, browser.args)
+subprocess.CalledProcessError: Command '['node', '/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/section-loop-playback-smoke-ijjo6p_q/browser-driver.mjs', '/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/section-loop-playback-smoke-ijjo6p_q/browser-config.json']' returned non-zero exit status 1.
+exit_code=1
+
+===== CI / frontend / smoke section MIDI export =====
+$ python scripts/smoke_section_midi_export.py
+段落试听与 MIDI 导出烟测通过：真实工作站载入标记作品；预览启动音频；MIDI 拍数、所有轨道音符、起止边界裁切、速度与拍号校验通过；作品导出前后不变。
+烟测产物：/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/section-export-smoke-gjowafth
+exit_code=0
+
+===== CI / frontend / smoke section arrangement =====
+$ python scripts/smoke_section_arrangement.py
+Section arrangement browser smoke and independent MIDI verification passed.
+Retained artifacts: /data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/section-arrangement-smoke-1gaxhihw
+exit_code=0
+
+===== CI / frontend / smoke section transpose =====
+$ python scripts/smoke_section_transpose.py
+段落移调烟测通过：真实试听与移调候选、确认前后源作不变、另存版本重开恢复，以及源作和移调版的全曲／选段 MIDI 校验均完成。
+烟测产物：/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/section-transpose-smoke-z473k0w9
+exit_code=0
+
+===== CI / frontend / smoke rhythm variants =====
+$ python scripts/smoke_rhythm_variants.py
+节奏变奏烟测通过：摇摆和简化候选均试听、应用并验证音高保留；撤销、命名草稿重开及 MIDI 导出校验通过。
+烟测产物：/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/rhythm-variants-smoke-vq6m0g56
+exit_code=0
+
+===== CI / frontend / smoke MIDI export =====
+$ python scripts/smoke_midi_export.py
+MIDI 导出烟测通过：真实顶栏导出、B/A/C/A 编排、逐音符与空状态校验通过；临时文件已清理。
+{
+  "ordinary": {
+    "file": "ordinary.mid",
+    "tracks": 5,
+    "notes": 16,
+    "end_tick": 8640,
+    "tempo_bpm": 96,
+    "time_signature": "6/8",
+    "division": 480
+  },
+  "arrangement": {
+    "file": "arrangement.mid",
+    "tracks": 5,
+    "notes": 22,
+    "end_tick": 7200,
+    "tempo_bpm": 96,
+    "time_signature": "6/8",
+    "division": 480
+  },
+  "browser": {
+    "console_errors": [],
+    "page_errors": [],
+    "server_errors": [],
+    "downloads": [
+      "MIDI-export-smoke.mid",
+      "MIDI-export-smoke.mid"
+    ],
+    "arrangement": [
+      "副歌段落实例 1",
+      "主歌段落实例 2",
+      "尾声段落实例 3",
+      "主歌段落实例 4"
+    ],
+    "silent_arrangement": "Chinese error; no download",
+    "empty_tracks": "Chinese error; no download",
+    "zero_track_score": "Import rejects zero tracks; zero-track export state is unreachable through UI",
+    "result": "passed"
+  }
+}
+exit_code=0
+
+===== CI / frontend / smoke MIDI section export =====
+$ python scripts/smoke_midi_section_export.py
+MIDI 小节导出烟测通过：真实 Chromium 导入 Lead 单轨并导出第 2–3 小节。
+标准库 MIDI 解析器确认轨道选择、音符裁切边界、速度和拍号。
+烟测证据目录：/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/midi-section-export-p80qfpst
+exit_code=0
+
+===== CI / frontend / smoke selected track accompaniment =====
+$ python scripts/smoke_selected_track_accompaniment.py
+原始轨道下载烟测通过：真实 Chromium 上传四轨 MIDI，验证清空禁用、伴奏与鼓多选、旋律单轨下载及移调导出回归。
+标准库 MIDI 解析器确认轨道音符、全局速度／拍号变化和源文件 SHA256 未变。
+烟测证据目录：/data/factory-tmp/auto-20280203-music-build-pytest-ci-recovery/selected-track-accompaniment-5j62o0ux
+exit_code=0
+
+===== CI / pages =====
+not-run=GitHub Pages deployment action requires Actions runner
+
+All local workflow commands recorded.

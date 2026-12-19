@@ -1,0 +1,2 @@
+Music CI recovery smoke passed: clean npm install and production build; practice-tempo exports at 50%, 100%, and 125% retained note/event data and the source MIDI.
+Smoke artifacts: /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/evidence/ci-music-build-pytest-recovery/reproduction/music-ci-recovery-awcezrtg
