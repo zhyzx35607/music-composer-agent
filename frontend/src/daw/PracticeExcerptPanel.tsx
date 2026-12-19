@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Download, Headphones } from 'lucide-react'
-import { buildPracticeExcerpt } from './practiceExcerpt'
+import { buildPracticeExcerpt, practiceExcerptHasNotes } from './practiceExcerpt'
 import { MAX_BEATS, measureBeats, type Score } from './score'
 
 interface Props {
@@ -47,11 +47,12 @@ export default function PracticeExcerptPanel({ score, onPreview, onExport }: Pro
   const validRepeats = repeats >= 1 && repeats <= 64
   const validRests = rests >= 0 && rests <= 32
   const validLengthInputs = validRange && validRepeats && validRests
+  const hasNotesInRange = validRange && practiceExcerptHasNotes(score, start, end, trackIndexes)
   const selectedBars = validRange ? end - start + 1 : 0
   const practiceBars = validLengthInputs ? selectedBars * repeats + rests * (repeats - 1) : 0
   const practiceBeats = practiceBars * measureBeats(score.time_signature)
   const withinLengthLimit = practiceBeats <= MAX_BEATS
-  const canGenerate = validLengthInputs && withinLengthLimit && trackIndexes.length > 0
+  const canGenerate = validLengthInputs && withinLengthLimit && trackIndexes.length > 0 && hasNotesInRange
   const practiceSeconds = practiceBars * measureBeats(score.time_signature) * 60 / score.tempo_bpm
 
   const changeNumber = (setter: (value: string) => void) => (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -127,6 +128,7 @@ export default function PracticeExcerptPanel({ score, onPreview, onExport }: Pro
     </div>
     {!trackIndexes.length && <p className="mt-2 text-xs text-amber-700">请至少选择一条有音符的轨道。</p>}
     {!validRange && <p role="alert" className="mt-2 text-xs text-amber-700">请输入作品范围内的有效小节。</p>}
+    {validRange && trackIndexes.length > 0 && !hasNotesInRange && <p role="alert" className="mt-2 text-xs text-amber-700">所选轨道在该范围内没有音符，请调整范围或轨道。</p>}
     {!validRepeats && <p role="alert" className="mt-2 text-xs text-amber-700">重复次数须为 1–64。</p>}
     {!validRests && <p role="alert" className="mt-2 text-xs text-amber-700">间隔小节须为 0–32。</p>}
     {validLengthInputs && !withinLengthLimit && <p role="alert" className="mt-2 text-xs text-amber-700">练习总长度超过编辑器上限（{MAX_BEATS} 拍），请减少重复次数、间隔或选段。</p>}

@@ -237,16 +237,14 @@ def _make_track_events(
 
     state = _initial_channel_state(source_track, start)
     track_meta = _initial_track_meta(source_track, start)
-    # Store iteration and source order separately so note-offs at one phrase's
-    # endpoint are written before the next phrase's tick-zero note-ons.
-    scheduled: list[tuple[int, int, int, int, Event]] = []
+    scheduled: list[tuple[int, int, int, Event]] = []
     for repeat_index in range(repeats):
         offset = repeat_index * step_length
         for event in state:
-            scheduled.append((offset, repeat_index, event.tick, event.order, replace(event, tick=offset)))
+            scheduled.append((offset, repeat_index, event.order, replace(event, tick=offset)))
         if repeat_index == 0:
             for event in track_meta:
-                scheduled.append((offset, repeat_index, event.tick, event.order, replace(event, tick=offset)))
+                scheduled.append((offset, repeat_index, event.order, replace(event, tick=offset)))
 
         for index, event in enumerate(source_track.events):
             if event.kind == "meta" and event.meta_type == 0x2F:
@@ -256,18 +254,17 @@ def _make_track_events(
             if _is_note_event(event):
                 for note_order, clipped in note_events.get(index, ()):
                     scheduled.append((
-                        offset,
+                        offset + clipped.tick,
                         repeat_index,
-                        clipped.tick,
                         event.order * 2 + note_order,
                         replace(clipped, tick=offset + clipped.tick),
                     ))
                 continue
             if start <= event.tick < end:
                 clipped = replace(event, tick=offset + event.tick - start)
-                scheduled.append((offset, repeat_index, event.tick - start, event.order, clipped))
-    scheduled.sort(key=lambda item: (item[0] + item[2], item[1], item[3]))
-    output = [replace(item[4], order=index) for index, item in enumerate(scheduled)]
+                scheduled.append((clipped.tick, repeat_index, event.order, clipped))
+    scheduled.sort(key=lambda item: item[:3])
+    output = [replace(item[3], order=index) for index, item in enumerate(scheduled)]
     return Track(output)
 
 

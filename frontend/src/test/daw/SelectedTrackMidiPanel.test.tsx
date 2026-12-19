@@ -27,18 +27,23 @@ function midiTracks(tracks = [melody, accompaniment, drums]) {
 function renderPanel(tracks: SelectedTrackMidiTrack[] = midiTracks()) {
   const onSelectionChange = vi.fn()
   const onDownload = vi.fn()
+  const onMeasureRangeChange = vi.fn()
+  const onExcerptDownload = vi.fn()
   const onTempoRatioChange = vi.fn()
   const onPracticeDownload = vi.fn()
   function SelectionHarness() {
     const [selectedTrackIndexes, setSelectedTrackIndexes] = useState(
       () => tracks.filter(track => !track.isConductor).map(track => track.index),
     )
+    const [measureRange, setMeasureRange] = useState({ start: 1, end: 1 })
     return <SelectedTrackMidiPanel fileName="夏夜合奏.mid" tracks={tracks} selectedTrackIndexes={selectedTrackIndexes}
       onSelectionChange={indexes => { onSelectionChange(indexes); setSelectedTrackIndexes(indexes) }}
-      onDownload={onDownload} onTempoRatioChange={onTempoRatioChange} onPracticeDownload={onPracticeDownload} />
+      onDownload={onDownload} measureCount={8} startMeasure={measureRange.start} endMeasure={measureRange.end}
+      onMeasureRangeChange={(start, end) => { onMeasureRangeChange(start, end); setMeasureRange({ start, end }) }}
+      onExcerptDownload={onExcerptDownload} onTempoRatioChange={onTempoRatioChange} onPracticeDownload={onPracticeDownload} />
   }
   render(<SelectionHarness />)
-  return { onSelectionChange, onDownload, onTempoRatioChange, onPracticeDownload }
+  return { onSelectionChange, onDownload, onMeasureRangeChange, onExcerptDownload, onTempoRatioChange, onPracticeDownload }
 }
 
 describe('原始 MIDI 声部选择面板', () => {
@@ -59,6 +64,44 @@ describe('原始 MIDI 声部选择面板', () => {
     expect(screen.getByTestId('selected-track-midi-conductors')).toHaveTextContent('原轨 1「速度与拍号」')
     expect(screen.getByTestId('selected-track-midi-conductors')).toHaveTextContent('原始速度、拍号及控制信息一并保留')
     expect(screen.getByText(/下载只筛选上传文件，不包含工作站中的移调、量化或其他编辑/)).toBeInTheDocument()
+    expect(screen.getByTestId('midi-section-preview')).toHaveTextContent('第 1–1 小节（首尾均包含，共 1 小节）')
+    expect(screen.getByTestId('midi-section-download')).toBeEnabled()
+  })
+
+  it('可设置闭区间、显示总小节数并触发片段下载回调', () => {
+    const callbacks = renderPanel()
+
+    fireEvent.change(screen.getByTestId('midi-section-start'), { target: { value: '2' } })
+    fireEvent.change(screen.getByTestId('midi-section-end'), { target: { value: '4' } })
+
+    expect(callbacks.onMeasureRangeChange).toHaveBeenLastCalledWith(2, 4)
+    expect(screen.getByTestId('midi-section-preview')).toHaveTextContent('第 2–4 小节（首尾均包含，共 3 小节）')
+    fireEvent.click(screen.getByTestId('midi-section-download'))
+    expect(callbacks.onExcerptDownload).toHaveBeenCalledTimes(1)
+  })
+
+  it('空值、越界和逆序范围显示简中错误并禁用片段下载', () => {
+    const callbacks = renderPanel()
+    const startInput = screen.getByTestId('midi-section-start')
+    const endInput = screen.getByTestId('midi-section-end')
+    const download = screen.getByTestId('midi-section-download')
+
+    fireEvent.change(startInput, { target: { value: '' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('请输入起始小节')
+    expect(download).toBeDisabled()
+    fireEvent.click(download)
+    expect(callbacks.onExcerptDownload).not.toHaveBeenCalled()
+    expect(callbacks.onMeasureRangeChange).not.toHaveBeenCalled()
+
+    fireEvent.change(startInput, { target: { value: '1' } })
+    fireEvent.change(endInput, { target: { value: '9' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('结束小节须在 1 至 8 之间')
+    expect(download).toBeDisabled()
+
+    fireEvent.change(startInput, { target: { value: '4' } })
+    fireEvent.change(endInput, { target: { value: '3' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('结束小节不能早于起始小节')
+    expect(download).toBeDisabled()
   })
 
   it('取消主旋律后仍保留伴奏和鼓，并只触发下载回调', () => {
