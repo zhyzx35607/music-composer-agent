@@ -1,0 +1,22 @@
+job=CI / python
+commit=769433b8cbff25264d1ae35e0ac7bd7e68543643
+runner=local Linux amd64; isolated Python venv as setup-python analogue
+python=Python 3.12.3
+
+$ python -m pip install -r agent/requirements-dev.txt
+WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x7ba7604fa5d0>: Failed to establish a new connection: [Errno 111] Connection refused')': /simple/requests/
+WARNING: Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x7ba7607f9c40>: Failed to establish a new connection: [Errno 111] Connection refused')': /simple/requests/
+WARNING: Retrying (Retry(total=2, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x7ba7604fafc0>: Failed to establish a new connection: [Errno 111] Connection refused')': /simple/requests/
+WARNING: Retrying (Retry(total=1, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x7ba7604fb1d0>: Failed to establish a new connection: [Errno 111] Connection refused')': /simple/requests/
+WARNING: Retrying (Retry(total=0, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x7ba7604fb3e0>: Failed to establish a new connection: [Errno 111] Connection refused')': /simple/requests/
+ERROR: Could not find a version that satisfies the requirement requests<3,>=2.31 (from versions: none)
+ERROR: No matching distribution found for requests<3,>=2.31
+exit_code=1
+
+$ python -m pytest agent music_composer_agent
+/tmp/music-ci-recovery-r2-20261219/python312/bin/python: No module named pytest
+exit_code=1
+
+$ ruff check agent music_composer_agent
+All checks passed!
+exit_code=0

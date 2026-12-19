@@ -1,0 +1,19 @@
+python / pip install	1
+python / pytest	0
+python / ruff	0
+java / mvn test	0
+frontend / npm ci	0
+frontend / playwright install	0
+frontend / npm test	0
+frontend / npm run build	0
+frontend / VITE_DEFAULT_WORKSTATION npm run build	0
+frontend / e2e markers	0
+frontend smoke / song markers	0
+frontend smoke / section loop	1
+frontend smoke / section MIDI export	0
+frontend smoke / section arrangement	0
+frontend smoke / section transpose	0
+frontend smoke / rhythm variants	0
+frontend smoke / MIDI export	0
+frontend smoke / MIDI section export	0
+frontend smoke / selected track accompaniment	0

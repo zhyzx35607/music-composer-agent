@@ -1,0 +1,16 @@
+command: npm test
+working_directory=/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/frontend
+
+
+> frontend@0.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/frontend
+
+
+ Test Files  43 passed (43)
+      Tests  308 passed (308)
+   Start at  04:47:51
+   Duration  154.63s (transform 14.70s, setup 30.80s, import 32.67s, tests 61.50s, environment 139.70s)
+

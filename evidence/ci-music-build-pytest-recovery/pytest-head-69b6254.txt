@@ -1,0 +1,47 @@
+$ python -m pytest agent music_composer_agent
+commit=69b625447da3a0067b9e801ab09f47d0768de130
+python=3.12.3 pytest=9.2.0
+/usr/local/lib/python3.12/dist-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery
+configfile: pyproject.toml
+plugins: anyio-4.16.0, asyncio-1.5.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 288 items
+
+agent/gpt_music_pipeline/tests/test_revision_plan.py ........            [  2%]
+agent/tests/test_melody_variations.py .                                  [  3%]
+agent/tests/test_music_engine.py ....................................... [ 16%]
+........................................................................ [ 41%]
+........................................................................ [ 66%]
+.................................                                        [ 78%]
+music_composer_agent/accompaniment/tests/test_accompaniment.py ....      [ 79%]
+music_composer_agent/audio_export/tests/test_audio_export_smoke.py ..    [ 80%]
+music_composer_agent/audio_preview_export/tests/test_smoke.py ..         [ 80%]
+music_composer_agent/chord_accompaniment/tests/test_chord_accompaniment.py . [ 81%]
+.....                                                                    [ 82%]
+music_composer_agent/chord_suggestions/tests/test_chord_suggestions.py . [ 83%]
+                                                                         [ 83%]
+music_composer_agent/chord_suggestions/tests/test_chord_suggestions_core.py . [ 83%]
+..                                                                       [ 84%]
+music_composer_agent/drum_accompaniment/tests/test_drum_accompaniment.py . [ 84%]
+..                                                                       [ 85%]
+music_composer_agent/lead_sheet_export/tests/test_exports.py ..          [ 86%]
+music_composer_agent/midi_import/tests/test_midi_import.py ..            [ 86%]
+music_composer_agent/numbered_score/tests/test_export.py ........        [ 89%]
+music_composer_agent/piano_roll/tests/test_roundtrip.py ..               [ 90%]
+music_composer_agent/practice_excerpt/tests/test_core.py .               [ 90%]
+music_composer_agent/range_transpose/tests/test_range_transpose.py ....  [ 92%]
+music_composer_agent/rhythm_patterns/tests/test_core.py .........        [ 95%]
+music_composer_agent/tap_rhythm/tests/test_core.py ..                    [ 95%]
+music_composer_agent/tests/test_cli_help.py .......                      [ 98%]
+music_composer_agent/tests/test_practice_excerpt_cli.py ..               [ 98%]
+music_composer_agent/transpose/tests/test_transpose.py ...               [100%]
+
+======================== 288 passed in 74.48s (0:01:14) ========================
+
+exit_code=0

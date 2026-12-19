@@ -1,0 +1,122 @@
+{
+  "result": "passed",
+  "frontend_install": "npm ci",
+  "frontend_builds": [
+    "npm run build",
+    "VITE_DEFAULT_WORKSTATION=true npm run build"
+  ],
+  "entry": "built Vite preview / real Chromium /#/workstation",
+  "fixture": "generated format-1 MIDI with conductor, piano, and bass tracks",
+  "source_sha256": "db52db3ff105bb917a7207169fe10a6dac92ff1c6c22ea87641ba2ea825ae54f",
+  "source_unchanged": true,
+  "ui": {
+    "console_errors": [],
+    "page_errors": [],
+    "server_errors": [],
+    "import_completed": true,
+    "tempo_ratios": [
+      50,
+      100,
+      125
+    ],
+    "downloads": [
+      {
+        "percent": 50,
+        "filename": "tempo-map-fixture-练习-0_5x.mid",
+        "artifact": "practice-50-percent.mid"
+      },
+      {
+        "percent": 100,
+        "filename": "tempo-map-fixture-练习-1x.mid",
+        "artifact": "practice-100-percent.mid"
+      },
+      {
+        "percent": 125,
+        "filename": "tempo-map-fixture-练习-1_25x.mid",
+        "artifact": "practice-125-percent-with-bass-filtered.mid"
+      }
+    ],
+    "screenshots": [
+      "imported-midi.png",
+      "practice-50-percent.png",
+      "practice-100-percent.png",
+      "practice-125-percent.png"
+    ],
+    "deselected_music_track_before_practice_export": true,
+    "result": "passed"
+  },
+  "independent_midi_checks": [
+    {
+      "file": "practice-50-percent.mid",
+      "percent": 50,
+      "tempo_events": [
+        [
+          0,
+          0,
+          1000000
+        ],
+        [
+          0,
+          960,
+          1200000
+        ]
+      ],
+      "notes_per_track": [
+        0,
+        2,
+        2
+      ],
+      "event_order_and_all_non_tempo_event_data_verified": true,
+      "note_pitch_start_duration_velocity_verified": true,
+      "source_bytes_preserved_at_100_percent": true
+    },
+    {
+      "file": "practice-100-percent.mid",
+      "percent": 100,
+      "tempo_events": [
+        [
+          0,
+          0,
+          500000
+        ],
+        [
+          0,
+          960,
+          600000
+        ]
+      ],
+      "notes_per_track": [
+        0,
+        2,
+        2
+      ],
+      "event_order_and_all_non_tempo_event_data_verified": true,
+      "note_pitch_start_duration_velocity_verified": true,
+      "source_bytes_preserved_at_100_percent": true
+    },
+    {
+      "file": "practice-125-percent-with-bass-filtered.mid",
+      "percent": 125,
+      "tempo_events": [
+        [
+          0,
+          0,
+          400000
+        ],
+        [
+          0,
+          960,
+          480000
+        ]
+      ],
+      "notes_per_track": [
+        0,
+        2,
+        2
+      ],
+      "event_order_and_all_non_tempo_event_data_verified": true,
+      "note_pitch_start_duration_velocity_verified": true,
+      "source_bytes_preserved_at_100_percent": true
+    }
+  ]
+}

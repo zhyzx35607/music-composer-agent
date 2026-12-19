@@ -1,0 +1,3 @@
+python -m pip install -r agent/requirements-dev.txt	1
+python -m pytest agent music_composer_agent	1
+ruff check agent music_composer_agent	0

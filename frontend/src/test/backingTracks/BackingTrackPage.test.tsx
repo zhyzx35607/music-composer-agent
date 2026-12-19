@@ -39,16 +39,25 @@ describe('backing track', () => {
   })
 
   it('advances the visible bar cursor and lets each part be muted', async () => {
-    vi.useFakeTimers()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     render(<BackingTrackPage />)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Play backing track' })) })
-    expect(screen.getByTestId('current-bar')).toHaveTextContent('Bar 1 / 4')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Play backing track' }))
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(screen.getByTestId('current-bar')).toHaveTextContent('Bar 1 / 4')
+    })
     audio.beat = 4
     act(() => { vi.advanceTimersByTime(30) })
     expect(screen.getByTestId('current-bar')).toHaveTextContent('Bar 2 / 4')
     for (const part of ['bass', 'accompaniment', 'drums']) {
-      const mute = screen.getByRole('button', { name: `Mute ${part}` })
-      fireEvent.click(mute)
+      await act(async () => {
+        const mute = screen.getByRole('button', { name: `Mute ${part}` })
+        fireEvent.click(mute)
+        await Promise.resolve()
+      })
+    }
+    for (const part of ['bass', 'accompaniment', 'drums']) {
       expect(screen.getByRole('button', { name: `Unmute ${part}` })).toHaveAttribute('aria-pressed', 'true')
     }
   })

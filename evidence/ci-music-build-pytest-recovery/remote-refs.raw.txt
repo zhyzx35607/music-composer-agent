@@ -1,0 +1,4 @@
+$ git ls-remote --symref origin HEAD refs/heads/main refs/heads/ai/auto-20280203-music-build-pytest-ci-recovery
+ref: refs/heads/main	HEAD
+69b625447da3a0067b9e801ab09f47d0768de130	HEAD
+69b625447da3a0067b9e801ab09f47d0768de130	refs/heads/main
