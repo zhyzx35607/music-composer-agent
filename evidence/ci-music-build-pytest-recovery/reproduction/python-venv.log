@@ -1,0 +1,116 @@
+$ python -m pip install -r agent/requirements-dev.txt
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Collecting requests<3,>=2.31 (from -r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Using cached https://mirrors.aliyun.com/pypi/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl (73 kB)
+Collecting music21<11,>=9 (from -r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/be/a3/4948b2326e5957d54e3a754ee66d23d44126996986bb31eb47e22d06df9b/music21-10.5.2-py3-none-any.whl (20.1 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 20.1/20.1 MB 272.4 kB/s eta 0:00:00
+Collecting mido<2,>=1.3 (from -r agent/gpt_music_pipeline/requirements.txt (line 3))
+  Downloading https://mirrors.aliyun.com/pypi/packages/fd/28/45deb15c11859d2f10702b32e71de9328a9fa494f989626916db39a9617f/mido-1.3.3-py3-none-any.whl (54 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 54.6/54.6 kB 4.3 MB/s eta 0:00:00
+Collecting pytest<10,>=8 (from -r agent/requirements-dev.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/51/39/1f5d8c8877a0fa327db959c19341d4be61660de1ab6b7391f9eb805bcd67/pytest-9.2.0-py3-none-any.whl (411 kB)
+Collecting ruff<1,>=0.12 (from -r agent/requirements-dev.txt (line 3))
+  Using cached https://mirrors.aliyun.com/pypi/packages/7f/91/9dba1e7cc912be9b9936688a48a49856bf3d5122a1f8120484c91eb8920a/ruff-0.17.7-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (10.7 MB)
+Collecting charset_normalizer<4,>=2 (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Using cached https://mirrors.aliyun.com/pypi/packages/67/92/6db11254f4009dd980e17473a0ee4a4b54945df4d8346af4bef8999ab85a/charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (257 kB)
+Collecting idna<4,>=2.5 (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Using cached https://mirrors.aliyun.com/pypi/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl (70 kB)
+Collecting urllib3<3,>=1.26 (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Using cached https://mirrors.aliyun.com/pypi/packages/2a/6c/4df62db7d535c9b55abf7dfc92f86f15234eb82f7f45ce9ffc2be9f70743/urllib3-2.8.1-py3-none-any.whl (137 kB)
+Collecting certifi>=2023.5.7 (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1))
+  Using cached https://mirrors.aliyun.com/pypi/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl (127 kB)
+Collecting chardet (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/28/af/8cf3a99fe518abbc314f873cc5aeaa412b4817c927b643cbe3fcf8b30122/chardet-7.7.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (1.7 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.7/1.7 MB 274.2 kB/s eta 0:00:00
+Collecting joblib (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl (306 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 306.1/306.1 kB 361.2 kB/s eta 0:00:00
+Collecting jsonpickle (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/c9/25/7fc775e2c25d5484a1333bb2d3d59adf024438dee1ff416675293fb6ea75/jsonpickle-4.1.4-py3-none-any.whl (47 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 47.8/47.8 kB 2.9 MB/s eta 0:00:00
+Collecting matplotlib (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/b8/90/2b3fd67ee273163faeda6d514be70b5596eaa0fd77b60ffc294ad0b34f5f/matplotlib-3.11.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (9.9 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 9.9/9.9 MB 268.4 kB/s eta 0:00:00
+Collecting more-itertools (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/5d/57/3c4b1c6f2e0cc29ba023802458ea3d2a996f87085559e4a5f2192d549532/more_itertools-11.2.1-py3-none-any.whl (74 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 74.4/74.4 kB 4.9 MB/s eta 0:00:00
+Collecting numpy>=1.26.4 (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/99/61/522b973ba38987b22a4a71beaed2ea6ac9fd4f687baaa2bc9a45100625e0/numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (15.7 MB)
+Collecting webcolors>=1.5 (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/e2/cc/e097523dd85c9cf5d354f78310927f1656c422bd7b2613b2db3e3f9a0f2c/webcolors-25.10.0-py3-none-any.whl (14 kB)
+Collecting packaging (from mido<2,>=1.3->-r agent/gpt_music_pipeline/requirements.txt (line 3))
+  Using cached https://mirrors.aliyun.com/pypi/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl (140 kB)
+Collecting iniconfig>=2 (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+Collecting pluggy<2,>=1.6 (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/40/9e/2b38731e0fc536806f16490e1a12d7f0dc2a1235aa8cc07bcc75416a7daa/pluggy-1.7.0-py3-none-any.whl (27 kB)
+Collecting pygments>=2.15 (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl (1.3 MB)
+Collecting cloudpickle>=3.0 (from joblib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/a4/42/3b121b42b114919ffc6195a81c1c7065a465f62f46477fbdb87a07699e51/cloudpickle-3.1.3-py3-none-any.whl (22 kB)
+Collecting contourpy>=1.0.1 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/78/f9/b6831508960d559581c448532ba4df312217072975486dbf2b24fcc5b76f/contourpy-1.4.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (383 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 383.2/383.2 kB 280.2 kB/s eta 0:00:00
+Collecting cycler>=0.10 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/e7/05/c19819d5e3d95294a6f5947fb9b9629efb316b96de511b418c53d245aae6/cycler-0.12.1-py3-none-any.whl (8.3 kB)
+Collecting fonttools>=4.28.2 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/ba/5e/f81d7eb69048a5216b28b32f24c85f4ec6d3502cef7e2ebcb968b6a8e1fb/fonttools-4.69.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (6.7 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 6.7/6.7 MB 230.3 kB/s eta 0:00:00
+Collecting kiwisolver>=1.3.1 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/fc/f4/dadfec469313c7f428efa7e84b4aba9732f813c13ea7131a24b7b008ef57/kiwisolver-1.5.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (1.5 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.5/1.5 MB 244.1 kB/s eta 0:00:00
+Collecting pillow>=9 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Using cached https://mirrors.aliyun.com/pypi/packages/e6/99/fdf65cc539e266ab93546c261bdf98411fe165c6e4e13f9dbf597097192b/pillow-13.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (7.1 MB)
+Collecting pyparsing>=3 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/ec/8b/ce4d6756098c77d74e9a6d7c9c3f705d72c66f9e05f4af7a0305c6a2dbb3/pyparsing-3.3.4-py3-none-any.whl (124 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 124.8/124.8 kB 571.4 kB/s eta 0:00:00
+Collecting python-dateutil>=2.7 (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/2f/a9/52b89563d154433d79b51ed1eb4842bf7334cb2696891a7fe135618853d7/python_dateutil-4.0.0-py3-none-any.whl (92 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 92.9/92.9 kB 433.8 kB/s eta 0:00:00
+Collecting tzdata (from python-dateutil>=2.7->matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2))
+  Downloading https://mirrors.aliyun.com/pypi/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl (348 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 348.2/348.2 kB 342.8 kB/s eta 0:00:00
+Installing collected packages: webcolors, urllib3, tzdata, ruff, pyparsing, pygments, pluggy, pillow, packaging, numpy, more-itertools, kiwisolver, jsonpickle, iniconfig, idna, fonttools, cycler, cloudpickle, charset_normalizer, chardet, certifi, requests, python-dateutil, pytest, mido, joblib, contourpy, matplotlib, music21
+Successfully installed certifi-2026.11.20 chardet-7.7.0 charset_normalizer-3.5.3 cloudpickle-3.1.3 contourpy-1.4.0 cycler-0.12.1 fonttools-4.69.1 idna-3.22 iniconfig-2.3.1 joblib-1.6.0 jsonpickle-4.1.4 kiwisolver-1.5.1 matplotlib-3.11.2 mido-1.3.3 more-itertools-11.2.1 music21-10.5.2 numpy-2.5.5 packaging-26.4 pillow-13.0.0 pluggy-1.7.0 pygments-2.21.0 pyparsing-3.3.4 pytest-9.2.0 python-dateutil-4.0.0 requests-2.34.2 ruff-0.17.7 tzdata-2026.6 urllib3-2.8.1 webcolors-25.10.0
+
+$ python -m pytest agent music_composer_agent
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery
+configfile: pyproject.toml
+collected 288 items
+
+agent/gpt_music_pipeline/tests/test_revision_plan.py ........            [  2%]
+agent/tests/test_melody_variations.py .                                  [  3%]
+agent/tests/test_music_engine.py ....................................... [ 16%]
+........................................................................ [ 41%]
+........................................................................ [ 66%]
+.................................                                        [ 78%]
+music_composer_agent/accompaniment/tests/test_accompaniment.py ....      [ 79%]
+music_composer_agent/audio_export/tests/test_audio_export_smoke.py ..    [ 80%]
+music_composer_agent/audio_preview_export/tests/test_smoke.py ..         [ 80%]
+music_composer_agent/chord_accompaniment/tests/test_chord_accompaniment.py . [ 81%]
+.....                                                                    [ 82%]
+music_composer_agent/chord_suggestions/tests/test_chord_suggestions.py . [ 83%]
+                                                                         [ 83%]
+music_composer_agent/chord_suggestions/tests/test_chord_suggestions_core.py . [ 83%]
+..                                                                       [ 84%]
+music_composer_agent/drum_accompaniment/tests/test_drum_accompaniment.py . [ 84%]
+..                                                                       [ 85%]
+music_composer_agent/lead_sheet_export/tests/test_exports.py ..          [ 86%]
+music_composer_agent/midi_import/tests/test_midi_import.py ..            [ 86%]
+music_composer_agent/numbered_score/tests/test_export.py ........        [ 89%]
+music_composer_agent/piano_roll/tests/test_roundtrip.py ..               [ 90%]
+music_composer_agent/practice_excerpt/tests/test_core.py .               [ 90%]
+music_composer_agent/range_transpose/tests/test_range_transpose.py ....  [ 92%]
+music_composer_agent/rhythm_patterns/tests/test_core.py .........        [ 95%]
+music_composer_agent/tap_rhythm/tests/test_core.py ..                    [ 95%]
+music_composer_agent/tests/test_cli_help.py .......                      [ 98%]
+music_composer_agent/tests/test_practice_excerpt_cli.py ..               [ 98%]
+music_composer_agent/transpose/tests/test_transpose.py ...               [100%]
+
+============================= 288 passed in 26.84s =============================
+
+$ ruff check agent music_composer_agent
+All checks passed!

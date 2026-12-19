@@ -1,0 +1,9 @@
+CI / python / pip install	0
+CI / python / pytest	0
+CI / python / ruff	0
+CI / java / mvn test	0
+CI / frontend / npm ci	0
+CI / frontend / playwright install	0
+CI / frontend / npm test	1
+CI / frontend / build default	0
+CI / frontend / build workstation	0

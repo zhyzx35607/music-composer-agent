@@ -1,0 +1,13 @@
+target_sha=769433b8cbff25264d1ae35e0ac7bd7e68543643
+branch=ai/auto-20280203-music-build-pytest-ci-recovery
+runner=local Linux amd64 (container)
+captured_utc=2026-12-19T05:22:09Z
+python=Python 3.12.3
+pip=pip 24.0 from /usr/lib/python3/dist-packages/pip (python 3.12)
+node=v22.23.1
+npm=10.9.8
+java=openjdk version "17.0.21.1" 2026-11-17
+maven=[1mApache Maven 3.8.7[m
+frontend_workdir=/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/frontend
+python_requirement_file=agent/requirements-dev.txt
+frontend_install=npm ci

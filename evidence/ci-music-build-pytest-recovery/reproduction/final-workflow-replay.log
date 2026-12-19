@@ -1,0 +1,402 @@
+=== Official CI workflow replay ===
+captured_utc=2026-12-19T05:47:09Z
+target_sha=769433b8cbff25264d1ae35e0ac7bd7e68543643
+branch=ai/auto-20280203-music-build-pytest-ci-recovery
+runner=local Linux x86_64 container
+python=Python 3.12.3
+pip=pip 24.0 from /tmp/mcr2-venv/lib/python3.12/site-packages/pip (python 3.12)
+node=v22.23.1
+npm=10.9.8
+java=openjdk version "17.0.21.1" 2026-11-17
+maven=Apache Maven 3.8.7
+frontend_workdir=/data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/frontend
+python_requirements=agent/requirements-dev.txt
+
+===== CI / python / pip install =====
+$ python -m pip install -r agent/requirements-dev.txt
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Requirement already satisfied: requests<3,>=2.31 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/gpt_music_pipeline/requirements.txt (line 1)) (2.34.2)
+Requirement already satisfied: music21<11,>=9 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/gpt_music_pipeline/requirements.txt (line 2)) (10.5.2)
+Requirement already satisfied: mido<2,>=1.3 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/gpt_music_pipeline/requirements.txt (line 3)) (1.3.3)
+Requirement already satisfied: pytest<10,>=8 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/requirements-dev.txt (line 2)) (9.2.0)
+Requirement already satisfied: ruff<1,>=0.12 in /tmp/mcr2-venv/lib/python3.12/site-packages (from -r agent/requirements-dev.txt (line 3)) (0.17.7)
+Requirement already satisfied: charset_normalizer<4,>=2 in /tmp/mcr2-venv/lib/python3.12/site-packages (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1)) (3.5.3)
+Requirement already satisfied: idna<4,>=2.5 in /tmp/mcr2-venv/lib/python3.12/site-packages (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1)) (3.22)
+Requirement already satisfied: urllib3<3,>=1.26 in /tmp/mcr2-venv/lib/python3.12/site-packages (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1)) (2.8.1)
+Requirement already satisfied: certifi>=2023.5.7 in /tmp/mcr2-venv/lib/python3.12/site-packages (from requests<3,>=2.31->-r agent/gpt_music_pipeline/requirements.txt (line 1)) (2026.11.20)
+Requirement already satisfied: chardet in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (7.7.0)
+Requirement already satisfied: joblib in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (1.6.0)
+Requirement already satisfied: jsonpickle in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (4.1.4)
+Requirement already satisfied: matplotlib in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (3.11.2)
+Requirement already satisfied: more-itertools in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (11.2.1)
+Requirement already satisfied: numpy>=1.26.4 in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (2.5.5)
+Requirement already satisfied: webcolors>=1.5 in /tmp/mcr2-venv/lib/python3.12/site-packages (from music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (25.10.0)
+Requirement already satisfied: packaging in /tmp/mcr2-venv/lib/python3.12/site-packages (from mido<2,>=1.3->-r agent/gpt_music_pipeline/requirements.txt (line 3)) (26.4)
+Requirement already satisfied: iniconfig>=2 in /tmp/mcr2-venv/lib/python3.12/site-packages (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2)) (2.3.1)
+Requirement already satisfied: pluggy<2,>=1.6 in /tmp/mcr2-venv/lib/python3.12/site-packages (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2)) (1.7.0)
+Requirement already satisfied: pygments>=2.15 in /tmp/mcr2-venv/lib/python3.12/site-packages (from pytest<10,>=8->-r agent/requirements-dev.txt (line 2)) (2.21.0)
+Requirement already satisfied: cloudpickle>=3.0 in /tmp/mcr2-venv/lib/python3.12/site-packages (from joblib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (3.1.3)
+Requirement already satisfied: contourpy>=1.0.1 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (1.4.0)
+Requirement already satisfied: cycler>=0.10 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (0.12.1)
+Requirement already satisfied: fonttools>=4.28.2 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (4.69.1)
+Requirement already satisfied: kiwisolver>=1.3.1 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (1.5.1)
+Requirement already satisfied: pillow>=9 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (13.0.0)
+Requirement already satisfied: pyparsing>=3 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (3.3.4)
+Requirement already satisfied: python-dateutil>=2.7 in /tmp/mcr2-venv/lib/python3.12/site-packages (from matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (4.0.0)
+Requirement already satisfied: tzdata in /tmp/mcr2-venv/lib/python3.12/site-packages (from python-dateutil>=2.7->matplotlib->music21<11,>=9->-r agent/gpt_music_pipeline/requirements.txt (line 2)) (2026.6)
+exit_code=0
+
+===== CI / python / pytest =====
+$ python -m pytest agent music_composer_agent
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery
+configfile: pyproject.toml
+collected 288 items
+
+agent/gpt_music_pipeline/tests/test_revision_plan.py ........            [  2%]
+agent/tests/test_melody_variations.py .                                  [  3%]
+agent/tests/test_music_engine.py ....................................... [ 16%]
+........................................................................ [ 41%]
+........................................................................ [ 66%]
+.................................                                        [ 78%]
+music_composer_agent/accompaniment/tests/test_accompaniment.py ....      [ 79%]
+music_composer_agent/audio_export/tests/test_audio_export_smoke.py ..    [ 80%]
+music_composer_agent/audio_preview_export/tests/test_smoke.py ..         [ 80%]
+music_composer_agent/chord_accompaniment/tests/test_chord_accompaniment.py . [ 81%]
+.....                                                                    [ 82%]
+music_composer_agent/chord_suggestions/tests/test_chord_suggestions.py . [ 83%]
+                                                                         [ 83%]
+music_composer_agent/chord_suggestions/tests/test_chord_suggestions_core.py . [ 83%]
+..                                                                       [ 84%]
+music_composer_agent/drum_accompaniment/tests/test_drum_accompaniment.py . [ 84%]
+..                                                                       [ 85%]
+music_composer_agent/lead_sheet_export/tests/test_exports.py ..          [ 86%]
+music_composer_agent/midi_import/tests/test_midi_import.py ..            [ 86%]
+music_composer_agent/numbered_score/tests/test_export.py ........        [ 89%]
+music_composer_agent/piano_roll/tests/test_roundtrip.py ..               [ 90%]
+music_composer_agent/practice_excerpt/tests/test_core.py .               [ 90%]
+music_composer_agent/range_transpose/tests/test_range_transpose.py ....  [ 92%]
+music_composer_agent/rhythm_patterns/tests/test_core.py .........        [ 95%]
+music_composer_agent/tap_rhythm/tests/test_core.py ..                    [ 95%]
+music_composer_agent/tests/test_cli_help.py .......                      [ 98%]
+music_composer_agent/tests/test_practice_excerpt_cli.py ..               [ 98%]
+music_composer_agent/transpose/tests/test_transpose.py ...               [100%]
+
+============================= 288 passed in 33.98s =============================
+exit_code=0
+
+===== CI / python / ruff =====
+$ ruff check agent music_composer_agent
+All checks passed!
+exit_code=0
+
+===== CI / java / mvn test =====
+$ mvn test
+[[1;34mINFO[m] Scanning for projects...
+[[1;34mINFO[m] 
+[[1;34mINFO[m] [1m------------------< [0;36mcom.musicplatform:music-platform[0;1m >------------------[m
+[[1;34mINFO[m] [1mBuilding Music Creation Platform 2.0.0[m
+[[1;34mINFO[m] [1m--------------------------------[ jar ]---------------------------------[m
+[[1;34mINFO[m] 
+[[1;34mINFO[m] [1m--- [0;32mmaven-resources-plugin:3.3.1:resources[m [1m(default-resources)[m @ [36mmusic-platform[0;1m ---[m
+[[1;34mINFO[m] Copying 2 resources from src/main/resources to target/classes
+[[1;34mINFO[m] Copying 1 resource from src/main/resources to target/classes
+[[1;34mINFO[m] 
+[[1;34mINFO[m] [1m--- [0;32mmaven-compiler-plugin:3.13.0:compile[m [1m(default-compile)[m @ [36mmusic-platform[0;1m ---[m
+[[1;34mINFO[m] Nothing to compile - all classes are up to date.
+[[1;34mINFO[m] 
+[[1;34mINFO[m] [1m--- [0;32mmaven-resources-plugin:3.3.1:testResources[m [1m(default-testResources)[m @ [36mmusic-platform[0;1m ---[m
+[[1;34mINFO[m] skip non existing resourceDirectory /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/backend/src/test/resources
+[[1;34mINFO[m] 
+[[1;34mINFO[m] [1m--- [0;32mmaven-compiler-plugin:3.13.0:testCompile[m [1m(default-testCompile)[m @ [36mmusic-platform[0;1m ---[m
+[[1;34mINFO[m] Nothing to compile - all classes are up to date.
+[[1;34mINFO[m] 
+[[1;34mINFO[m] [1m--- [0;32mmaven-surefire-plugin:3.2.5:test[m [1m(default-test)[m @ [36mmusic-platform[0;1m ---[m
+[[1;34mINFO[m] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[[1;34mINFO[m] 
+[[1;34mINFO[m] -------------------------------------------------------
+[[1;34mINFO[m]  T E S T S
+[[1;34mINFO[m] -------------------------------------------------------
+[[1;34mINFO[m] Running com.musicplatform.controller.[1mHealthControllerTest[m
+OpenJDK 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+05:49:02.648 [main] INFO org.hibernate.validator.internal.util.Version -- HV000001: Hibernate Validator 8.0.1.Final
+05:49:08.849 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+05:49:08.851 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+05:49:08.922 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 14 ms
+05:49:11.657 [main] INFO org.springframework.mock.web.MockServletContext -- Initializing Spring TestDispatcherServlet ''
+05:49:11.726 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Initializing Servlet ''
+05:49:11.727 [main] INFO org.springframework.test.web.servlet.TestDispatcherServlet -- Completed initialization in 1 ms
+[[1;34mINFO[m] [1;32mTests run: [0;1;32m2[m, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.70 s -- in com.musicplatform.controller.[1mHealthControllerTest[m
+[[1;34mINFO[m] 
+[[1;34mINFO[m] Results:
+[[1;34mINFO[m] 
+[[1;34mINFO[m] [1;32mTests run: 2, Failures: 0, Errors: 0, Skipped: 0[m
+[[1;34mINFO[m] 
+[[1;34mINFO[m] [1m------------------------------------------------------------------------[m
+[[1;34mINFO[m] [1;32mBUILD SUCCESS[m
+[[1;34mINFO[m] [1m------------------------------------------------------------------------[m
+[[1;34mINFO[m] Total time:  51.588 s
+[[1;34mINFO[m] Finished at: 2026-12-19T05:49:12Z
+[[1;34mINFO[m] [1m------------------------------------------------------------------------[m
+exit_code=0
+
+===== CI / frontend / npm ci =====
+$ npm ci
+
+added 194 packages, and audited 195 packages in 1m
+
+42 packages are looking for funding
+  run `npm fund` for details
+
+12 vulnerabilities (3 moderate, 8 high, 1 critical)
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+exit_code=0
+
+===== CI / frontend / playwright install =====
+$ npx playwright install --with-deps chromium
+Installing dependencies...
+Hit:1 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:2 http://archive.ubuntu.com/ubuntu noble InRelease
+Hit:3 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:4 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Hit:5 https://deb.nodesource.com/node_22.x nodistro InRelease
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+libasound2t64 is already the newest version (1.2.11-1ubuntu0.6).
+libatk-bridge2.0-0t64 is already the newest version (2.52.0-1build1).
+libatk1.0-0t64 is already the newest version (2.52.0-1build1).
+libatspi2.0-0t64 is already the newest version (2.52.0-1build1).
+libcairo2 is already the newest version (1.18.0-3build1).
+libcups2t64 is already the newest version (2.4.7-1.2ubuntu7.17).
+libdbus-1-3 is already the newest version (1.14.10-4ubuntu4.2).
+libdrm2 is already the newest version (2.4.125-1ubuntu0.1~24.04.2).
+libgbm1 is already the newest version (25.2.8-0ubuntu0.24.04.5).
+libglib2.0-0t64 is already the newest version (2.80.0-6ubuntu3.10).
+libnspr4 is already the newest version (2:4.35-1.1build1).
+libnss3 is already the newest version (2:3.98-1ubuntu0.3).
+libpango-1.0-0 is already the newest version (1.52.1+ds-1ubuntu0.24.04.1).
+libx11-6 is already the newest version (2:1.8.7-1ubuntu0.1).
+libxcb1 is already the newest version (1.15-1ubuntu2).
+libxcomposite1 is already the newest version (1:0.4.5-1build3).
+libxdamage1 is already the newest version (1:1.1.6-1build1).
+libxext6 is already the newest version (2:1.3.4-1build2).
+libxfixes3 is already the newest version (1:6.0.0-2build1).
+libxkbcommon0 is already the newest version (1.6.0-1build1).
+libxrandr2 is already the newest version (2:1.5.2-2build1).
+xvfb is already the newest version (2:21.1.12-1ubuntu1.9).
+fonts-noto-color-emoji is already the newest version (2.047-0ubuntu0.24.04.1).
+fonts-unifont is already the newest version (1:15.1.01-1build1).
+libfontconfig1 is already the newest version (2.15.0-1.1ubuntu2).
+libfreetype6 is already the newest version (2.13.2+dfsg-1ubuntu0.2).
+xfonts-cyrillic is already the newest version (1:1.0.5+nmu1).
+xfonts-scalable is already the newest version (1:1.0.3-1.3).
+fonts-liberation is already the newest version (1:2.1.5-3).
+fonts-ipafont-gothic is already the newest version (00303-21ubuntu1).
+fonts-wqy-zenhei is already the newest version (0.9.45-8).
+fonts-tlwg-loma-otf is already the newest version (1:0.7.3-1).
+fonts-freefont-ttf is already the newest version (20211204+svn4273-2).
+The following packages were automatically installed and are no longer required:
+  gyp handlebars libcares2 libjs-async libjs-events libjs-inherits
+  libjs-is-typedarray libjs-prettify libjs-regenerate libjs-source-map
+  libjs-sprintf-js libjs-typedarray-to-buffer libre2-10 libssl-dev libuv1-dev
+  node-abbrev node-ampproject-remapping node-ansi-escapes node-ansi-regex
+  node-ansi-styles node-aproba node-are-we-there-yet node-argparse node-arrify
+  node-async node-async-each node-auto-bind
+  node-babel-plugin-add-module-exports node-babel7-runtime node-balanced-match
+  node-base64-js node-binary-extensions node-brace-expansion node-busboy
+  node-camelcase node-caniuse-lite node-chownr node-chrome-trace-event
+  node-ci-info node-cjs-module-lexer node-cli-boxes node-cli-cursor node-clone
+  node-clone-deep node-collection-visit node-color-convert node-color-name
+  node-colors node-commander node-commondir node-concat-stream
+  node-console-control-strings node-convert-source-map node-core-js
+  node-core-js-pure node-core-util-is node-data-uri-to-buffer
+  node-decompress-response node-deep-is node-defaults node-define-property
+  node-delegates node-depd node-diff node-electron-to-chromium node-encoding
+  node-end-of-stream node-err-code node-error-ex node-es-module-lexer
+  node-escape-string-regexp node-eslint-utils node-eslint-visitor-keys
+  node-esquery node-estraverse node-esutils node-events node-fancy-log
+  node-fast-deep-equal node-fast-levenshtein node-fetch node-find-up
+  node-flatted node-for-in node-for-own node-foreground-child
+  node-fs-readdir-recursive node-fs-write-stream-atomic node-fs.realpath
+  node-function-bind node-functional-red-black-tree node-get-caller-file
+  node-get-stream node-get-value node-glob node-globals node-got
+  node-graceful-fs node-growl node-has-flag node-has-unicode node-has-value
+  node-has-values node-hosted-git-info node-iconv-lite node-ieee754 node-iferr
+  node-imurmurhash node-indent-string node-inflight node-inherits node-ini
+  node-interpret node-ip node-ip-regex node-is-arrayish node-is-binary-path
+  node-is-buffer node-is-descriptor node-is-extendable node-is-extglob
+  node-is-path-cwd node-is-plain-obj node-is-plain-object node-is-stream
+  node-is-typedarray node-is-windows node-isarray node-isexe node-isobject
+  node-js-tokens node-jsesc node-json-buffer node-json-parse-better-errors
+  node-json-schema node-json-schema-traverse node-json-stable-stringify
+  node-jsonify node-jsonparse node-kind-of node-levn node-loader-runner
+  node-locate-path node-lodash-packages node-log-driver node-lowercase-keys
+  node-lru-cache node-map-visit node-memfs node-merge-stream
+  node-mimic-response node-minimatch node-minimist node-minipass
+  node-mixin-deep node-mute-stream node-n3 node-negotiator node-neo-async
+  node-npm-run-path node-object-inspect node-object-visit node-once
+  node-optimist node-optionator node-osenv node-p-cancelable node-p-limit
+  node-p-locate node-p-map node-pascalcase node-path-dirname node-path-exists
+  node-path-is-absolute node-path-is-inside node-path-type node-pify
+  node-pkg-dir node-postcss-value-parser node-prelude-ls
+  node-process-nextick-args node-promise-inflight node-promise-retry
+  node-promzard node-prr node-pump node-punycode node-quick-lru
+  node-randombytes node-read node-readable-stream node-rechoir node-regenerate
+  node-regenerate-unicode-properties node-regenerator-runtime
+  node-regenerator-transform node-regexpp node-regjsgen node-repeat-string
+  node-require-directory node-require-from-string node-resolve
+  node-resolve-cwd node-resolve-from node-restore-cursor node-resumer
+  node-retry node-run-queue node-safe-buffer node-sellside-emitter
+  node-serialize-javascript node-set-blocking node-set-immediate-shim
+  node-shebang-command node-shebang-regex node-shell-quote node-signal-exit
+  node-slash node-slice-ansi node-source-list-map node-source-map
+  node-source-map-support node-spdx-correct node-spdx-exceptions
+  node-spdx-expression-parse node-spdx-license-ids node-sprintf-js node-ssri
+  node-stack-utils node-string-decoder node-strip-bom node-strip-json-comments
+  node-supports-color node-tapable node-terser node-text-table node-through
+  node-time-stamp node-to-fast-properties node-tslib node-type-check
+  node-typedarray node-typedarray-to-buffer node-undici
+  node-unicode-canonical-property-names-ecmascript
+  node-unicode-match-property-value-ecmascript
+  node-unicode-property-aliases-ecmascript node-unique-filename
+  node-unset-value node-uri-js node-util-deprecate node-uuid node-v8flags
+  node-validate-npm-package-license node-wcwidth.js node-webpack-sources
+  node-wordwrap node-wrappy node-write-file-atomic node-xtend node-y18n
+  node-yallist node-yaml
+Use 'apt autoremove' to remove them.
+0 upgraded, 0 newly installed, 0 to remove and 128 not upgraded.
+exit_code=0
+
+===== CI / frontend / npm test =====
+$ npm test
+
+> frontend@0.0.0 test
+> vitest run
+
+
+ RUN  v4.1.10 /data/factory-workspaces/auto-20280203-music-build-pytest-ci-recovery/frontend
+
+stderr | src/test/backingTracks/BackingTrackPage.test.tsx > backing track > advances the visible bar cursor and lets each part be muted
+An update to BackingTrackPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to BackingTrackPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to BackingTrackPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+ ❯ src/test/backingTracks/BackingTrackPage.test.tsx (4 tests | 1 failed) 13592ms
+     × advances the visible bar cursor and lets each part be muted 11626ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/test/backingTracks/BackingTrackPage.test.tsx > backing track > advances the visible bar cursor and lets each part be muted
+Error: Test timed out in 10000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/test/backingTracks/BackingTrackPage.test.tsx:41:3
+     39|   })
+     40|
+     41|   it('advances the visible bar cursor and lets each part be muted', as…
+       |   ^
+     42|     vi.useFakeTimers()
+     43|     render(<BackingTrackPage />)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 42 passed (43)
+      Tests  1 failed | 307 passed (308)
+   Start at  05:51:07
+   Duration  337.22s (transform 28.37s, setup 72.29s, import 69.50s, tests 132.46s, environment 306.75s)
+
+exit_code=1
+
+===== CI / frontend / build default =====
+$ npm run build
+
+> frontend@0.0.0 build
+> tsc -b && vite build
+
+vite v8.1.4 building client environment for production...
+[2Ktransforming...✓ 1920 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.46 kB │ gzip:   0.29 kB
+dist/assets/index-CAhton4C.js   383.72 kB
+dist/assets/index-BHNrtR03.css   87.28 kB │ gzip:  14.05 kB
+dist/assets/index-CUDJJMoK.js   770.81 kB │ gzip: 233.06 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 12.99s
+exit_code=0
+
+===== CI / frontend / build workstation =====
+$ VITE_DEFAULT_WORKSTATION=true npm run build
+
+> frontend@0.0.0 build
+> tsc -b && vite build
+
+vite v8.1.4 building client environment for production...
+[2Ktransforming...✓ 1920 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.46 kB │ gzip:   0.29 kB
+dist/assets/index-CAhton4C.js   383.72 kB
+dist/assets/index-BHNrtR03.css   87.28 kB │ gzip:  14.05 kB
+dist/assets/index-CUDJJMoK.js   770.81 kB │ gzip: 233.06 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 16.47s
+exit_code=0
+
+===== CI / frontend / e2e song markers =====
+$ npm run test:e2e -- e2e/song-section-markers.spec.mjs
+
+> frontend@0.0.0 test:e2e
+> playwright test e2e/song-section-markers.spec.mjs
+
+[WebServer] (node:2854940) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 2 tests using 1 worker
+
+(node:2855198) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
