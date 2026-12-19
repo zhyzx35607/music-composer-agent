@@ -219,7 +219,7 @@ export default function SelectedTrackMidiPanel({ fileName, tracks, selectedTrack
         请输入 -127 至 127 之间的整数半音。
       </p>}
       {drumTracks.length > 0 && <p data-testid="selected-track-midi-drum-notice" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-800">
-        通道 10 的鼓音符默认不参与移调：{drumTracks.map(track => track.name).join('、')}。下载时仍会按声部选择保留这些音符。
+        鼓轨默认不参与移调：{drumTracks.map(track => track.name).join('、')}（通道 10 的鼓音符）。下载时仍会按声部选择保留这些音符。
       </p>}
       {selectedPitchRanges.length > 0 && <div data-testid="selected-track-midi-pitch-ranges" className="mt-3 overflow-x-auto rounded-lg border border-slate-100 bg-white">
         <div className="grid min-w-[34rem] grid-cols-[minmax(8rem,1.5fr)_repeat(4,minmax(5rem,1fr))] gap-x-2 border-b border-slate-100 px-3 py-2 text-[10px] font-medium text-slate-500">
