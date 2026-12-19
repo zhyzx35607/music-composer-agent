@@ -593,13 +593,28 @@ python -m agent.gpt_music_pipeline.music_json_to_midi \
 
 ### 离线编曲
 
-在已按前文安装依赖并激活虚拟环境的终端中，生成一份固定随机种子的爵士编曲：
+在仓库根目录、已按前文安装依赖并激活虚拟环境的终端中，先创建临时工作目录，再生成一份固定随机种子的爵士编曲：
 
 ```sh
-python -m agent.generators jazz --seed 42 --output agent/gpt_music_pipeline/outputs/demo
+MUSIC_WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/music-composer-midi.XXXXXX")"
+python -m agent.generators jazz --seed 42 --output "$MUSIC_WORKDIR/generated/jazz"
 ```
 
-命令会生成 `demo.json`、`demo.mid` 和 `demo.theory.json`。相同参数和种子会得到相同结果。可用风格为 `classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
+生成器会创建 `generated/jazz.json`、`generated/jazz.mid` 和 `generated/jazz.theory.json`；相同参数和种子会得到相同结果。接着从乐谱 JSON 导出 MIDI 到你指定的路径：
+
+```sh
+python -m music_composer_agent midi-export \
+  "$MUSIC_WORKDIR/generated/jazz.json" \
+  --out "$MUSIC_WORKDIR/exports/jazz.mid"
+```
+
+导出命令会自动创建目标目录。可将 `$MUSIC_WORKDIR/exports/jazz.mid` 导入 DAW 或浏览器工作站，继续编辑音符和轨道。可用生成风格为 `classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
+
+运行以下端到端烟测可在临时目录实际生成乐曲、导出指定路径的 MIDI，并重新读取文件核对轨道和音符：
+
+```sh
+python scripts/smoke_generated_midi_export.py
+```
 
 ### 旋律变奏
 
