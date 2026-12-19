@@ -702,6 +702,29 @@ ruff check agent music_composer_agent
 (cd frontend && npm ci && npm test && npm run build && VITE_DEFAULT_WORKSTATION=true npm run build)
 ```
 
+### 前端工作站与 MIDI 故障复验
+
+要在本地复验浏览器工作站，先安装前端依赖并启动开发服务器：
+
+```sh
+npm ci --prefix frontend
+npm run dev --prefix frontend
+```
+
+打开 <http://localhost:3000/#/workstation> 后，点击“导入 MIDI”选择 `.mid` 或 `.midi` 文件，在轨道列表中选中要编辑的声部并载入钢琴卷帘。完成编辑和试听后，可在“选择原始声部，下载伴奏 MIDI”面板中勾选需要保留的轨道，或输入 `25`–`300` 的练习速度并点击“下载练习版本”。顶部“导出 MIDI”会下载包含当前工作站编辑结果的完整作品。导入、解析、试听和下载都在浏览器本地完成。
+
+前端构建、单元测试和慢练 MIDI 导出的本地复验命令如下：
+
+```sh
+npm ci --prefix frontend
+npm test --prefix frontend
+npm run build --prefix frontend
+VITE_DEFAULT_WORKSTATION=true npm run build --prefix frontend
+python3 scripts/smoke_music_frontend_ci_recovery.py
+```
+
+`scripts/smoke_music_frontend_ci_recovery.py` 会在 `$TMPDIR` 中隔离安装依赖并构建真实应用，再用预装 Chromium 导入多轨 MIDI，执行 `50%`、`100%` 和 `125%` 练习速度处理并下载结果。脚本会保存页面截图、浏览器日志、下载文件和摘要；随后独立解析 MIDI，核对速度事件、轨道、音符及源文件校验值。若 `npm test` 报 `vitest: not found`，先按锁文件执行 `npm ci`，再原样运行完整测试；不要删减测试或断言。过往本地工作流记录仅作历史诊断：前端测试及构建通过，但 `smoke section loop playback` 失败、`pages` 未运行；这不是当前提交的验证结果。当前目标提交的官方 GitHub Actions 结果仍需单独核实。
+
 检查通过后，CI 会为 `main` 分支将浏览器工作站部署到 GitHub Pages。鼓组和和弦伴奏的浏览器端到端烟测命令见前文。
 
 ### Ruff 与整曲 MIDI 本地核验
