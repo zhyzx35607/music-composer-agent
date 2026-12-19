@@ -78,3 +78,17 @@ def test_empty_score_does_not_create_output_directory(tmp_path) -> None:
 
     assert not output.parent.exists()
     assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    "score",
+    [
+        {"tracks": "not-an-array"},
+        {"tracks": ["not-an-object"]},
+        {"tracks": [{"notes": "not-an-array"}]},
+        {"tracks": [{"notes": ["not-an-object"]}]},
+    ],
+)
+def test_export_rejects_non_array_or_non_object_parts(tmp_path, score) -> None:
+    with pytest.raises(TypeError):
+        write_midi_from_music_json(score, tmp_path / "score.mid")

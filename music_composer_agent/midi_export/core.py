@@ -68,12 +68,12 @@ def _positive_notes(track: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     if raw_notes is None:
         return []
     if isinstance(raw_notes, (str, bytes, bytearray)) or not isinstance(raw_notes, Sequence):
-        raise ValueError("轨道 notes 必须是数组")
+        raise TypeError("轨道 notes 必须是数组")
     notes: list[Mapping[str, Any]] = []
     for index, raw_note in enumerate(raw_notes):
         if not isinstance(raw_note, Mapping):
-            raise ValueError(f"音符 {index} 必须是对象")
-        start = _number(raw_note.get("start"), f"音符 {index} 的 start", minimum=0)
+            raise TypeError(f"音符 {index} 必须是对象")
+        _number(raw_note.get("start"), f"音符 {index} 的 start", minimum=0)
         duration = _number(raw_note.get("duration"), f"音符 {index} 的 duration", minimum=0)
         if duration <= 0:
             continue
@@ -137,12 +137,12 @@ def _note_track(
 def _midi_bytes(score: Mapping[str, Any]) -> bytes:
     raw_tracks = score.get("tracks", ())
     if isinstance(raw_tracks, (str, bytes, bytearray)) or not isinstance(raw_tracks, Sequence):
-        raise ValueError("tracks 必须是数组")
+        raise TypeError("tracks 必须是数组")
     track_mappings: list[Mapping[str, Any]] = []
     all_notes: list[Mapping[str, Any]] = []
     for index, raw_track in enumerate(raw_tracks):
         if not isinstance(raw_track, Mapping):
-            raise ValueError(f"轨道 {index} 必须是对象")
+            raise TypeError(f"轨道 {index} 必须是对象")
         notes = _positive_notes(raw_track)
         track_mappings.append(raw_track)
         all_notes.extend(notes)
