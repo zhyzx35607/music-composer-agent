@@ -170,11 +170,12 @@ def test_midi_export_rejects_hard_link_output_collision_without_modifying_source
     assert destination.read_bytes() == original
 
 
+@pytest.mark.parametrize("explicit_output", [True, False])
 def test_midi_export_accepts_smf_input_and_leaves_source_unchanged(
-    tmp_path: Path, capsys,
+    tmp_path: Path, capsys, explicit_output: bool,
 ) -> None:
     source = tmp_path / "practice.mid"
-    destination = tmp_path / "practice-fast.mid"
+    destination = tmp_path / ("practice-fast.mid" if explicit_output else "practice-tempo.mid")
     _write_score(
         tmp_path / "source.music.json",
         notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
@@ -186,14 +187,10 @@ def test_midi_export_accepts_smf_input_and_leaves_source_unchanged(
     original = source.read_bytes()
     capsys.readouterr()
 
-    main([
-        "midi-export",
-        str(source),
-        "--out",
-        str(destination),
-        "--tempo-ratio",
-        "0.5",
-    ])
+    command = ["midi-export", str(source), "--tempo-ratio", "0.5"]
+    if explicit_output:
+        command.extend(("--out", str(destination)))
+    main(command)
 
     assert source.read_bytes() == original
     assert _tempo_events(destination) == [(0, 1_000_000)]
@@ -202,6 +199,36 @@ def test_midi_export_accepts_smf_input_and_leaves_source_unchanged(
     assert f"输出路径：{destination}" in captured.out
     assert "导出成功不代表已完成听感验收" in captured.out
     assert not captured.err
+
+
+@pytest.mark.parametrize("collision", ["same-path", "hard-link", "symbolic-link"])
+def test_midi_export_rejects_smf_output_collision_without_modifying_source(
+    tmp_path: Path, capsys, collision: str,
+) -> None:
+    json_source = tmp_path / "source.music.json"
+    source = tmp_path / "practice.mid"
+    _write_score(
+        json_source,
+        notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
+    )
+    main(["midi-export", str(json_source), "--out", str(source)])
+    original = source.read_bytes()
+    capsys.readouterr()
+    destination = source
+    if collision != "same-path":
+        destination = tmp_path / "same-file.mid"
+        if collision == "hard-link":
+            destination.hardlink_to(source)
+        else:
+            destination.symlink_to(source)
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["midi-export", str(source), "--out", str(destination)])
+
+    assert exit_info.value.code == 2
+    assert "错误：MIDI 输出路径不能覆盖输入文件" in capsys.readouterr().err
+    assert source.read_bytes() == original
+    assert destination.read_bytes() == original
 
 
 def test_midi_export_reports_empty_score_in_simplified_chinese(

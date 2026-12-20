@@ -1,0 +1,13 @@
+diff --git a/scripts/smoke_section_loop_playback.py b/scripts/smoke_section_loop_playback.py
+index 3887a8557cafb7ebf2b546719275eddf88581e8c..fa24b913fd37ac90fac625713ae35bd0a957ca32 100644
+--- a/scripts/smoke_section_loop_playback.py
++++ b/scripts/smoke_section_loop_playback.py
+@@ -173,7 +173,7 @@ def stop_process(process: subprocess.Popen) -> None:
+ def run_browser(temporary: Path, environment: dict[str, str], fixture: Path) -> None:
+     driver = temporary / "browser-driver.mjs"
+     driver.write_text(BROWSER_DRIVER, encoding="utf-8")
+-    profile = Path(tempfile.mkdtemp(prefix="section-loop-profile-", dir="/tmp"))
++    profile = Path(tempfile.mkdtemp(prefix="slp-", dir=temporary.parent))
+     browser_environment = {**environment, "TMPDIR": str(profile), "TMP": str(profile), "TEMP": str(profile)}
+     url = f"http://127.0.0.1:{free_port()}"
+     config = temporary / "browser-config.json"
