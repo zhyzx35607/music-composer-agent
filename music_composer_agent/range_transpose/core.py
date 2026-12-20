@@ -171,6 +171,36 @@ def transpose_track(
     return write_smf(midi)
 
 
+def transpose_score(source: bytes | bytearray | str | Path, semitones: int) -> bytes:
+    """整体移调所有非鼓轨，并返回新 MIDI 字节。"""
+    midi = _midi(source)
+    offset = _integer(semitones, "移调半音数", -127, 127)
+
+    pitches_to_shift: dict[tuple[int, int], int] = {}
+    for track_index, track in enumerate(midi.tracks):
+        if _named_drum_track(track):
+            continue
+        for event_index, event in enumerate(track.events):
+            note = _note_pitch(event)
+            if note is None or note[0] == 9:
+                continue
+            shifted = note[1] + offset
+            if not 0 <= shifted <= 127:
+                raise ValueError("移调结果超出 MIDI 音高范围 0 到 127")
+            pitches_to_shift[(track_index, event_index)] = shifted
+
+    for track_index, track in enumerate(midi.tracks):
+        if _named_drum_track(track):
+            continue
+        track.events = [
+            replace(event, data=bytes((pitches_to_shift[(track_index, event_index)], event.data[1])) + event.data[2:])
+            if (track_index, event_index) in pitches_to_shift
+            else event
+            for event_index, event in enumerate(track.events)
+        ]
+    return write_smf(midi)
+
+
 def pitch_name(pitch: int) -> str:
     """将 MIDI 音高编号格式化为便于阅读的音名。"""
     number = _integer(pitch, "MIDI 音高", 0, 127)
