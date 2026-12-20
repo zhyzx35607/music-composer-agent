@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import WorkTransposePanel from '../../daw/WorkTransposePanel'
 import { demoScore } from '../../daw/score'
 
-describe('作品整体转调面板', () => {
+describe('作品转调面板', () => {
   it('将半音按钮调整限制在 MIDI 移调输入范围内', () => {
     const score = demoScore()
     render(<WorkTransposePanel
