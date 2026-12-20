@@ -25,6 +25,7 @@ jobs:
       - run: python -m pytest agent music_composer_agent
       - run: ruff check agent music_composer_agent
       - run: python scripts/smoke_generated_midi_export.py
+      - run: python scripts/smoke_ci_ruff_recovery.py
 
   java:
     runs-on: ubuntu-latest

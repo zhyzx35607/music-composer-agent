@@ -616,6 +616,12 @@ python -m music_composer_agent midi-export \
 python scripts/smoke_generated_midi_export.py
 ```
 
+CI 还会运行恢复烟测：通过正式离线生成器创建乐谱、生成器 MIDI 和乐理 JSON，再调用 `music-composer-agent midi-export` 正式入口导出 MIDI，并回读比较两份 MIDI 的轨道、音符、速度、拍号、通道和音色等元数据：
+
+```sh
+python scripts/smoke_ci_ruff_recovery.py
+```
+
 ### 旋律变奏
 
 从格式 0 或格式 1 的标准 MIDI 文件生成旋律变奏，不调用云端模型：
@@ -713,6 +719,7 @@ CI 使用 Python 3.12、Java 17 和 Node.js 22。以下命令与仓库 GitHub Ac
 python3 -m pip install -r agent/requirements-dev.txt
 python3 -m pytest agent music_composer_agent
 ruff check agent music_composer_agent
+python scripts/smoke_ci_ruff_recovery.py
 (cd backend && mvn test)
 (cd frontend && npm ci && npm test && npm run build && VITE_DEFAULT_WORKSTATION=true npm run build)
 ```
