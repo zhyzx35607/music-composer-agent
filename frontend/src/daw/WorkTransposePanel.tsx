@@ -91,8 +91,8 @@ export default function WorkTransposePanel({ score, trackIndex, onPreview, onCan
 
   return <section className="rounded-2xl border border-violet-200 bg-white p-4 shadow-sm" aria-labelledby="work-transpose-title" data-testid="work-transpose-panel">
     <div className="mb-4">
-      <h2 id="work-transpose-title" className="text-sm font-semibold">作品整体转调</h2>
-      <p className="mt-1 text-[11px] text-slate-500">先试听结果，再确认应用。作品调性、和弦进行和已有钢琴和弦轨会同步转调，鼓轨保持不变。</p>
+      <h2 id="work-transpose-title" className="text-sm font-semibold">作品转调</h2>
+      <p className="mt-1 text-[11px] text-slate-500">先试听结果，再确认应用。整部作品模式会同步转调调性、和弦进行和已有钢琴和弦轨；当前旋律轨模式只移调所选轨。鼓轨保持不变。</p>
     </div>
 
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">

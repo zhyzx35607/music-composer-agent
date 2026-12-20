@@ -169,13 +169,33 @@ printf '导出的 MIDI 目录：%s\n' "$out_dir"
 
 `+2` 表示升高两个半音，`-3` 表示降低三个半音；`0` 可导出原音高的独立副本。鼓通道（MIDI 第 10 通道，内部编号 `9`）保持原音高，其他音符的起止时间、力度、轨道、乐器、速度和拍号保持不变。必须指定不同于源文件的 `--out` 路径；若任一音符超出 MIDI 音高 `0–127`，命令会报错并提示减小移调幅度，不会截断音高或覆盖源文件。
 
-保持上述虚拟环境启用，在仓库根目录运行全曲命令行烟测：
+也可以先用正式作品生成入口创建一首新作品，再为演唱或演奏另存升降调版本。保持上面的虚拟环境启用，并在仓库根目录复制运行：
+
+```sh
+generated_dir="$(mktemp -d "$TMPDIR/music-generated-score-XXXXXX")"
+python -m agent.generators jazz --seed 42 --bars 4 --output "$generated_dir/after-rain"
+music-composer range-transpose "$generated_dir/after-rain.mid" \
+  --semitones +2 --out "$generated_dir/after-rain-plus-2.mid"
+music-composer range-transpose "$generated_dir/after-rain.mid" \
+  --semitones -3 --out "$generated_dir/after-rain-minus-3.mid"
+printf '原作与升降调 MIDI 均保存在：%s\n' "$generated_dir"
+```
+
+生成器会同时写入 MIDI、作品 JSON 和乐理分析文件；两次移调均以原始 MIDI 为输入，分别生成 `+2` 与 `-3` 半音的独立文件，不会覆盖原作。此结构核对用于验证 MIDI 数据，不代表音频试听验收。
+
+保持上述虚拟环境启用，在仓库根目录运行生成作品到升降调导出的端到端烟测：
+
+```sh
+python scripts/smoke_midi_transpose.py
+```
+
+脚本会先通过正式生成入口创建含旋律、伴奏和鼓点的 MIDI，再调用正式的 `music-composer range-transpose` 命令导出升调和降调版本。随后独立回读文件，核对非鼓音高偏移、鼓轨不变、音符时序与力度、速度、乐器及原 MIDI 字节均保留。产物、实际命令和验证摘要保存在 `TMPDIR` 下；这是 MIDI 结构检查，不代表音频试听验收。
+
+如需额外覆盖原始示例的 `+2`、`-3` 和 `0` 半音导出，可继续运行：
 
 ```sh
 python3 scripts/smoke_score_transpose.py
 ```
-
-脚本会通过真实的 `music-composer range-transpose` 命令分别导出 `+2`、`-3`、`0` 半音版本，再读回 MIDI 检查所有非鼓音符的音高变化、节奏和力度、鼓轨不变、轨道与其他 MIDI 事件保留，以及源文件未修改。MIDI 产物、包含准确命令与退出码的 `smoke.log` 和 `summary.json` 都会保留在 `TMPDIR` 下，脚本会打印核验摘要和实际目录；任一命令失败或核验不符都会以非零退出码结束。
 
 ### 命令行：指定音轨和目标音域
 
