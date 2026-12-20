@@ -694,18 +694,24 @@ python scripts/smoke_generated_midi_export.py
 
 历史失败记录见 [pytest-eb9a24d-repro.txt](evidence/ci-music-build-pytest-recovery/pytest-eb9a24d-repro.txt)：在提交 `eb9a24daeb52e00f663a6be7fa8cbe02860a3ea0` 上，`python -m pytest agent music_composer_agent` 收集到 286 项后退出码为 `2`。失败用例是 `music_composer_agent/tap_rhythm/tests/test_core.py`；pytest 已先把同名的 `practice_excerpt/tests/test_core.py` 导入为顶层模块 `test_core`，于是收集第二个文件时发生 `import file mismatch`。当时测试没有进入执行阶段，因此这不是生成或 MIDI 导出断言失败。
 
-根因是多个子包中的测试文件同名，默认导入模式将其映射到同一个模块名。当前配置通过 `pyproject.toml` 中的 `--import-mode=importlib` 隔离测试模块，并保留相关 `tests/__init__.py` 包标记；这项收集修复已存在于本分支基线，无须改变乐曲生成、MIDI 导出或测试夹具行为。本次新增的烟测只补足独立文件读取验证，不删除、跳过或改写测试与断言。
+根因是多个子包中的测试文件同名，默认导入模式将其映射到同一个模块名。历史失败用例是 `tap_rhythm/tests/test_core.py`，它与先前导入的 `practice_excerpt/tests/test_core.py` 都被命名为 `test_core`，导致收集阶段触发 `import file mismatch`，尚未执行测试断言。最小修复已在基线提交 `1146acc` 中完成：`pyproject.toml` 增加 `--import-mode=importlib`，同时保留相关 `tests/__init__.py` 包标记；可用 `git show 1146acc -- pyproject.toml` 核对。这个问题不是生成或 MIDI 导出实现故障，本轮不改产品代码、测试夹具或工作流，也不删除、跳过或弱化测试与断言。
 
-在前文安装并激活的虚拟环境中，从仓库根目录运行以下命令，可复验完整 Python 测试，并通过正式生成器和 MIDI 导出 CLI 生成短乐曲。烟测使用独立的 Mido 读取器核对 MIDI 格式、轨道、全部音符事件及总时长：
+从干净虚拟环境复验时，在仓库根目录按以下方式安装实际依赖与项目，再运行完整 Python 测试和真实入口烟测。生成器使用正式的 `python -m agent.generators` 命令；导出通过安装后的 `music-composer midi-export` 控制台命令执行。Mido 独立回读导出文件，并逐轨核对全部音符事件和总时长：
 
 ```sh
+export TMPDIR="${TMPDIR:-/tmp}"
+MUSIC_WORKDIR="$(mktemp -d "$TMPDIR/music-pytest-recovery.XXXXXX")"
+python3 -m venv "$MUSIC_WORKDIR/venv"
+. "$MUSIC_WORKDIR/venv/bin/activate"
+python -m pip install -r agent/requirements-dev.txt
+python -m pip install -e .
 python -m pytest agent music_composer_agent
-python scripts/smoke_music_pytest_recovery.py
+python scripts/smoke_music_pytest_recovery.py --output-dir "$MUSIC_WORKDIR/smoke"
 ```
 
-当前本地复验结果为 `346 passed`；烟测实际输出为 `格式=1，MIDI轨道=5，乐器轨道=4，音符=124，时长=7.619秒`。历史失败日志与当前全量通过结果分别记录，避免把已在基线解决的收集冲突误报为本次生成或导出实现故障。
+烟测会将生成乐谱、生成器 MIDI、CLI 导出 MIDI、脱敏后的命令日志和 `verification.json` 留在指定目录，便于交给 DAW 或复查；未指定目录时也会在系统临时目录创建并保留独立产物目录。2026-12-20 使用 Python 3.12.3、pytest 9.2.0 实跑 `python -m pytest agent music_composer_agent`，结果为 `346 passed in 29.33s`；新增烟测实测为 MIDI 格式 1、5 条轨道、124 个音符、7.619 秒。历史失败日志见上方证据文件，当前全量测试与烟测结果以实际运行记录为准，避免把已在基线解决的收集冲突误报为本次生成或导出实现故障。
 
-CI 还会运行恢复烟测：通过正式离线生成器创建乐谱、生成器 MIDI 和乐理 JSON，先读取校验生成结果，再把同一路径交给 `python -m music_composer_agent midi-export` 正式入口，并回读比较两份 MIDI 的轨道、音符、速度、拍号、通道和音色等元数据：
+现有 CI 工作流没有调用本段新增烟测；工作流仍按原样运行 pytest、Ruff 和既有 smoke 检查。下面这条既有恢复烟测会通过离线生成器创建乐谱、生成器 MIDI 和乐理 JSON，再通过模块入口导出，并回读比较两份 MIDI 的轨道、音符、速度、拍号、通道和音色等元数据：
 
 ```sh
 python scripts/smoke_ci_ruff_recovery.py
