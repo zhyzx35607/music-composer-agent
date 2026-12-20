@@ -1,113 +1,281 @@
 {
   "ok": true,
   "reader": "mido",
-  "artifact": "practice-tempo-75-percent.mid",
-  "artifact_sha256": "1c06b2d120d0db5dabdb213691a98d8470274112d1d33eb40ce3d148d1cf0d23",
-  "artifact_bytes": 183,
-  "tempo_ratio": 0.75,
-  "checks": {
-    "format_division_and_track_count": true,
-    "note_positions_pitches_velocities_and_channels": true,
-    "tempo_ticks_and_scaled_values": true,
-    "track_names_and_structure": true,
-    "programs_and_channels": true,
-    "time_signature": true
-  },
-  "note_events": [
-    [
-      1,
-      0,
-      "note_on",
-      0,
-      60,
-      91
-    ],
-    [
-      1,
-      480,
-      "note_off",
-      0,
-      60,
-      0
-    ],
-    [
-      1,
-      960,
-      "note_on",
-      0,
-      64,
-      82
-    ],
-    [
-      1,
-      1680,
-      "note_off",
-      0,
-      64,
-      0
-    ],
-    [
-      2,
-      240,
-      "note_on",
-      2,
-      48,
-      88
-    ],
-    [
-      2,
-      960,
-      "note_off",
-      2,
-      48,
-      0
-    ],
-    [
-      2,
-      1680,
-      "note_on",
-      2,
-      50,
-      79
-    ],
-    [
-      2,
-      2160,
-      "note_off",
-      2,
-      50,
-      0
-    ]
+  "source": "practice-tempo.music.json",
+  "exports": [
+    {
+      "ok": true,
+      "artifact": "practice-tempo-original-rate.mid",
+      "artifact_sha256": "a1dea8144a9d769f0b219aa1a72dc8cb803437a70dd13afd5a132cc4a987c0dc",
+      "artifact_bytes": 183,
+      "tempo_ratio": 1.0,
+      "checks": {
+        "format_division_and_track_count": true,
+        "note_positions_pitches_velocities_and_channels": true,
+        "tempo_ticks_and_scaled_values": true,
+        "track_names_and_structure": true,
+        "programs_and_channels": true,
+        "time_signature": true
+      },
+      "note_events": [
+        [
+          1,
+          0,
+          "note_on",
+          0,
+          60,
+          91
+        ],
+        [
+          1,
+          480,
+          "note_off",
+          0,
+          60,
+          0
+        ],
+        [
+          1,
+          960,
+          "note_on",
+          0,
+          64,
+          82
+        ],
+        [
+          1,
+          1680,
+          "note_off",
+          0,
+          64,
+          0
+        ],
+        [
+          2,
+          240,
+          "note_on",
+          2,
+          48,
+          88
+        ],
+        [
+          2,
+          960,
+          "note_off",
+          2,
+          48,
+          0
+        ],
+        [
+          2,
+          1680,
+          "note_on",
+          2,
+          50,
+          79
+        ],
+        [
+          2,
+          2160,
+          "note_off",
+          2,
+          50,
+          0
+        ]
+      ],
+      "tempo_events": [
+        [
+          0,
+          0,
+          500000
+        ],
+        [
+          0,
+          960,
+          600000
+        ],
+        [
+          0,
+          1920,
+          400000
+        ]
+      ],
+      "track_names": [
+        [
+          0,
+          "练习速度导出回读样例"
+        ],
+        [
+          1,
+          "旋律"
+        ],
+        [
+          2,
+          "低音"
+        ]
+      ],
+      "program_changes": [
+        [
+          1,
+          0,
+          0,
+          40
+        ],
+        [
+          2,
+          0,
+          2,
+          33
+        ]
+      ],
+      "time_signatures": [
+        [
+          0,
+          0,
+          4,
+          4
+        ]
+      ]
+    },
+    {
+      "ok": true,
+      "artifact": "practice-tempo-75-percent.mid",
+      "artifact_sha256": "1c06b2d120d0db5dabdb213691a98d8470274112d1d33eb40ce3d148d1cf0d23",
+      "artifact_bytes": 183,
+      "tempo_ratio": 0.75,
+      "checks": {
+        "format_division_and_track_count": true,
+        "note_positions_pitches_velocities_and_channels": true,
+        "tempo_ticks_and_scaled_values": true,
+        "track_names_and_structure": true,
+        "programs_and_channels": true,
+        "time_signature": true
+      },
+      "note_events": [
+        [
+          1,
+          0,
+          "note_on",
+          0,
+          60,
+          91
+        ],
+        [
+          1,
+          480,
+          "note_off",
+          0,
+          60,
+          0
+        ],
+        [
+          1,
+          960,
+          "note_on",
+          0,
+          64,
+          82
+        ],
+        [
+          1,
+          1680,
+          "note_off",
+          0,
+          64,
+          0
+        ],
+        [
+          2,
+          240,
+          "note_on",
+          2,
+          48,
+          88
+        ],
+        [
+          2,
+          960,
+          "note_off",
+          2,
+          48,
+          0
+        ],
+        [
+          2,
+          1680,
+          "note_on",
+          2,
+          50,
+          79
+        ],
+        [
+          2,
+          2160,
+          "note_off",
+          2,
+          50,
+          0
+        ]
+      ],
+      "tempo_events": [
+        [
+          0,
+          0,
+          666667
+        ],
+        [
+          0,
+          960,
+          800000
+        ],
+        [
+          0,
+          1920,
+          533333
+        ]
+      ],
+      "track_names": [
+        [
+          0,
+          "练习速度导出回读样例"
+        ],
+        [
+          1,
+          "旋律"
+        ],
+        [
+          2,
+          "低音"
+        ]
+      ],
+      "program_changes": [
+        [
+          1,
+          0,
+          0,
+          40
+        ],
+        [
+          2,
+          0,
+          2,
+          33
+        ]
+      ],
+      "time_signatures": [
+        [
+          0,
+          0,
+          4,
+          4
+        ]
+      ]
+    }
   ],
-  "tempo_events": [
-    [
-      0,
-      0,
-      666667
-    ],
-    [
-      0,
-      960,
-      800000
-    ],
-    [
-      0,
-      1920,
-      533333
-    ]
-  ],
-  "program_changes": [
-    [
-      1,
-      0,
-      0,
-      40
-    ],
-    [
-      2,
-      0,
-      2,
-      33
-    ]
-  ]
+  "comparisons": {
+    "note_events_unchanged_between_exports": true,
+    "track_names_unchanged_between_exports": true,
+    "programs_and_channels_unchanged_between_exports": true,
+    "time_signature_unchanged_between_exports": true
+  }
 }

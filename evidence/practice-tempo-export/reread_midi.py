@@ -7,14 +7,14 @@ from pathlib import Path
 import mido
 
 
-def main() -> None:
-    artifact_directory = Path(__file__).resolve().parent
-    score = json.loads(
-        (artifact_directory / "practice-tempo.music.json").read_text(encoding="utf-8")
-    )
-    midi_path = artifact_directory / "practice-tempo-75-percent.mid"
+def _read_export(
+    artifact_directory: Path,
+    score: dict,
+    filename: str,
+    ratio: float,
+) -> dict:
+    midi_path = artifact_directory / filename
     midi = mido.MidiFile(midi_path, charset="utf-8")
-    ratio = 0.75
 
     actual_notes = []
     actual_programs = []
@@ -68,14 +68,7 @@ def main() -> None:
                         note["pitch"],
                         note["velocity"],
                     ),
-                    (
-                        track_index,
-                        end_tick,
-                        "note_off",
-                        track["channel"],
-                        note["pitch"],
-                        0,
-                    ),
+                    (track_index, end_tick, "note_off", track["channel"], note["pitch"], 0),
                 ]
             )
     expected_tempos = [
@@ -105,18 +98,60 @@ def main() -> None:
         "programs_and_channels": actual_programs == expected_programs,
         "time_signature": actual_time_signatures == expected_time_signature,
     }
-    artifact_hash = hashlib.sha256(midi_path.read_bytes()).hexdigest()
-    report = {
+    return {
         "ok": all(checks.values()),
-        "reader": "mido",
-        "artifact": midi_path.name,
-        "artifact_sha256": artifact_hash,
+        "artifact": filename,
+        "artifact_sha256": hashlib.sha256(midi_path.read_bytes()).hexdigest(),
         "artifact_bytes": midi_path.stat().st_size,
         "tempo_ratio": ratio,
         "checks": checks,
         "note_events": [list(event) for event in sorted(actual_notes)],
         "tempo_events": [list(event) for event in actual_tempos],
+        "track_names": [list(event) for event in actual_track_names],
         "program_changes": [list(event) for event in actual_programs],
+        "time_signatures": [list(event) for event in actual_time_signatures],
+    }
+
+
+def main() -> None:
+    artifact_directory = Path(__file__).resolve().parent
+    score = json.loads(
+        (artifact_directory / "practice-tempo.music.json").read_text(encoding="utf-8")
+    )
+    exports = [
+        _read_export(
+            artifact_directory,
+            score,
+            "practice-tempo-original-rate.mid",
+            1.0,
+        ),
+        _read_export(
+            artifact_directory,
+            score,
+            "practice-tempo-75-percent.mid",
+            0.75,
+        ),
+    ]
+    comparison = {
+        "note_events_unchanged_between_exports": (
+            exports[0]["note_events"] == exports[1]["note_events"]
+        ),
+        "track_names_unchanged_between_exports": (
+            exports[0]["track_names"] == exports[1]["track_names"]
+        ),
+        "programs_and_channels_unchanged_between_exports": (
+            exports[0]["program_changes"] == exports[1]["program_changes"]
+        ),
+        "time_signature_unchanged_between_exports": (
+            exports[0]["time_signatures"] == exports[1]["time_signatures"]
+        ),
+    }
+    report = {
+        "ok": all(export["ok"] for export in exports) and all(comparison.values()),
+        "reader": "mido",
+        "source": "practice-tempo.music.json",
+        "exports": exports,
+        "comparisons": comparison,
     }
     report_path = artifact_directory / "independent-reread.json"
     report_path.write_text(
