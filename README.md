@@ -597,15 +597,44 @@ python -m agent.gpt_music_pipeline.music_json_to_midi \
 
 ```sh
 MUSIC_WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/music-composer-midi.XXXXXX")"
-python -m agent.generators jazz --seed 42 --output "$MUSIC_WORKDIR/generated/jazz"
+python -m agent.generators jazz --seed 42 --bars 4 --output "$MUSIC_WORKDIR/generated/jazz"
+SCORE_PATH="$MUSIC_WORKDIR/generated/jazz.json"
 ```
 
-生成器会创建 `generated/jazz.json`、`generated/jazz.mid` 和 `generated/jazz.theory.json`；相同参数和种子会得到相同结果。接着从乐谱 JSON 导出 MIDI 到你指定的路径：
+生成器成功时不打印日志，会创建 `generated/jazz.json`、`generated/jazz.mid` 和 `generated/jazz.theory.json`；相同参数和种子会得到相同结果。先读取这次生成的乐谱，并确认三份产物都非空：
+
+```sh
+python - "$SCORE_PATH" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+score_path = Path(sys.argv[1])
+for suffix in (".json", ".mid", ".theory.json"):
+    output_path = score_path.with_suffix(suffix)
+    assert output_path.is_file() and output_path.stat().st_size > 0
+score = json.loads(score_path.read_text(encoding="utf-8"))
+note_count = sum(len(track["notes"]) for track in score["tracks"])
+assert score["style"] == "jazz" and len(score["tracks"]) == 4 and note_count == 124
+print("已生成：jazz.json、jazz.mid、jazz.theory.json（均非空）")
+print(f"已读取：{score['title']}；风格={score['style']}；轨道={len(score['tracks'])}；音符={note_count}")
+PY
+```
+
+将同一个 `SCORE_PATH` 交给项目已有的正式 MIDI 导出入口，不使用样例或另造的 JSON 替代：
 
 ```sh
 python -m music_composer_agent midi-export \
-  "$MUSIC_WORKDIR/generated/jazz.json" \
+  "$SCORE_PATH" \
   --out "$MUSIC_WORKDIR/exports/jazz.mid"
+```
+
+以上命令在 2026-12-20 本地验证的关键输出如下，临时目录以 `<工作目录>` 代替；生成、读取与导出命令的退出码均为 0：
+
+```text
+已生成：jazz.json、jazz.mid、jazz.theory.json（均非空）
+已读取：Late Train Swing；风格=jazz；轨道=4；音符=124
+已导出 MIDI 到 <工作目录>/exports/jazz.mid
 ```
 
 导出命令会自动创建目标目录。可将 `$MUSIC_WORKDIR/exports/jazz.mid` 导入 DAW 或浏览器工作站，继续编辑音符和轨道。可用生成风格为 `classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
@@ -616,10 +645,18 @@ python -m music_composer_agent midi-export \
 python scripts/smoke_generated_midi_export.py
 ```
 
-CI 还会运行恢复烟测：通过正式离线生成器创建乐谱、生成器 MIDI 和乐理 JSON，再调用 `music-composer-agent midi-export` 正式入口导出 MIDI，并回读比较两份 MIDI 的轨道、音符、速度、拍号、通道和音色等元数据：
+CI 还会运行恢复烟测：通过正式离线生成器创建乐谱、生成器 MIDI 和乐理 JSON，先读取校验生成结果，再把同一路径交给 `python -m music_composer_agent midi-export` 正式入口，并回读比较两份 MIDI 的轨道、音符、速度、拍号、通道和音色等元数据：
 
 ```sh
 python scripts/smoke_ci_ruff_recovery.py
+```
+
+成功时包含以下输出（4 条乐器轨；MIDI 另有 1 条元信息轨），不需要模型 API、浏览器或远端 CI 绿灯来代替文件核验：
+
+```text
+Read generated score: jazz.json; Late Train Swing; 4 tracks; 124 notes.
+已导出 MIDI 到 <临时目录>/exports/jazz.mid
+CI recovery smoke passed: generated score, theory, and MIDI; verified 4 tracks and 124 notes through the packaged MIDI export CLI.
 ```
 
 ### 旋律变奏
@@ -716,15 +753,37 @@ docker compose down --remove-orphans -v
 CI 使用 Python 3.12、Java 17 和 Node.js 22。以下命令与仓库 GitHub Actions 工作流中的检查一致：
 
 ```sh
-python3 -m pip install -r agent/requirements-dev.txt
-python3 -m pytest agent music_composer_agent
+python -m pip install -r agent/requirements-dev.txt
+python -m pytest agent music_composer_agent
 ruff check agent music_composer_agent
+python scripts/smoke_generated_midi_export.py
 python scripts/smoke_ci_ruff_recovery.py
 (cd backend && mvn test)
 (cd frontend && npm ci && npm test && npm run build && VITE_DEFAULT_WORKSTATION=true npm run build)
 ```
 
 检查通过后，CI 会为 `main` 分支将浏览器工作站部署到 GitHub Pages。鼓组和和弦伴奏的浏览器端到端烟测命令见前文。
+
+### 本轮 Ruff 恢复的修复边界
+
+2026-12-20 使用本机 Ruff 0.12.12，在原失败提交 `e8a7802f950c19ec258a8ebe38402143ccb10db7` 的真实源码上执行 `ruff check agent music_composer_agent`，退出码为 1，首条违规为：
+
+```text
+UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
+   --> agent/gpt_music_pipeline/revision_plan.py:707:43
+```
+
+根因是 `agent/.ruff.toml` 已启用 `UP` 规则并以 Python 3.12 为目标，但数值判断仍使用 `isinstance(value, (int, float))`。对应修复是改为 `isinstance(value, int | float)`；`validate_music_json.py:167:39` 的同类违规也作相同修复，布尔值排除与有限数检查不变。这两行在本轮基线 `9b0da31` 中就已修复，可用 `git diff e8a7802 9b0da31 -- agent/gpt_music_pipeline/revision_plan.py agent/gpt_music_pipeline/validate_music_json.py` 直接复查，并非本轮四文件差异中新造的业务改动。原云端完整日志与 Ruff 版本仍未取得，因此以上是**本地历史源码复现的首条诊断**，不能冒称原云端首条错误。
+
+`pyproject.toml` 的唯一新增行是 `addopts = ["--import-mode=importlib"]`，位于 `[tool.pytest.ini_options]` 下，用于避免多个目录中的 `tests/test_core.py` 被 pytest 作为同名模块导入。它不是 Ruff 修复，也没有新增 Ruff 配置、降低规则、增加忽略或排除目录；工作流的 `ruff check agent music_composer_agent` 及 `agent/.ruff.toml` 均未改变。
+
+四个交付文件的实际完整差异可用以下命令复查（以本轮任务前的 `9b0da31` 为基线，包含上一轮提交和本轮补证）：
+
+```sh
+git diff 9b0da31 HEAD -- .github/workflows/ci.yml README.md pyproject.toml scripts/smoke_ci_ruff_recovery.py
+```
+
+本轮的[完整四文件补丁、生成读取导出记录与本地 CI 结果](evidence/ci-ruff-recovery-round2/README.md)独立归档；下方 2026-12-14 的旧证据包不代表本轮执行结果。
 
 ### Ruff 与整曲 MIDI 本地核验
 

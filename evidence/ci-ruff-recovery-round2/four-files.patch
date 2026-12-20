@@ -1,0 +1,351 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 69610e5..0a0032a 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -25,6 +25,7 @@ jobs:
+       - run: python -m pytest agent music_composer_agent
+       - run: ruff check agent music_composer_agent
+       - run: python scripts/smoke_generated_midi_export.py
++      - run: python scripts/smoke_ci_ruff_recovery.py
+ 
+   java:
+     runs-on: ubuntu-latest
+diff --git a/README.md b/README.md
+index c6e7714..343eb0f 100644
+--- a/README.md
++++ b/README.md
+@@ -597,17 +597,46 @@ python -m agent.gpt_music_pipeline.music_json_to_midi \
+ 
+ ```sh
+ MUSIC_WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/music-composer-midi.XXXXXX")"
+-python -m agent.generators jazz --seed 42 --output "$MUSIC_WORKDIR/generated/jazz"
++python -m agent.generators jazz --seed 42 --bars 4 --output "$MUSIC_WORKDIR/generated/jazz"
++SCORE_PATH="$MUSIC_WORKDIR/generated/jazz.json"
+ ```
+ 
+-生成器会创建 `generated/jazz.json`、`generated/jazz.mid` 和 `generated/jazz.theory.json`；相同参数和种子会得到相同结果。接着从乐谱 JSON 导出 MIDI 到你指定的路径：
++生成器成功时不打印日志，会创建 `generated/jazz.json`、`generated/jazz.mid` 和 `generated/jazz.theory.json`；相同参数和种子会得到相同结果。先读取这次生成的乐谱，并确认三份产物都非空：
++
++```sh
++python - "$SCORE_PATH" <<'PY'
++import json
++import sys
++from pathlib import Path
++
++score_path = Path(sys.argv[1])
++for suffix in (".json", ".mid", ".theory.json"):
++    output_path = score_path.with_suffix(suffix)
++    assert output_path.is_file() and output_path.stat().st_size > 0
++score = json.loads(score_path.read_text(encoding="utf-8"))
++note_count = sum(len(track["notes"]) for track in score["tracks"])
++assert score["style"] == "jazz" and len(score["tracks"]) == 4 and note_count == 124
++print("已生成：jazz.json、jazz.mid、jazz.theory.json（均非空）")
++print(f"已读取：{score['title']}；风格={score['style']}；轨道={len(score['tracks'])}；音符={note_count}")
++PY
++```
++
++将同一个 `SCORE_PATH` 交给项目已有的正式 MIDI 导出入口，不使用样例或另造的 JSON 替代：
+ 
+ ```sh
+ python -m music_composer_agent midi-export \
+-  "$MUSIC_WORKDIR/generated/jazz.json" \
++  "$SCORE_PATH" \
+   --out "$MUSIC_WORKDIR/exports/jazz.mid"
+ ```
+ 
++以上命令在 2026-12-20 本地验证的关键输出如下，临时目录以 `<工作目录>` 代替；生成、读取与导出命令的退出码均为 0：
++
++```text
++已生成：jazz.json、jazz.mid、jazz.theory.json（均非空）
++已读取：Late Train Swing；风格=jazz；轨道=4；音符=124
++已导出 MIDI 到 <工作目录>/exports/jazz.mid
++```
++
+ 导出命令会自动创建目标目录。可将 `$MUSIC_WORKDIR/exports/jazz.mid` 导入 DAW 或浏览器工作站，继续编辑音符和轨道。可用生成风格为 `classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
+ 
+ 运行以下端到端烟测可在临时目录实际生成乐曲、导出指定路径的 MIDI，并重新读取文件核对轨道和音符：
+@@ -616,6 +645,20 @@ python -m music_composer_agent midi-export \
+ python scripts/smoke_generated_midi_export.py
+ ```
+ 
++CI 还会运行恢复烟测：通过正式离线生成器创建乐谱、生成器 MIDI 和乐理 JSON，先读取校验生成结果，再把同一路径交给 `python -m music_composer_agent midi-export` 正式入口，并回读比较两份 MIDI 的轨道、音符、速度、拍号、通道和音色等元数据：
++
++```sh
++python scripts/smoke_ci_ruff_recovery.py
++```
++
++成功时包含以下输出（4 条乐器轨；MIDI 另有 1 条元信息轨），不需要模型 API、浏览器或远端 CI 绿灯来代替文件核验：
++
++```text
++Read generated score: jazz.json; Late Train Swing; 4 tracks; 124 notes.
++已导出 MIDI 到 <临时目录>/exports/jazz.mid
++CI recovery smoke passed: generated score, theory, and MIDI; verified 4 tracks and 124 notes through the packaged MIDI export CLI.
++```
++
+ ### 旋律变奏
+ 
+ 从格式 0 或格式 1 的标准 MIDI 文件生成旋律变奏，不调用云端模型：
+@@ -710,15 +753,38 @@ docker compose down --remove-orphans -v
+ CI 使用 Python 3.12、Java 17 和 Node.js 22。以下命令与仓库 GitHub Actions 工作流中的检查一致：
+ 
+ ```sh
+-python3 -m pip install -r agent/requirements-dev.txt
+-python3 -m pytest agent music_composer_agent
++python -m pip install -r agent/requirements-dev.txt
++python -m pytest agent music_composer_agent
+ ruff check agent music_composer_agent
++python scripts/smoke_generated_midi_export.py
++python scripts/smoke_ci_ruff_recovery.py
+ (cd backend && mvn test)
+ (cd frontend && npm ci && npm test && npm run build && VITE_DEFAULT_WORKSTATION=true npm run build)
+ ```
+ 
+ 检查通过后，CI 会为 `main` 分支将浏览器工作站部署到 GitHub Pages。鼓组和和弦伴奏的浏览器端到端烟测命令见前文。
+ 
++### 本轮 Ruff 恢复的修复边界
++
++2026-12-20 使用本机 Ruff 0.12.12，在原失败提交 `e8a7802f950c19ec258a8ebe38402143ccb10db7` 的真实源码上执行 `ruff check agent music_composer_agent`，退出码为 1，首条违规为：
++
++```text
++UP038 Use `X | Y` in `isinstance` call instead of `(X, Y)`
++   --> agent/gpt_music_pipeline/revision_plan.py:707:43
++```
++
++根因是 `agent/.ruff.toml` 已启用 `UP` 规则并以 Python 3.12 为目标，但数值判断仍使用 `isinstance(value, (int, float))`。对应修复是改为 `isinstance(value, int | float)`；`validate_music_json.py:167:39` 的同类违规也作相同修复，布尔值排除与有限数检查不变。这两行在本轮基线 `9b0da31` 中就已修复，可用 `git diff e8a7802 9b0da31 -- agent/gpt_music_pipeline/revision_plan.py agent/gpt_music_pipeline/validate_music_json.py` 直接复查，并非本轮四文件差异中新造的业务改动。原云端完整日志与 Ruff 版本仍未取得，因此以上是**本地历史源码复现的首条诊断**，不能冒称原云端首条错误。
++
++`pyproject.toml` 的唯一新增行是 `addopts = ["--import-mode=importlib"]`，位于 `[tool.pytest.ini_options]` 下，用于避免多个目录中的 `tests/test_core.py` 被 pytest 作为同名模块导入。它不是 Ruff 修复，也没有新增 Ruff 配置、降低规则、增加忽略或排除目录；工作流的 `ruff check agent music_composer_agent` 及 `agent/.ruff.toml` 均未改变。
++
++四个交付文件的实际完整差异可用以下命令复查（以本轮任务前的 `9b0da31` 为基线，包含上一轮提交和本轮补证）：
++
++```sh
++git diff 9b0da31 HEAD -- .github/workflows/ci.yml README.md pyproject.toml scripts/smoke_ci_ruff_recovery.py
++```
++
++本轮的[完整四文件补丁、生成读取导出记录与本地 CI 结果](evidence/ci-ruff-recovery-round2/README.md)独立归档；下方 2026-12-14 的旧证据包不代表本轮执行结果。
++
+ ### Ruff 与整曲 MIDI 本地核验
+ 
+ 在仓库根目录运行以下一键检查，无需预先手动安装 Python 依赖：
+diff --git a/pyproject.toml b/pyproject.toml
+index 33c0c26..9ecd95e 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -16,3 +16,4 @@ include = ["music_composer_agent*", "music_backend*"]
+ 
+ [tool.pytest.ini_options]
+ pythonpath = ["music_backend/midi_timeline"]
++addopts = ["--import-mode=importlib"]
+diff --git a/scripts/smoke_ci_ruff_recovery.py b/scripts/smoke_ci_ruff_recovery.py
+new file mode 100644
+index 0000000..62515a7
+--- /dev/null
++++ b/scripts/smoke_ci_ruff_recovery.py
+@@ -0,0 +1,208 @@
++"""Exercise deterministic score generation and the packaged MIDI export CLI."""
++
++from __future__ import annotations
++
++import json
++import math
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++from typing import Any
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++from music_backend.midi_timeline.midi_timeline import MidiFile, pair_notes, read_smf
++
++
++def _track_name(track: Any) -> str:
++    names = [
++        event.payload.decode("utf-8")
++        for event in track.events
++        if event.kind == "meta" and event.meta_type == 0x03
++    ]
++    assert len(names) == 1, f"expected one MIDI track name, found {names!r}"
++    return names[0]
++
++
++def _meta_events(midi: MidiFile, meta_type: int) -> list[tuple[int, int, bytes]]:
++    return sorted(
++        (track_index, event.tick, event.payload)
++        for track_index, track in enumerate(midi.tracks)
++        for event in track.events
++        if event.kind == "meta" and event.meta_type == meta_type
++    )
++
++
++def _expected_meter(score: dict[str, Any]) -> bytes:
++    numerator_text, denominator_text = score["time_signature"].split("/", maxsplit=1)
++    numerator, denominator = int(numerator_text), int(denominator_text)
++    denominator_power = denominator.bit_length() - 1
++    assert 1 << denominator_power == denominator
++    return bytes((numerator, denominator_power, 24, 8))
++
++
++def _expected_notes(track: dict[str, Any], division: int) -> list[tuple[int, int, int, int]]:
++    return sorted(
++        (
++            note["pitch"],
++            note["velocity"],
++            round(note["start"] * division),
++            round((note["start"] + note["duration"]) * division),
++        )
++        for note in track["notes"]
++        if note["duration"] > 0
++    )
++
++
++def _verify_midi(path: Path, score: dict[str, Any]) -> int:
++    midi = read_smf(path.read_bytes())
++    score_tracks = score["tracks"]
++    division = score["ticks_per_beat"]
++    assert midi.format == 1, f"{path.name}: expected MIDI format 1"
++    assert midi.division == division, f"{path.name}: PPQN does not match score"
++    assert len(midi.tracks) == len(score_tracks) + 1, f"{path.name}: track count changed"
++    assert _track_name(midi.tracks[0]) == score["title"], f"{path.name}: title changed"
++
++    expected_tempo = round(60_000_000 / score["tempo_bpm"]).to_bytes(3, "big")
++    assert _meta_events(midi, 0x51) == [(0, 0, expected_tempo)], (
++        f"{path.name}: tempo metadata changed"
++    )
++    assert _meta_events(midi, 0x58) == [(0, 0, _expected_meter(score))], (
++        f"{path.name}: time-signature metadata changed"
++    )
++
++    note_count = 0
++    for midi_track, score_track in zip(midi.tracks[1:], score_tracks, strict=True):
++        name = score_track["name"]
++        channel = score_track["channel"]
++        assert _track_name(midi_track) == name, f"{path.name}: track name changed: {name}"
++        midi_events = [event for event in midi_track.events if event.kind == "midi"]
++        channels = {event.status & 0x0F for event in midi_events}
++        assert channels == {channel}, f"{path.name}: MIDI channel changed: {name}"
++        programs = [
++            (event.tick, event.status & 0x0F, event.data[0])
++            for event in midi_events
++            if event.status & 0xF0 == 0xC0
++        ]
++        assert programs == [(0, channel, score_track["program"])], (
++            f"{path.name}: program changed: {name}"
++        )
++
++        notes, findings = pair_notes(MidiFile(midi.format, midi.division, [midi_track]))
++        assert not findings, f"{path.name}: note pairing failed on {name}: {findings}"
++        actual_notes = sorted(
++            (note.pitch, note.velocity, note.start, note.end) for note in notes
++        )
++        assert actual_notes == _expected_notes(score_track, division), (
++            f"{path.name}: note content changed: {name}"
++        )
++        note_count += len(actual_notes)
++
++    assert note_count > 0, f"{path.name}: no notes were exported"
++    return note_count
++
++
++def _verify_outputs(score: dict[str, Any], theory: dict[str, Any]) -> None:
++    expected_tracks = [
++        ("Melody", "melody", 0, 65, False),
++        ("Harmony", "harmony", 1, 0, False),
++        ("Bass", "bass", 2, 32, False),
++        ("Drums", "drums", 9, 0, True),
++    ]
++    assert score["title"] == "Late Train Swing"
++    assert score["style"] == "jazz"
++    assert score["tempo_bpm"] == 126
++    assert score["time_signature"] == "4/4"
++    assert score["ticks_per_beat"] == 480
++    assert score["total_beats"] == 16
++    assert math.isclose(score["duration_seconds"], 16 * 60 / 126, abs_tol=1e-9)
++    assert len(score["chord_progression"]) == 4
++    assert [
++        (track["name"], track["role"], track["channel"], track["program"], track["is_drum"])
++        for track in score["tracks"]
++    ] == expected_tracks
++
++    assert theory["key"] == score["key"]
++    assert theory["scale_mode"] == "major"
++    assert theory["bar_beats"] == 4
++    assert len(theory["roman_numerals"]) == 4
++    assert [
++        (track["track"], track["name"], track["notes"])
++        for track in theory["tracks"]
++    ] == [
++        (index, score["tracks"][index]["name"], len(score["tracks"][index]["notes"]))
++        for index in range(3)
++    ]
++    assert len(theory["bars"]) == len(score["tracks"]) * 4
++
++
++def main() -> None:
++    with tempfile.TemporaryDirectory(prefix="music-ci-ruff-recovery-") as temporary:
++        workdir = Path(temporary)
++        generated_dir = workdir / "generated"
++        generated_dir.mkdir(parents=True)
++        score_base = generated_dir / "jazz"
++        score_path = score_base.with_suffix(".json")
++        generated_midi_path = score_base.with_suffix(".mid")
++        theory_path = score_base.with_suffix(".theory.json")
++        exported_midi_path = workdir / "exports" / "jazz.mid"
++
++        subprocess.run(
++            [
++                sys.executable,
++                "-m",
++                "agent.generators",
++                "jazz",
++                "--seed",
++                "42",
++                "--bars",
++                "4",
++                "--output",
++                str(score_base),
++            ],
++            cwd=ROOT,
++            check=True,
++        )
++        for path in (score_path, generated_midi_path, theory_path):
++            assert path.is_file() and path.stat().st_size > 0, f"missing or empty output: {path}"
++
++        score = json.loads(score_path.read_text(encoding="utf-8"))
++        theory = json.loads(theory_path.read_text(encoding="utf-8"))
++        _verify_outputs(score, theory)
++        generated_note_count = _verify_midi(generated_midi_path, score)
++        print(
++            f"Read generated score: {score_path.name}; {score['title']}; "
++            f"{len(score['tracks'])} tracks; {generated_note_count} notes.",
++            flush=True,
++        )
++
++        subprocess.run(
++            [
++                sys.executable,
++                "-m",
++                "music_composer_agent",
++                "midi-export",
++                str(score_path),
++                "--out",
++                str(exported_midi_path),
++            ],
++            cwd=ROOT,
++            check=True,
++        )
++
++        assert exported_midi_path.is_file() and exported_midi_path.stat().st_size > 0, (
++            f"missing or empty output: {exported_midi_path}"
++        )
++        exported_note_count = _verify_midi(exported_midi_path, score)
++        assert generated_note_count == exported_note_count
++        print(
++            "CI recovery smoke passed: generated score, theory, and MIDI; "
++            f"verified {len(score['tracks'])} tracks and {exported_note_count} notes "
++            "through the packaged MIDI export CLI."
++        )
++
++
++if __name__ == "__main__":
++    main()

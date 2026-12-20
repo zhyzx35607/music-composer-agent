@@ -165,6 +165,19 @@ def main() -> None:
             cwd=ROOT,
             check=True,
         )
+        for path in (score_path, generated_midi_path, theory_path):
+            assert path.is_file() and path.stat().st_size > 0, f"missing or empty output: {path}"
+
+        score = json.loads(score_path.read_text(encoding="utf-8"))
+        theory = json.loads(theory_path.read_text(encoding="utf-8"))
+        _verify_outputs(score, theory)
+        generated_note_count = _verify_midi(generated_midi_path, score)
+        print(
+            f"Read generated score: {score_path.name}; {score['title']}; "
+            f"{len(score['tracks'])} tracks; {generated_note_count} notes.",
+            flush=True,
+        )
+
         subprocess.run(
             [
                 sys.executable,
@@ -179,13 +192,9 @@ def main() -> None:
             check=True,
         )
 
-        for path in (score_path, generated_midi_path, theory_path, exported_midi_path):
-            assert path.is_file() and path.stat().st_size > 0, f"missing or empty output: {path}"
-
-        score = json.loads(score_path.read_text(encoding="utf-8"))
-        theory = json.loads(theory_path.read_text(encoding="utf-8"))
-        _verify_outputs(score, theory)
-        generated_note_count = _verify_midi(generated_midi_path, score)
+        assert exported_midi_path.is_file() and exported_midi_path.stat().st_size > 0, (
+            f"missing or empty output: {exported_midi_path}"
+        )
         exported_note_count = _verify_midi(exported_midi_path, score)
         assert generated_note_count == exported_note_count
         print(
