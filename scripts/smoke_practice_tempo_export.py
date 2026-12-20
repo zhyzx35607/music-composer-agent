@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import importlib
 import os
 import shutil
 import subprocess
@@ -14,9 +15,10 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-
-from music_backend.midi_timeline.midi_timeline import MidiFile, pair_notes, read_smf
-
+_midi_timeline = importlib.import_module("music_backend.midi_timeline.midi_timeline")
+MidiFile = _midi_timeline.MidiFile
+pair_notes = _midi_timeline.pair_notes
+read_smf = _midi_timeline.read_smf
 
 RATIOS = (("1", 1.0), ("0.75", 0.75), ("1.25", 1.25))
 
@@ -241,7 +243,7 @@ def _verify_fixture(directory: Path, score: dict[str, Any], label: str) -> None:
     assert _note_signature(baseline) == _score_note_signature(score), (
         f"{label} 默认导出的 pair_notes 与源 JSON 不一致"
     )
-    if "tempo_events" not in score:
+    if "tempo_events" not in score and "tempo_bpm" not in score:
         assert _tempo_events(baseline) == [(0, 0, 500_000)], (
             f"{label} 没有在第一轨 tick 0 插入默认速度事件"
         )
@@ -268,13 +270,7 @@ def _verify_invalid_ratio(directory: Path, source: Path, snapshot: Path) -> None
     output = directory / "invalid-ratio.mid"
     result = _run_cli(source, output, "0")
     assert result.returncode != 0, "非法速度倍率意外令 CLI 成功"
-    if output.exists():
-        try:
-            read_smf(output.read_bytes())
-        except Exception:
-            pass
-        else:
-            raise AssertionError("非法速度倍率创建了有效 MIDI 输出")
+    assert not output.exists(), "非法速度倍率留下了 MIDI 输出"
     assert source.read_bytes() == snapshot.read_bytes(), "非法倍率修改了源 JSON"
     print("非法倍率烟测通过：CLI 失败且没有留下有效 MIDI，源 JSON 未改变。")
 
@@ -285,8 +281,11 @@ def main() -> None:
     directory = Path(tempfile.mkdtemp(prefix="practice-tempo-export-", dir=temp_parent))
     try:
         multi_tempo = score_fixture(tempo_events=True)
+        single_tempo = score_fixture(tempo_events=False)
+        single_tempo["tempo_bpm"] = 100
         no_tempo = score_fixture(tempo_events=False)
         _verify_fixture(directory, multi_tempo, "multi-tempo")
+        _verify_fixture(directory, single_tempo, "single-tempo")
         _verify_fixture(directory, no_tempo, "no-tempo")
         _verify_invalid_ratio(
             directory,

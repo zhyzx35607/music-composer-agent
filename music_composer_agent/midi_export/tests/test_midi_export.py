@@ -136,10 +136,19 @@ def test_export_does_not_mutate_input_score(tmp_path) -> None:
 
 
 @pytest.mark.parametrize(
-    "ratio", [0, -1, float("nan"), float("inf"), -float("inf"), True, "fast"]
+    ("ratio", "error_type"),
+    [
+        (0, ValueError),
+        (-1, ValueError),
+        (float("nan"), ValueError),
+        (float("inf"), ValueError),
+        (-float("inf"), ValueError),
+        (True, TypeError),
+        ("fast", TypeError),
+    ],
 )
-def test_tempo_ratio_must_be_finite_and_positive(tmp_path, ratio) -> None:
-    with pytest.raises(ValueError, match="tempo_ratio"):
+def test_tempo_ratio_must_be_finite_and_positive(tmp_path, ratio, error_type) -> None:
+    with pytest.raises(error_type, match="tempo_ratio"):
         write_midi_from_music_json(_score(), tmp_path / "score.mid", tempo_ratio=ratio)
 
 
