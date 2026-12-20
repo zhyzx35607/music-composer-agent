@@ -1,0 +1,15 @@
+npm ci	0
+npx playwright install --with-deps chromium	0
+npm test	0
+npm run build	0
+VITE_DEFAULT_WORKSTATION=true npm run build	0
+npm run test:e2e -- e2e/song-section-markers.spec.mjs	0
+python scripts/smoke_song_section_markers.py	0
+python scripts/smoke_section_loop_playback.py	0
+python scripts/smoke_section_midi_export.py	0
+python scripts/smoke_section_arrangement.py	0
+python scripts/smoke_section_transpose.py	0
+python scripts/smoke_rhythm_variants.py	0
+python scripts/smoke_midi_export.py	0
+python scripts/smoke_midi_section_export.py	0
+python scripts/smoke_selected_track_accompaniment.py	1

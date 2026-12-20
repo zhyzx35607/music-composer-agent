@@ -1,0 +1,4 @@
+command	exit_code
+npm ci	0
+npx playwright install --with-deps chromium	0
+npm test	0

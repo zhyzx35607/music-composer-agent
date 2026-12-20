@@ -1,0 +1,5 @@
+run_date_utc=2026-12-20T13:08:48Z
+node=v22.23.1
+10.9.8
+runner=local Linux container (not GitHub Actions runner)
+commit=48bf3c5ff1e28532e5b0aec5051d5efb2aec79ff

@@ -1,0 +1,4 @@
+command: python -m agent.generators jazz --seed 42 --bars 4 --output '<输出目录>/generated/jazz'
+exit_code: 0
+stdout:
+stderr:

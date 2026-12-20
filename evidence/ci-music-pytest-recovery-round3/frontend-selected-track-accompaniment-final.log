@@ -1,0 +1,3 @@
+原始轨道下载烟测通过：真实 Chromium 上传四轨 MIDI，验证清空禁用、伴奏与鼓多选、旋律单轨下载及移调导出回归。
+标准库 MIDI 解析器确认轨道音符、全局速度／拍号变化和源文件 SHA256 未变。
+烟测证据目录：/data/factory-tmp/auto-20261220-music-pytest-causal-recovery/selected-track-accompaniment-w0ftq47m

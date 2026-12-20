@@ -1,0 +1,5 @@
+command: music-composer midi-export '<输出目录>/generated/jazz.json' --out '<输出目录>/exports/jazz.mid'
+exit_code: 0
+stdout:
+已导出 MIDI 到 <输出目录>/exports/jazz.mid
+stderr:

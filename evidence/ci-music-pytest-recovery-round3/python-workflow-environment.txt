@@ -1,0 +1,8 @@
+run_date_utc=2026-12-20T13:14:15Z
+commit=48bf3c5ff1e28532e5b0aec5051d5efb2aec79ff
+branch=ai/auto-20261220-music-pytest-causal-recovery
+runner=local Linux container (not GitHub Actions runner)
+Python 3.12.3
+pip 24.0 from /tmp/music-pytest-recovery-round3-venv/lib/python3.12/site-packages/pip (python 3.12)
+pytest 9.2.0
+ruff 0.17.8

@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "ticks_per_beat": 480,
+  "tracks": 5,
+  "instrument_tracks": 4,
+  "notes": 124,
+  "duration_seconds": 7.61904,
+  "generated_score": "generated/jazz.json",
+  "generated_midi": "generated/jazz.mid",
+  "exported_midi": "exports/jazz.mid"
+}

@@ -1,0 +1,8 @@
+python -m pip install -r agent/requirements-dev.txt	0
+python -m pip install -e .	0
+python -m pytest agent music_composer_agent	0
+ruff check agent music_composer_agent	0
+python scripts/smoke_score_transpose.py	1
+python scripts/smoke_generated_midi_export.py	0
+python scripts/smoke_practice_tempo_export.py	0
+python scripts/smoke_ci_ruff_recovery.py	0
