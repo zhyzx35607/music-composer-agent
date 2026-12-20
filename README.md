@@ -669,6 +669,18 @@ python -m music_composer_agent midi-export \
 已导出 MIDI 到 <工作目录>/exports/jazz.mid
 ```
 
+需要制作慢速练习版本时，先查看 `midi-export` 的全部参数，再将速度倍率设为 `0.75`：
+
+```sh
+python3 -m music_composer_agent midi-export --help
+python3 -m music_composer_agent midi-export \
+  "$SCORE_PATH" \
+  --out "$MUSIC_WORKDIR/exports/jazz-75-percent.mid" \
+  --tempo-ratio 0.75
+```
+
+`--tempo-ratio` 接受大于 `0` 的有限数字，省略时默认为 `1.0`。`0.75` 表示原速的 75%，只调整导出的 MIDI 速度事件，轨道、音符和音符的 MIDI 时间位置保持不变。导出的 `$MUSIC_WORKDIR/exports/jazz-75-percent.mid` 可直接导入 DAW 或浏览器工作站播放和继续编辑。
+
 导出命令会自动创建目标目录。可将 `$MUSIC_WORKDIR/exports/jazz.mid` 导入 DAW 或浏览器工作站，继续编辑音符和轨道。可用生成风格为 `classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
 
 运行以下端到端烟测可在临时目录实际生成乐曲、导出指定路径的 MIDI，并重新读取文件核对轨道和音符：

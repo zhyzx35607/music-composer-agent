@@ -16,6 +16,7 @@ from music_backend.midi_timeline.midi_timeline import Event, MidiFile, Track, wr
 
 DEFAULT_TICKS_PER_BEAT = 480
 DEFAULT_TEMPO_BPM = 120
+MAX_MIDI_MPQN = 0xFFFFFF
 
 
 def _number(value: Any, label: str, *, minimum: float | None = None) -> float:
@@ -25,6 +26,29 @@ def _number(value: Any, label: str, *, minimum: float | None = None) -> float:
     if minimum is not None and result < minimum:
         raise ValueError(f"{label} 必须大于或等于 {minimum:g}")
     return result
+
+
+def _tempo_ratio(value: Any) -> float:
+    """Validate a playback-speed multiplier used to scale MIDI tempo."""
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError("tempo_ratio 必须是大于 0 的有限数字")
+    ratio = float(value)
+    if not isfinite(ratio) or ratio <= 0:
+        raise ValueError("tempo_ratio 必须是大于 0 的有限数字")
+    return ratio
+
+
+def _scaled_mpqn(microseconds_per_beat: int, tempo_ratio: float) -> int:
+    """Scale an MPQN value while keeping it representable in a MIDI tempo event."""
+
+    scaled_value = microseconds_per_beat / tempo_ratio
+    if not isfinite(scaled_value):
+        raise ValueError("tempo_ratio 缩放后的 MIDI 速度超出支持范围")
+    scaled = round(scaled_value)
+    if not 1 <= scaled <= MAX_MIDI_MPQN:
+        raise ValueError("tempo_ratio 缩放后的 MIDI 速度超出支持范围")
+    return scaled
 
 
 def _integer(value: Any, label: str, minimum: int, maximum: int) -> int:
@@ -134,7 +158,7 @@ def _note_track(
     return Track(events)
 
 
-def _midi_bytes(score: Mapping[str, Any]) -> bytes:
+def _midi_bytes(score: Mapping[str, Any], *, tempo_ratio: float = 1.0) -> bytes:
     raw_tracks = score.get("tracks", ())
     if isinstance(raw_tracks, (str, bytes, bytearray)) or not isinstance(raw_tracks, Sequence):
         raise TypeError("tracks 必须是数组")
@@ -151,11 +175,31 @@ def _midi_bytes(score: Mapping[str, Any]) -> bytes:
 
     ticks_value = score.get("ticks_per_beat", DEFAULT_TICKS_PER_BEAT)
     ticks_per_beat = _integer(ticks_value, "ticks_per_beat", 1, 0x7FFF)
-    tempo = _number(score.get("tempo_bpm", DEFAULT_TEMPO_BPM), "tempo_bpm", minimum=1)
-    microseconds_per_beat = round(60_000_000 / tempo)
-    if not 1 <= microseconds_per_beat <= 0xFFFFFF:
-        raise ValueError("tempo_bpm 超出 MIDI 支持范围")
-    tempo_payload = microseconds_per_beat.to_bytes(3, "big")
+    ratio = _tempo_ratio(tempo_ratio)
+    raw_tempo_events = score.get("tempo_events")
+    if raw_tempo_events:
+        if isinstance(raw_tempo_events, (str, bytes, bytearray)) or not isinstance(
+            raw_tempo_events, Sequence
+        ):
+            raise TypeError("tempo_events 必须是数组")
+        tempo_events: list[tuple[int, int]] = []
+        for index, raw_event in enumerate(raw_tempo_events):
+            if not isinstance(raw_event, Mapping):
+                raise TypeError(f"速度事件 {index} 必须是对象")
+            tick = _integer(raw_event.get("tick"), f"速度事件 {index} 的 tick", 0, 0x7FFFFFFFFFFFFFFF)
+            event_mpqn = _integer(
+                raw_event.get("microseconds_per_beat"),
+                f"速度事件 {index} 的 microseconds_per_beat",
+                1,
+                MAX_MIDI_MPQN,
+            )
+            tempo_events.append((tick, _scaled_mpqn(event_mpqn, ratio)))
+    else:
+        tempo = _number(score.get("tempo_bpm", DEFAULT_TEMPO_BPM), "tempo_bpm", minimum=1)
+        microseconds_per_beat = round(60_000_000 / tempo)
+        if not 1 <= microseconds_per_beat <= MAX_MIDI_MPQN:
+            raise ValueError("tempo_bpm 超出 MIDI 支持范围")
+        tempo_events = [(0, _scaled_mpqn(microseconds_per_beat, ratio))]
     numerator, denominator_power = _time_signature(score.get("time_signature", "4/4"))
 
     total_beats = score.get("total_beats")
@@ -166,12 +210,17 @@ def _midi_bytes(score: Mapping[str, Any]) -> bytes:
             for note in all_notes
         )
     total_ticks = _ticks(_number(total_beats, "total_beats", minimum=0), ticks_per_beat)
+    tempo_meta_events = [
+        Event(tick, "meta", meta_type=0x51, payload=mpqn.to_bytes(3, "big"), order=index + 1)
+        for index, (tick, mpqn) in enumerate(tempo_events)
+    ]
+    time_signature_order = len(tempo_meta_events) + 1
     meta = Track([
         _text_event(0x03, score.get("title", "GPT Music")),
-        Event(0, "meta", meta_type=0x51, payload=tempo_payload, order=1),
+        *tempo_meta_events,
         Event(0, "meta", meta_type=0x58,
-              payload=bytes((numerator, denominator_power, 24, 8)), order=2),
-        Event(total_ticks, "meta", meta_type=0x2F, order=3),
+              payload=bytes((numerator, denominator_power, 24, 8)), order=time_signature_order),
+        Event(total_ticks, "meta", meta_type=0x2F, order=time_signature_order + 1),
     ])
     tracks = [meta]
     for raw_track in track_mappings:
@@ -180,22 +229,28 @@ def _midi_bytes(score: Mapping[str, Any]) -> bytes:
     return write_smf(MidiFile(1, ticks_per_beat, tracks))
 
 
-def write_midi_from_music_json(data: Mapping[str, Any], output_path: str | Path) -> Path:
+def write_midi_from_music_json(
+    data: Mapping[str, Any], output_path: str | Path, *, tempo_ratio: float = 1.0
+) -> Path:
     """Write a generated music score to ``output_path`` and return its path."""
     if not isinstance(data, Mapping):
         raise TypeError("music_json 必须是对象")
     output = Path(output_path)
-    midi_data = _midi_bytes(data)
+    midi_data = _midi_bytes(data, tempo_ratio=tempo_ratio)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(midi_data)
     return output
 
 
-def export_midi(data: Mapping[str, Any], output_path: str | Path) -> Path:
+def export_midi(
+    data: Mapping[str, Any], output_path: str | Path, *, tempo_ratio: float = 1.0
+) -> Path:
     """Alias for :func:`write_midi_from_music_json` used by workstation tools."""
-    return write_midi_from_music_json(data, output_path)
+    return write_midi_from_music_json(data, output_path, tempo_ratio=tempo_ratio)
 
 
-def write_midi(data: Mapping[str, Any], output_path: str | Path) -> Path:
+def write_midi(
+    data: Mapping[str, Any], output_path: str | Path, *, tempo_ratio: float = 1.0
+) -> Path:
     """Short alias for :func:`write_midi_from_music_json`."""
-    return write_midi_from_music_json(data, output_path)
+    return write_midi_from_music_json(data, output_path, tempo_ratio=tempo_ratio)

@@ -1,0 +1,31 @@
+{
+  "title": "练习速度导出回读样例",
+  "time_signature": "4/4",
+  "ticks_per_beat": 480,
+  "total_beats": 6,
+  "tempo_events": [
+    {"tick": 0, "microseconds_per_beat": 500000},
+    {"tick": 960, "microseconds_per_beat": 600000},
+    {"tick": 1920, "microseconds_per_beat": 400000}
+  ],
+  "tracks": [
+    {
+      "name": "旋律",
+      "channel": 0,
+      "program": 40,
+      "notes": [
+        {"pitch": 60, "start": 0, "duration": 1, "velocity": 91},
+        {"pitch": 64, "start": 2, "duration": 1.5, "velocity": 82}
+      ]
+    },
+    {
+      "name": "低音",
+      "channel": 2,
+      "program": 33,
+      "notes": [
+        {"pitch": 48, "start": 0.5, "duration": 1.5, "velocity": 88},
+        {"pitch": 50, "start": 3.5, "duration": 1, "velocity": 79}
+      ]
+    }
+  ]
+}

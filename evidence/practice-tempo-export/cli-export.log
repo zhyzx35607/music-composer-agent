@@ -1,0 +1,36 @@
++ source=evidence/practice-tempo-export/practice-tempo.music.json
++ original=evidence/practice-tempo-export/practice-tempo-original-rate.mid
++ slow=evidence/practice-tempo-export/practice-tempo-75-percent.mid
+++ sha256sum evidence/practice-tempo-export/practice-tempo.music.json
+++ cut -d ' ' -f 1
++ source_before=e1a7c921ca251a78b05fd6c47dc74a5cc4caa3d76c909d553014fec558256427
++ python -m music_composer_agent midi-export evidence/practice-tempo-export/practice-tempo.music.json --out evidence/practice-tempo-export/practice-tempo-original-rate.mid
+已导出 MIDI 到 evidence/practice-tempo-export/practice-tempo-original-rate.mid
++ python -m music_composer_agent midi-export evidence/practice-tempo-export/practice-tempo.music.json --out evidence/practice-tempo-export/practice-tempo-75-percent.mid --tempo-ratio 0.75
+已导出 MIDI 到 evidence/practice-tempo-export/practice-tempo-75-percent.mid
++ printf 'Source SHA-256 before collision check: %s\n' e1a7c921ca251a78b05fd6c47dc74a5cc4caa3d76c909d553014fec558256427
+Source SHA-256 before collision check: e1a7c921ca251a78b05fd6c47dc74a5cc4caa3d76c909d553014fec558256427
++ set +e
++ python -m music_composer_agent midi-export evidence/practice-tempo-export/practice-tempo.music.json --out evidence/practice-tempo-export/practice-tempo.music.json
+用法： music-composer midi-export [-h] [--out OUT] [--tempo-ratio 倍率] input
+music-composer midi-export: 错误：MIDI 输出路径不能覆盖输入作品
++ collision_status=2
++ set -e
++ printf 'Source/output collision exit status: %s\n' 2
+Source/output collision exit status: 2
++ test 2 -eq 2
+++ sha256sum evidence/practice-tempo-export/practice-tempo.music.json
+++ cut -d ' ' -f 1
++ source_after=e1a7c921ca251a78b05fd6c47dc74a5cc4caa3d76c909d553014fec558256427
++ printf 'Source SHA-256 after collision check: %s\n' e1a7c921ca251a78b05fd6c47dc74a5cc4caa3d76c909d553014fec558256427
+Source SHA-256 after collision check: e1a7c921ca251a78b05fd6c47dc74a5cc4caa3d76c909d553014fec558256427
++ test e1a7c921ca251a78b05fd6c47dc74a5cc4caa3d76c909d553014fec558256427 = e1a7c921ca251a78b05fd6c47dc74a5cc4caa3d76c909d553014fec558256427
++ sha256sum evidence/practice-tempo-export/practice-tempo-original-rate.mid evidence/practice-tempo-export/practice-tempo-75-percent.mid
+a1dea8144a9d769f0b219aa1a72dc8cb803437a70dd13afd5a132cc4a987c0dc  evidence/practice-tempo-export/practice-tempo-original-rate.mid
+1c06b2d120d0db5dabdb213691a98d8470274112d1d33eb40ce3d148d1cf0d23  evidence/practice-tempo-export/practice-tempo-75-percent.mid
++ wc -c evidence/practice-tempo-export/practice-tempo-original-rate.mid evidence/practice-tempo-export/practice-tempo-75-percent.mid
+183 evidence/practice-tempo-export/practice-tempo-original-rate.mid
+183 evidence/practice-tempo-export/practice-tempo-75-percent.mid
+366 total
++ printf 'CLI export and source-protection checks passed.\n'
+CLI export and source-protection checks passed.

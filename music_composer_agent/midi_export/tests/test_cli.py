@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from music_backend.midi_timeline.midi_timeline import read_smf
 from music_composer_agent.cli import main
 
 
@@ -16,6 +17,15 @@ def _write_score(path: Path, *, notes: list[dict[str, int | float]]) -> None:
         "tracks": [{"name": "旋律", "notes": notes}],
     }
     path.write_text(json.dumps(score, ensure_ascii=False), encoding="utf-8")
+
+
+def _tempo_events(path: Path) -> list[tuple[int, int]]:
+    midi = read_smf(path.read_bytes())
+    return [
+        (event.tick, int.from_bytes(event.payload, "big"))
+        for event in midi.tracks[0].events
+        if event.kind == "meta" and event.meta_type == 0x51
+    ]
 
 
 def test_top_level_midi_export_writes_standard_midi(tmp_path: Path, capsys) -> None:
@@ -30,6 +40,103 @@ def test_top_level_midi_export_writes_standard_midi(tmp_path: Path, capsys) -> N
 
     assert destination.read_bytes().startswith(b"MThd")
     assert "已导出 MIDI" in capsys.readouterr().out
+
+
+def test_midi_export_tempo_ratio_scales_tempo_event(tmp_path: Path) -> None:
+    source = tmp_path / "score.music.json"
+    destination = tmp_path / "score.mid"
+    _write_score(
+        source,
+        notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
+    )
+
+    main([
+        "midi-export",
+        str(source),
+        "--out",
+        str(destination),
+        "--tempo-ratio",
+        "0.5",
+    ])
+
+    assert _tempo_events(destination) == [(0, 1_000_000)]
+
+
+def test_midi_export_default_tempo_ratio_preserves_tempo(tmp_path: Path) -> None:
+    source = tmp_path / "score.music.json"
+    destination = tmp_path / "score.mid"
+    _write_score(
+        source,
+        notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
+    )
+
+    main(["midi-export", str(source), "--out", str(destination)])
+
+    assert _tempo_events(destination) == [(0, 500_000)]
+
+
+@pytest.mark.parametrize("ratio", ["0", "-1", "nan", "inf", "-inf", "fast"])
+def test_midi_export_rejects_illegal_tempo_ratio(
+    tmp_path: Path, capsys, ratio: str
+) -> None:
+    source = tmp_path / "score.music.json"
+    destination = tmp_path / "score.mid"
+    _write_score(
+        source,
+        notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
+    )
+
+    with pytest.raises(SystemExit) as exit_info:
+        main([
+            "midi-export",
+            str(source),
+            "--out",
+            str(destination),
+            f"--tempo-ratio={ratio}",
+        ])
+
+    assert exit_info.value.code == 2
+    assert "速度比例必须是大于 0 的有限数字" in capsys.readouterr().err
+    assert not destination.exists()
+
+
+def test_midi_export_does_not_modify_input_file(tmp_path: Path) -> None:
+    source = tmp_path / "score.music.json"
+    destination = tmp_path / "score.mid"
+    _write_score(
+        source,
+        notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
+    )
+    original = source.read_bytes()
+
+    main([
+        "midi-export",
+        str(source),
+        "--out",
+        str(destination),
+        "--tempo-ratio",
+        "0.5",
+    ])
+
+    assert source.read_bytes() == original
+
+
+def test_midi_export_rejects_source_output_collision_without_modifying_source(
+    tmp_path: Path, capsys
+) -> None:
+    source = tmp_path / "score.music.json"
+    _write_score(
+        source,
+        notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
+    )
+    original = source.read_bytes()
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["midi-export", str(source), "--out", str(source)])
+
+    assert exit_info.value.code == 2
+    assert "错误：MIDI 输出路径不能覆盖输入作品" in capsys.readouterr().err
+    assert source.read_bytes() == original
 
 
 def test_midi_export_reports_empty_score_in_simplified_chinese(
