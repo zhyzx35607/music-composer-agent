@@ -74,6 +74,26 @@ python scripts/smoke_midi_section_export.py
 1. **去掉主旋律，制作练习伴奏：** 导入示例，取消“雨天散步 - 旋律”（16 个音符），保留“和弦铺底”（12 个音符）和“轻节奏鼓轨”（32 个音符），再点击“下载所选声部 MIDI”。下载文件保留和弦与鼓点，适合自己演奏或演唱主旋律；全局信息自动保留。
 2. **单独导出声部：** 在同一面板点击“清空选择”，只勾选“雨天散步 - 旋律”，再点击“下载所选声部 MIDI”。下载文件只有这条旋律声部及必要的全局信息，可交给教师、导入 DAW 或单独练习；也可以改为只勾选鼓轨或其他声部，无需重新导入原文件。
 
+#### 命令行：查看并排除原始 MIDI 轨道
+
+也可以使用正式命令行工具列出 MIDI 的原始 SMF 轨道，再排除准备自己演奏的旋律轨道，另存练习伴奏。首次使用需 Python 3.10 或更高版本；在仓库根目录创建并启用虚拟环境后安装项目：
+
+```sh
+export TMPDIR="${TMPDIR:-/tmp}"
+cli_dir="$(mktemp -d "$TMPDIR/music-composer-midi-minus-one-XXXXXX")"
+python3 -m venv "$cli_dir/venv"
+. "$cli_dir/venv/bin/activate"
+python3 -m pip install -e .
+
+music-composer midi-minus-one list examples/range_transpose/after-rain.mid
+out_dir="$(mktemp -d "$TMPDIR/music-composer-minus-one-XXXXXX")"
+music-composer midi-minus-one export examples/range_transpose/after-rain.mid \
+  --exclude-track 1 --out "$out_dir/after-rain-backing.mid"
+printf '练习伴奏已保存到：%s\n' "$out_dir/after-rain-backing.mid"
+```
+
+轨道编号对应 MIDI 文件中的原始 SMF 音轨，从 `0` 开始；`--exclude-track` 可重复指定多个编号。此示例先列出轨道，再排除轨道 `1`“雨天散步 - 旋律”，保留“和弦铺底”和“轻节奏鼓轨”的音符，导出独立伴奏文件。导出保留其他轨道以及全曲速度变化、拍号等全局信息，不覆盖源文件；操作在本机完成，不调用模型、无需模型密钥或运行时联网。同一原始 MIDI 轨道中的多个乐器或声部不会被自动拆分，需先在 MIDI 编辑器中拆轨后再分别筛选。
+
 #### 按比例调整速度并下载练习版本
 
 1. 点击工作站顶部“导入 MIDI”，选择 `.mid` 或 `.midi` 文件；导入和解析均在浏览器本地进行，文件不会上传。

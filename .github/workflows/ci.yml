@@ -29,6 +29,15 @@ jobs:
       - run: python scripts/smoke_midi_transpose.py
       - run: python scripts/smoke_generated_midi_export.py
       - run: python scripts/smoke_midi_practice_tempo.py
+      - run: python scripts/smoke_midi_minus_one_practice.py
+        env:
+          MIDI_MINUS_ONE_SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/midi-minus-one-practice
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: midi-minus-one-practice-samples-${{ github.sha }}
+          path: ${{ runner.temp }}/midi-minus-one-practice
+          if-no-files-found: warn
       - run: python scripts/smoke_ci_ruff_recovery.py
 
   java:

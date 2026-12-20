@@ -76,6 +76,11 @@ def main(argv: list[str] | None = None) -> None:
 
         midi_export_main(argv[1:])
         return
+    if argv and argv[0] == "midi-minus-one":
+        from .midi_minus_one.cli import main as midi_minus_one_main
+
+        midi_minus_one_main(argv[1:])
+        return
     parser = ChineseArgumentParser(prog="music-composer", description="离线音乐创作工具。")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser(
@@ -134,6 +139,7 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("audio-export", help="将 music.json 作品导出为 WAV 或 MP3 音频")
     commands.add_parser("audio-preview-export", help="将 music.json 作品渲染为 WAV 音频预览")
     commands.add_parser("midi-export", help="将作品或已有 MIDI 按速度倍率导出为新 MIDI 文件")
+    commands.add_parser("midi-minus-one", help="列出 MIDI 音轨并导出指定声部的练习伴奏")
     args = parser.parse_args(argv)
     try:
         if args.command == "export-numbered-score":
