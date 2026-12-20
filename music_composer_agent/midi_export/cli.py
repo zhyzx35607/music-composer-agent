@@ -2,13 +2,26 @@
 
 from __future__ import annotations
 
+import argparse
 import json
+import math
 import re
 from pathlib import Path
 
 from music_composer_agent._cli import ChineseArgumentParser
 
 from .core import write_midi_from_music_json
+
+
+def _tempo_ratio(value: str) -> float:
+    """Parse a positive, finite tempo multiplier for the command line."""
+    try:
+        ratio = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("速度比例必须是大于 0 的有限数字") from exc
+    if not math.isfinite(ratio) or ratio <= 0:
+        raise argparse.ArgumentTypeError("速度比例必须是大于 0 的有限数字")
+    return ratio
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -22,6 +35,13 @@ def main(argv: list[str] | None = None) -> None:
         "--out",
         type=Path,
         help="输出 MIDI 文件路径；未指定时按作品标题生成文件名",
+    )
+    parser.add_argument(
+        "--tempo-ratio",
+        type=_tempo_ratio,
+        default=1.0,
+        metavar="倍率",
+        help="速度倍率，必须是大于 0 的有限数字；默认 1.0（原速）",
     )
     args = parser.parse_args(argv)
 
@@ -37,9 +57,14 @@ def main(argv: list[str] | None = None) -> None:
         if destination.resolve() == args.input.resolve():
             raise ValueError("MIDI 输出路径不能覆盖输入作品")
 
-        output = write_midi_from_music_json(score, destination)
+        output = write_midi_from_music_json(
+            score,
+            destination,
+            tempo_ratio=args.tempo_ratio,
+        )
     except (
         OSError,
+        OverflowError,
         RuntimeError,
         UnicodeError,
         json.JSONDecodeError,

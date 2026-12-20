@@ -16,6 +16,7 @@ from music_backend.midi_timeline.midi_timeline import Event, MidiFile, Track, wr
 
 DEFAULT_TICKS_PER_BEAT = 480
 DEFAULT_TEMPO_BPM = 120
+MAX_MIDI_MPQN = 0xFFFFFF
 
 
 def _number(value: Any, label: str, *, minimum: float | None = None) -> float:
@@ -25,6 +26,29 @@ def _number(value: Any, label: str, *, minimum: float | None = None) -> float:
     if minimum is not None and result < minimum:
         raise ValueError(f"{label} 必须大于或等于 {minimum:g}")
     return result
+
+
+def _tempo_ratio(value: Any) -> float:
+    """Validate a playback-speed multiplier used to scale MIDI tempo."""
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("tempo_ratio 必须是大于 0 的有限数字")
+    ratio = float(value)
+    if not isfinite(ratio) or ratio <= 0:
+        raise ValueError("tempo_ratio 必须是大于 0 的有限数字")
+    return ratio
+
+
+def _scaled_mpqn(microseconds_per_beat: int, tempo_ratio: float) -> int:
+    """Scale an MPQN value while keeping it representable in a MIDI tempo event."""
+
+    scaled_value = microseconds_per_beat / tempo_ratio
+    if not isfinite(scaled_value):
+        raise ValueError("tempo_ratio 缩放后的 MIDI 速度超出支持范围")
+    scaled = round(scaled_value)
+    if not 1 <= scaled <= MAX_MIDI_MPQN:
+        raise ValueError("tempo_ratio 缩放后的 MIDI 速度超出支持范围")
+    return scaled
 
 
 def _integer(value: Any, label: str, minimum: int, maximum: int) -> int:
@@ -134,7 +158,7 @@ def _note_track(
     return Track(events)
 
 
-def _midi_bytes(score: Mapping[str, Any]) -> bytes:
+def _midi_bytes(score: Mapping[str, Any], *, tempo_ratio: float = 1.0) -> bytes:
     raw_tracks = score.get("tracks", ())
     if isinstance(raw_tracks, (str, bytes, bytearray)) or not isinstance(raw_tracks, Sequence):
         raise TypeError("tracks 必须是数组")
@@ -151,10 +175,12 @@ def _midi_bytes(score: Mapping[str, Any]) -> bytes:
 
     ticks_value = score.get("ticks_per_beat", DEFAULT_TICKS_PER_BEAT)
     ticks_per_beat = _integer(ticks_value, "ticks_per_beat", 1, 0x7FFF)
+    ratio = _tempo_ratio(tempo_ratio)
     tempo = _number(score.get("tempo_bpm", DEFAULT_TEMPO_BPM), "tempo_bpm", minimum=1)
     microseconds_per_beat = round(60_000_000 / tempo)
-    if not 1 <= microseconds_per_beat <= 0xFFFFFF:
+    if not 1 <= microseconds_per_beat <= MAX_MIDI_MPQN:
         raise ValueError("tempo_bpm 超出 MIDI 支持范围")
+    microseconds_per_beat = _scaled_mpqn(microseconds_per_beat, ratio)
     tempo_payload = microseconds_per_beat.to_bytes(3, "big")
     numerator, denominator_power = _time_signature(score.get("time_signature", "4/4"))
 
@@ -180,22 +206,28 @@ def _midi_bytes(score: Mapping[str, Any]) -> bytes:
     return write_smf(MidiFile(1, ticks_per_beat, tracks))
 
 
-def write_midi_from_music_json(data: Mapping[str, Any], output_path: str | Path) -> Path:
+def write_midi_from_music_json(
+    data: Mapping[str, Any], output_path: str | Path, *, tempo_ratio: float = 1.0
+) -> Path:
     """Write a generated music score to ``output_path`` and return its path."""
     if not isinstance(data, Mapping):
         raise TypeError("music_json 必须是对象")
     output = Path(output_path)
-    midi_data = _midi_bytes(data)
+    midi_data = _midi_bytes(data, tempo_ratio=tempo_ratio)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(midi_data)
     return output
 
 
-def export_midi(data: Mapping[str, Any], output_path: str | Path) -> Path:
+def export_midi(
+    data: Mapping[str, Any], output_path: str | Path, *, tempo_ratio: float = 1.0
+) -> Path:
     """Alias for :func:`write_midi_from_music_json` used by workstation tools."""
-    return write_midi_from_music_json(data, output_path)
+    return write_midi_from_music_json(data, output_path, tempo_ratio=tempo_ratio)
 
 
-def write_midi(data: Mapping[str, Any], output_path: str | Path) -> Path:
+def write_midi(
+    data: Mapping[str, Any], output_path: str | Path, *, tempo_ratio: float = 1.0
+) -> Path:
     """Short alias for :func:`write_midi_from_music_json`."""
-    return write_midi_from_music_json(data, output_path)
+    return write_midi_from_music_json(data, output_path, tempo_ratio=tempo_ratio)
