@@ -610,6 +610,7 @@ MUSIC_WORKDIR="$(mktemp -d "$TMPDIR/music-composer-midi.XXXXXX")"
 python -m venv "$MUSIC_WORKDIR/.venv"
 . "$MUSIC_WORKDIR/.venv/bin/activate"
 python -m pip install -r agent/requirements-dev.txt
+python -m pip install -e .
 ```
 
 `agent/requirements-dev.txt` 包含项目声明的运行依赖、pytest 和 Ruff。首次安装依赖需要可访问软件源；以下已有作品的浏览和转换不调用模型，也不需要 API 密钥、后端服务或 SoundFont。
@@ -688,6 +689,21 @@ python3 -m music_composer_agent midi-export \
 ```sh
 python scripts/smoke_generated_midi_export.py
 ```
+
+### pytest 收集冲突复验
+
+历史失败记录见 [pytest-eb9a24d-repro.txt](evidence/ci-music-build-pytest-recovery/pytest-eb9a24d-repro.txt)：在提交 `eb9a24daeb52e00f663a6be7fa8cbe02860a3ea0` 上，`python -m pytest agent music_composer_agent` 收集到 286 项后退出码为 `2`。失败用例是 `music_composer_agent/tap_rhythm/tests/test_core.py`；pytest 已先把同名的 `practice_excerpt/tests/test_core.py` 导入为顶层模块 `test_core`，于是收集第二个文件时发生 `import file mismatch`。当时测试没有进入执行阶段，因此这不是生成或 MIDI 导出断言失败。
+
+根因是多个子包中的测试文件同名，默认导入模式将其映射到同一个模块名。当前配置通过 `pyproject.toml` 中的 `--import-mode=importlib` 隔离测试模块，并保留相关 `tests/__init__.py` 包标记；这项收集修复已存在于本分支基线，无须改变乐曲生成、MIDI 导出或测试夹具行为。本次新增的烟测只补足独立文件读取验证，不删除、跳过或改写测试与断言。
+
+在前文安装并激活的虚拟环境中，从仓库根目录运行以下命令，可复验完整 Python 测试，并通过正式生成器和 MIDI 导出 CLI 生成短乐曲。烟测使用独立的 Mido 读取器核对 MIDI 格式、轨道、全部音符事件及总时长：
+
+```sh
+python -m pytest agent music_composer_agent
+python scripts/smoke_music_pytest_recovery.py
+```
+
+当前本地复验结果为 `346 passed`；烟测实际输出为 `格式=1，MIDI轨道=5，乐器轨道=4，音符=124，时长=7.619秒`。历史失败日志与当前全量通过结果分别记录，避免把已在基线解决的收集冲突误报为本次生成或导出实现故障。
 
 CI 还会运行恢复烟测：通过正式离线生成器创建乐谱、生成器 MIDI 和乐理 JSON，先读取校验生成结果，再把同一路径交给 `python -m music_composer_agent midi-export` 正式入口，并回读比较两份 MIDI 的轨道、音符、速度、拍号、通道和音色等元数据：
 
