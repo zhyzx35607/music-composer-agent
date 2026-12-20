@@ -390,51 +390,52 @@ def wait_for_server(url: str, process: subprocess.Popen) -> None:
 def run_browser(temporary: Path, environment: dict[str, str], fixture: Path, expected_filename: str) -> None:
     driver = temporary / "browser-driver.mjs"
     driver.write_text(BROWSER_DRIVER, encoding="utf-8")
-    browser_environment = {**environment, "TMPDIR": str(temporary.parent),
-                           "TMP": str(temporary.parent), "TEMP": str(temporary.parent)}
-    url = f"http://127.0.0.1:{free_port()}"
-    config = temporary / "browser-config.json"
-    song_title = json.loads(fixture.read_text(encoding="utf-8"))["title"]
-    config.write_text(json.dumps({
-        "frontend": str(FRONTEND), "artifacts": str(temporary), "fixture": str(fixture),
-        "section_name": SECTION_NAME, "section_start": SECTION_START, "section_end": SECTION_END,
-        "empty_section_name": EMPTY_SECTION_NAME,
-        "empty_section_start": EMPTY_SECTION_START,
-        "empty_section_end": EMPTY_SECTION_END,
-        "expected_filename": expected_filename, "expected_song_filename": song_title,
-        "url": url, "chromium": cached_chromium(environment),
-    }, ensure_ascii=False), encoding="utf-8")
-    with (temporary / "vite.log").open("w", encoding="utf-8") as vite_log:
-        server = subprocess.Popen(["node", str(FRONTEND / "node_modules" / "vite" / "bin" / "vite.js"),
-                                   "--host", "127.0.0.1", "--port", url.rsplit(":", 1)[1], "--strictPort"],
-                                  cwd=FRONTEND, env=environment, stdout=vite_log,
-                                  stderr=subprocess.STDOUT, start_new_session=True)
-        try:
-            wait_for_server(url, server)
-            with (temporary / "browser.log").open("w", encoding="utf-8") as browser_log:
-                browser = subprocess.Popen(["node", str(driver), str(config)], cwd=FRONTEND,
-                                           env=browser_environment, stdout=browser_log,
-                                           stderr=subprocess.STDOUT, start_new_session=True)
-                try:
-                    returncode = browser.wait(timeout=240)
-                    if returncode:
-                        raise subprocess.CalledProcessError(returncode, browser.args)
-                finally:
-                    if browser.poll() is None:
-                        os.killpg(browser.pid, signal.SIGTERM)
-                        try:
-                            browser.wait(timeout=5)
-                        except subprocess.TimeoutExpired:
-                            os.killpg(browser.pid, signal.SIGKILL)
-                            browser.wait(timeout=5)
-        finally:
-            if server.poll() is None:
-                os.killpg(server.pid, signal.SIGTERM)
-                try:
-                    server.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    os.killpg(server.pid, signal.SIGKILL)
-                    server.wait(timeout=5)
+    with tempfile.TemporaryDirectory(prefix="mc-chrome-", dir="/tmp") as chromium_runtime:
+        browser_environment = {**environment, "TMPDIR": chromium_runtime,
+                               "TMP": chromium_runtime, "TEMP": chromium_runtime}
+        url = f"http://127.0.0.1:{free_port()}"
+        config = temporary / "browser-config.json"
+        song_title = json.loads(fixture.read_text(encoding="utf-8"))["title"]
+        config.write_text(json.dumps({
+            "frontend": str(FRONTEND), "artifacts": str(temporary), "fixture": str(fixture),
+            "section_name": SECTION_NAME, "section_start": SECTION_START, "section_end": SECTION_END,
+            "empty_section_name": EMPTY_SECTION_NAME,
+            "empty_section_start": EMPTY_SECTION_START,
+            "empty_section_end": EMPTY_SECTION_END,
+            "expected_filename": expected_filename, "expected_song_filename": song_title,
+            "url": url, "chromium": cached_chromium(environment),
+        }, ensure_ascii=False), encoding="utf-8")
+        with (temporary / "vite.log").open("w", encoding="utf-8") as vite_log:
+            server = subprocess.Popen(["node", str(FRONTEND / "node_modules" / "vite" / "bin" / "vite.js"),
+                                       "--host", "127.0.0.1", "--port", url.rsplit(":", 1)[1], "--strictPort"],
+                                      cwd=FRONTEND, env=environment, stdout=vite_log,
+                                      stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                wait_for_server(url, server)
+                with (temporary / "browser.log").open("w", encoding="utf-8") as browser_log:
+                    browser = subprocess.Popen(["node", str(driver), str(config)], cwd=FRONTEND,
+                                               env=browser_environment, stdout=browser_log,
+                                               stderr=subprocess.STDOUT, start_new_session=True)
+                    try:
+                        returncode = browser.wait(timeout=240)
+                        if returncode:
+                            raise subprocess.CalledProcessError(returncode, browser.args)
+                    finally:
+                        if browser.poll() is None:
+                            os.killpg(browser.pid, signal.SIGTERM)
+                            try:
+                                browser.wait(timeout=5)
+                            except subprocess.TimeoutExpired:
+                                os.killpg(browser.pid, signal.SIGKILL)
+                                browser.wait(timeout=5)
+            finally:
+                if server.poll() is None:
+                    os.killpg(server.pid, signal.SIGTERM)
+                    try:
+                        server.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(server.pid, signal.SIGKILL)
+                        server.wait(timeout=5)
 
 
 def main() -> None:
