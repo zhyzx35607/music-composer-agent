@@ -16,7 +16,9 @@ sys.path.insert(0, str(ROOT))
 from music_backend.midi_timeline.midi_timeline import MidiFile, pair_notes, read_smf  # noqa: E402
 
 
-def run(command: list[str], log_path: Path) -> dict[str, str | int]:
+def run(
+    command: list[str], log_path: Path, *, expect_success: bool = True
+) -> dict[str, str | int]:
     rendered_command = shlex.join(command)
     print(f"执行：{rendered_command}", flush=True)
     result = subprocess.run(
@@ -39,10 +41,12 @@ def run(command: list[str], log_path: Path) -> dict[str, str | int]:
         "stderr": result.stderr,
         "return_code": result.returncode,
     }
-    if result.returncode:
+    if expect_success and result.returncode:
         raise subprocess.CalledProcessError(
             result.returncode, command, output=result.stdout, stderr=result.stderr
         )
+    if not expect_success and result.returncode == 0:
+        raise AssertionError(f"命令本应失败但成功退出：{rendered_command}")
     return command_result
 
 
@@ -177,6 +181,23 @@ def main() -> int:
     ]
     command_results = [run(generator_command, command_log)]
     source_bytes, source = read_valid_midi(source_path, "生成器")
+    source_notes = notes_by_track(source)
+    pitched_pitches = [
+        pitch
+        for notes in source_notes
+        for channel, pitch, *_ in notes
+        if channel != 9
+    ]
+    if not pitched_pitches:
+        raise AssertionError("生成作品没有可用于越界移调核验的有音高音符")
+    positive_overflow = 128 - max(pitched_pitches)
+    negative_overflow = -(min(pitched_pitches) + 1)
+    if positive_overflow <= 127:
+        overflow_semitones = positive_overflow
+    elif negative_overflow >= -127:
+        overflow_semitones = negative_overflow
+    else:
+        raise AssertionError("无法为生成作品选择有效的越界移调半音数")
     cli_command = (
         ["music-composer"]
         if shutil.which("music-composer")
@@ -212,6 +233,26 @@ def main() -> int:
             "时长、速度、乐器与鼓音符均保持正确。"
         )
 
+    overflow_path = artifacts / f"generated-jazz-overflow-{overflow_semitones:+d}.mid"
+    overflow_result = run(
+        [
+            *cli_command,
+            "range-transpose",
+            str(source_path),
+            "--semitones",
+            f"{overflow_semitones:+d}",
+            "--out",
+            str(overflow_path),
+        ],
+        command_log,
+        expect_success=False,
+    )
+    command_results.append(overflow_result)
+    failure_output = f"{overflow_result['stdout']}\n{overflow_result['stderr']}"
+    if "超出 MIDI 音高范围" not in failure_output:
+        raise AssertionError("越界移调没有报告 MIDI 音高范围错误")
+    if overflow_path.exists():
+        raise AssertionError("越界移调不应生成输出文件")
     current_source_bytes, _ = read_valid_midi(source_path, "原始作品")
     if current_source_bytes != source_bytes:
         raise AssertionError("移调过程中原始 MIDI 文件被修改")
