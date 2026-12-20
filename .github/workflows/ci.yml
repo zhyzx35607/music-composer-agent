@@ -28,7 +28,7 @@ jobs:
       - run: python scripts/smoke_score_transpose.py
       - run: python scripts/smoke_midi_transpose.py
       - run: python scripts/smoke_generated_midi_export.py
-      - run: python scripts/smoke_practice_tempo_export.py
+      - run: python scripts/smoke_midi_practice_tempo.py
       - run: python scripts/smoke_ci_ruff_recovery.py
 
   java:
@@ -66,7 +66,7 @@ jobs:
       - run: npm run build
         env:
           VITE_DEFAULT_WORKSTATION: 'true'
-      - run: npm run test:e2e -- e2e/song-section-markers.spec.mjs
+      - run: npm run test:e2e -- e2e/song-section-markers.spec.mjs e2e/practice-tempo-export.spec.mjs
       - run: python scripts/smoke_song_section_markers.py
         working-directory: .
       - run: python scripts/smoke_section_loop_playback.py

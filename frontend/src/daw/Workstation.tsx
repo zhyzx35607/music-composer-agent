@@ -906,6 +906,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       if (file.name.toLowerCase().includes('lineage')) { setImported(parseLineage(parsed)); notify('版本记录已载入') }
       else {
         const loaded = parseScore(parsed)
+        setOriginalMidiSource(null)
         setVariationsSourceVersion(version => version + 1)
         commit(loaded, defaultChordAccompaniment(loaded), {}); setChordConfig(defaultChordAccompaniment(loaded)); setTrackMix(defaultMixFor(loaded)); setArrangement(emptyArrangement()); setPosition(0); setReport(null); setChordSourceTrackIndex(firstMelodyTrack(loaded)); notify('作品已载入')
       }
@@ -1069,6 +1070,7 @@ export default function Workstation({ initialScore, showNumberedScore = false, i
       const track = typeof project.selected_track === 'number' && project.selected_track >= 0 && project.selected_track < next.tracks.length
         ? project.selected_track : 0
       stop()
+      setOriginalMidiSource(null)
       commit(next, nextChordConfig, nextSectionTranspositions)
       setVariationsSourceVersion(version => version + 1)
       setTrackMix(normalizeTrackMixSettings(next, project.track_mix ?? defaultMixFor(next)))

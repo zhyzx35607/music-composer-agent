@@ -1,0 +1,27 @@
+基线：a32d1a5e68683906264035db890d3b34f9a360a8
+断言比较只归一化 capsys.readouterr().out/captured.out、输入作品/输入文件文案、ratio_one/output 变量名。
+
+music_composer_agent/midi_export/tests/test_cli.py
+  07bf47a: 既有函数 7/7 保留；测试函数 7 → 9；assert 14 → 32；pytest.raises 3 → 4；既有断言/异常预期/参数化全部保留。
+  ceb2d66: 既有函数 7/7 保留；测试函数 7 → 9；assert 14 → 32；pytest.raises 3 → 4；既有断言/异常预期/参数化全部保留。
+  working-tree: 既有函数 7/7 保留；测试函数 7 → 10；assert 14 → 36；pytest.raises 3 → 5；既有断言/异常预期/参数化全部保留。
+
+music_composer_agent/midi_export/tests/test_midi_export.py
+  07bf47a: 既有函数 10/10 保留；测试函数 10 → 15；assert 17 → 31；pytest.raises 5 → 6；既有断言/异常预期/参数化全部保留。
+  ceb2d66: 既有函数 10/10 保留；测试函数 10 → 15；assert 17 → 31；pytest.raises 5 → 6；既有断言/异常预期/参数化全部保留。
+  working-tree: 既有函数 10/10 保留；测试函数 10 → 15；assert 17 → 31；pytest.raises 5 → 6；既有断言/异常预期/参数化全部保留。
+
+scripts/smoke_practice_tempo_export.py
+  _note_signature → _note_signature: 基线 1 个断言谓词全部恢复。
+  _verify_output → _verify_json_output: 基线 6 个断言谓词全部恢复。
+  _verify_fixture → _verify_json_fixture: 基线 5 个断言谓词全部恢复。
+  _event_signature: 与基线 AST 完全一致。
+  _score_note_signature: 与基线 AST 完全一致。
+  _tempo_events: 与基线 AST 完全一致。
+  _track_name: 与基线 AST 完全一致。
+  score_fixture: 两种参数下的返回值与基线完全相同；仅 docstring 与等值常量构造方式不同，不宣称 AST 相同。
+  非法倍率：退出码非零、无输出文件、源字节等于同名 .snapshot；三个谓词均保留，快照路径改为由 source 推导。
+  人工核对：main 运行 multi-tempo/single-tempo/no-tempo 三种原 JSON 场景；显式倍率 1 分支仍比较默认输出字节；JSON 与 SMF 均调用非法倍率检查。
+  历史事实：07bf47a 曾以单一 SMF 场景替换原三种 JSON 场景，ceb2d66 未恢复；本轮恢复，不声称两次历史提交从未弱化冒烟覆盖。
+
+PASS：当前保留既有测试、断言、异常预期和参数化，并恢复基线 JSON 冒烟检查；此审计不是功能测试或安全竞态证明。

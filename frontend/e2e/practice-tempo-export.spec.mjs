@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 
 const division = 480
@@ -220,6 +220,42 @@ async function downloadPractice(page, dialog, ratio, destination) {
   await writeFile(destination, bytes)
   return bytes
 }
+
+test('导入 JSON 作品后不再显示先前 MIDI 的练习速度面板', async ({ page }) => {
+  test.setTimeout(120_000)
+  const sourceBytes = makeMidi({ includeTempos: true })
+  const dialog = await setupImport(page, tempoSourceName, sourceBytes)
+  await dialog.getByRole('button', { name: '关闭轨道选择' }).click()
+  await expect(page.getByTestId('selected-track-midi-panel')).toBeVisible()
+
+  const score = JSON.parse(await readFile(resolve(import.meta.dirname, '../../examples/track_mix/after-rain.music.json'), 'utf8'))
+  score.title = 'JSON 练习替换作品'
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button', { name: '打开作品', exact: true }).click(),
+  ])
+  await chooser.setFiles({ name: 'replacement.music.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(score)) })
+
+  await expect(page.getByRole('button', { name: /JSON 练习替换作品/ })).toBeVisible()
+  await expect(page.getByTestId('selected-track-midi-panel')).toHaveCount(0)
+})
+
+test('重新打开本地作品后不再显示先前 MIDI 的练习速度面板', async ({ page }) => {
+  test.setTimeout(120_000)
+  const score = JSON.parse(await readFile(resolve(import.meta.dirname, '../../examples/track_mix/after-rain.music.json'), 'utf8'))
+  score.title = '本地练习替换作品'
+  await page.addInitScript(savedScore => {
+    localStorage.setItem('composer-v2.project', JSON.stringify({ score: savedScore }))
+  }, score)
+
+  const dialog = await setupImport(page, tempoSourceName, makeMidi({ includeTempos: true }))
+  await dialog.getByRole('button', { name: '关闭轨道选择' }).click()
+  await expect(page.getByTestId('selected-track-midi-panel')).toBeVisible()
+  await page.getByRole('button', { name: '重新打开作品', exact: true }).click()
+
+  await expect(page.getByRole('button', { name: /本地练习替换作品/ })).toBeVisible()
+  await expect(page.getByTestId('selected-track-midi-panel')).toHaveCount(0)
+})
 
 test('完整多轨 MIDI 在不同速度下保留全部音乐与控制事件', async ({ page }) => {
   test.setTimeout(120_000)

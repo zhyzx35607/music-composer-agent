@@ -1,0 +1,377 @@
+diff --git a/music_composer_agent/midi_export/tests/test_cli.py b/music_composer_agent/midi_export/tests/test_cli.py
+index 65d68b7781e3621af9a24decd7f9978d444cf4e0..90d8a19234d132ea59651b366d1a6bcdc7cebec7 100644
+--- a/music_composer_agent/midi_export/tests/test_cli.py
++++ b/music_composer_agent/midi_export/tests/test_cli.py
+@@ -170,11 +170,12 @@ def test_midi_export_rejects_hard_link_output_collision_without_modifying_source
+     assert destination.read_bytes() == original
+ 
+ 
++@pytest.mark.parametrize("explicit_output", [True, False])
+ def test_midi_export_accepts_smf_input_and_leaves_source_unchanged(
+-    tmp_path: Path, capsys,
++    tmp_path: Path, capsys, explicit_output: bool,
+ ) -> None:
+     source = tmp_path / "practice.mid"
+-    destination = tmp_path / "practice-fast.mid"
++    destination = tmp_path / ("practice-fast.mid" if explicit_output else "practice-tempo.mid")
+     _write_score(
+         tmp_path / "source.music.json",
+         notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
+@@ -186,14 +187,10 @@ def test_midi_export_accepts_smf_input_and_leaves_source_unchanged(
+     original = source.read_bytes()
+     capsys.readouterr()
+ 
+-    main([
+-        "midi-export",
+-        str(source),
+-        "--out",
+-        str(destination),
+-        "--tempo-ratio",
+-        "0.5",
+-    ])
++    command = ["midi-export", str(source), "--tempo-ratio", "0.5"]
++    if explicit_output:
++        command.extend(("--out", str(destination)))
++    main(command)
+ 
+     assert source.read_bytes() == original
+     assert _tempo_events(destination) == [(0, 1_000_000)]
+@@ -204,6 +201,36 @@ def test_midi_export_accepts_smf_input_and_leaves_source_unchanged(
+     assert not captured.err
+ 
+ 
++@pytest.mark.parametrize("collision", ["same-path", "hard-link", "symbolic-link"])
++def test_midi_export_rejects_smf_output_collision_without_modifying_source(
++    tmp_path: Path, capsys, collision: str,
++) -> None:
++    json_source = tmp_path / "source.music.json"
++    source = tmp_path / "practice.mid"
++    _write_score(
++        json_source,
++        notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
++    )
++    main(["midi-export", str(json_source), "--out", str(source)])
++    original = source.read_bytes()
++    capsys.readouterr()
++    destination = source
++    if collision != "same-path":
++        destination = tmp_path / "same-file.mid"
++        if collision == "hard-link":
++            destination.hardlink_to(source)
++        else:
++            destination.symlink_to(source)
++
++    with pytest.raises(SystemExit) as exit_info:
++        main(["midi-export", str(source), "--out", str(destination)])
++
++    assert exit_info.value.code == 2
++    assert "错误：MIDI 输出路径不能覆盖输入文件" in capsys.readouterr().err
++    assert source.read_bytes() == original
++    assert destination.read_bytes() == original
++
++
+ def test_midi_export_reports_empty_score_in_simplified_chinese(
+     tmp_path: Path, capsys
+ ) -> None:
+diff --git a/scripts/smoke_practice_tempo_export.py b/scripts/smoke_practice_tempo_export.py
+index dbc78bbf24bb182fbc36e078529d9a16888f3d5a..a077500ffd1844bf0d98be76fcb91a769d642c10 100644
+--- a/scripts/smoke_practice_tempo_export.py
++++ b/scripts/smoke_practice_tempo_export.py
+@@ -1,4 +1,4 @@
+-"""Exercise practice-tempo scaling on a deterministic MIDI input via the CLI."""
++"""Exercise practice-tempo scaling on JSON and MIDI inputs via the CLI."""
+ 
+ from __future__ import annotations
+ 
+@@ -27,7 +27,12 @@ MidiFile = _midi_timeline.MidiFile
+ pair_notes = _midi_timeline.pair_notes
+ read_smf = _midi_timeline.read_smf
+ 
+-RATIOS = (("default", None, 1.0), ("0.75", "0.75", 0.75), ("1.25", "1.25", 1.25))
++RATIOS = (
++    ("default", None, 1.0),
++    ("1", "1", 1.0),
++    ("0.75", "0.75", 0.75),
++    ("1.25", "1.25", 1.25),
++)
+ TICKS_PER_BEAT = 480
+ TRACK_NAMES = ("Tempo Map", "旋律", "鼓")
+ EXPECTED_TEMPOS = ((0, 500_000), (960, 600_000), (1920, 400_000))
+@@ -43,6 +48,44 @@ EXPECTED_NOTES = sorted(
+ )
+ 
+ 
++def score_fixture(*, tempo_events: bool) -> dict[str, Any]:
++    """Return a small score with metadata and overlapping tracks to inspect."""
++
++    score: dict[str, Any] = {
++        "version": "1.0",
++        "title": "练习速度导出烟测",
++        "time_signature": "4/4",
++        "ticks_per_beat": 480,
++        "total_beats": 6,
++        "tracks": [
++            {
++                "name": "旋律",
++                "channel": 0,
++                "program": 40,
++                "notes": [
++                    {"pitch": 60, "start": 0, "duration": 1, "velocity": 91},
++                    {"pitch": 64, "start": 2, "duration": 1.5, "velocity": 82},
++                ],
++            },
++            {
++                "name": "低音",
++                "channel": 2,
++                "program": 33,
++                "notes": [
++                    {"pitch": 48, "start": 0.5, "duration": 1.5, "velocity": 88},
++                    {"pitch": 50, "start": 3.5, "duration": 1, "velocity": 79},
++                ],
++            },
++        ],
++    }
++    if tempo_events:
++        score["tempo_events"] = [
++            {"tick": tick, "microseconds_per_beat": mpqn}
++            for tick, mpqn in EXPECTED_TEMPOS
++        ]
++    return score
++
++
+ def midi_fixture() -> bytes:
+     """Build a stable format-1 SMF with melody, drums, meter, and three tempos."""
+ 
+@@ -100,6 +143,24 @@ def midi_fixture() -> bytes:
+     return buffer.getvalue()
+ 
+ 
++def _event_signature(midi: MidiFile) -> list[list[tuple[object, ...]]]:
++    return [
++        [
++            (
++                event.tick,
++                event.kind,
++                event.status,
++                event.data,
++                event.meta_type,
++                event.payload,
++                event.order,
++            )
++            for event in track.events
++        ]
++        for track in midi.tracks
++    ]
++
++
+ def _mido_event_signature(
+     midi: mido.MidiFile, ratio: float = 1.0
+ ) -> list[list[dict[str, Any]]]:
+@@ -143,6 +204,26 @@ def _note_signature(midi: MidiFile) -> list[tuple[int, int, int, int, int, int]]
+     )
+ 
+ 
++def _score_note_signature(score: dict[str, Any]) -> list[tuple[int, int, int, int, int, int]]:
++    division = int(score["ticks_per_beat"])
++    expected: list[tuple[int, int, int, int, int, int]] = []
++    for track_index, track in enumerate(score["tracks"], start=1):
++        for note in track["notes"]:
++            if note["duration"] <= 0:
++                continue
++            expected.append(
++                (
++                    track_index,
++                    track["channel"],
++                    note["pitch"],
++                    note["velocity"],
++                    round(note["start"] * division),
++                    round((note["start"] + note["duration"]) * division),
++                )
++            )
++    return sorted(expected)
++
++
+ def _append_command_result(
+     command: list[str],
+     stdout: str,
+@@ -260,6 +341,114 @@ def _export_checked(
+         raise AssertionError(f"CLI 没有创建 MIDI 输出：{destination}")
+ 
+ 
++def _verify_json_output(
++    score: dict[str, Any],
++    baseline: MidiFile,
++    output: Path,
++    ratio: float,
++) -> None:
++    exported = read_smf(output.read_bytes())
++    expected_shape = (baseline.format, baseline.division, len(baseline.tracks))
++    assert (exported.format, exported.division, len(exported.tracks)) == expected_shape, (
++        f"{output.name} 的 SMF 格式、division 或轨道数发生变化"
++    )
++    assert [_track_name(track) for track in exported.tracks] == [
++        score["title"],
++        *[track["name"] for track in score["tracks"]],
++    ], f"{output.name} 的轨道名称发生变化"
++    assert _note_signature(exported) == _note_signature(baseline), (
++        f"{output.name} 的 pair_notes 结果发生变化"
++    )
++
++    expected_signature: list[list[tuple[object, ...]]] = []
++    for track in baseline.tracks:
++        track_signature: list[tuple[object, ...]] = []
++        for event in track.events:
++            payload = event.payload
++            if event.kind == "meta" and event.meta_type == 0x51:
++                mpqn = round(int.from_bytes(payload, "big") / ratio)
++                payload = mpqn.to_bytes(3, "big")
++            track_signature.append(
++                (
++                    event.tick,
++                    event.kind,
++                    event.status,
++                    event.data,
++                    event.meta_type,
++                    payload,
++                    event.order,
++                )
++            )
++        expected_signature.append(track_signature)
++    assert _event_signature(exported) == expected_signature, (
++        f"{output.name} 的事件元数据或程序变化发生变化"
++    )
++
++    expected_tempos = [
++        (track_index, tick, round(mpqn / ratio))
++        for track_index, tick, mpqn in _tempo_events(baseline)
++    ]
++    assert _tempo_events(exported) == expected_tempos, (
++        f"{output.name} 的速度事件没有按倍率缩放"
++    )
++    for track_index, track in enumerate(score["tracks"], start=1):
++        programs = [
++            (event.tick, event.status, event.data)
++            for event in exported.tracks[track_index].events
++            if event.kind == "midi" and event.status & 0xF0 == 0xC0
++        ]
++        assert programs == [(0, 0xC0 | track["channel"], bytes((track["program"],)))], (
++            f"{output.name} 的轨道 {track['name']} 程序变化发生变化"
++        )
++
++
++def _verify_json_fixture(
++    directory: Path,
++    score: dict[str, Any],
++    label: str,
++    command_log: Path,
++    command_results_path: Path,
++    command_results: list[dict[str, Any]],
++) -> None:
++    source = directory / f"{label}.json"
++    snapshot = directory / f"{label}.json.snapshot"
++    source_bytes = json.dumps(score, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
++    source.write_bytes(source_bytes)
++    snapshot.write_bytes(source_bytes)
++
++    default_output = directory / f"{label}.default.mid"
++    _export_checked(source, default_output, command_log, command_results_path, command_results)
++    baseline = read_smf(default_output.read_bytes())
++    assert (baseline.format, baseline.division, len(baseline.tracks)) == (
++        1,
++        score["ticks_per_beat"],
++        len(score["tracks"]) + 1,
++    ), f"{label} 的 MIDI 结构不符合预期"
++    assert _note_signature(baseline) == _score_note_signature(score), (
++        f"{label} 默认导出的 pair_notes 与源 JSON 不一致"
++    )
++    if "tempo_events" not in score and "tempo_bpm" not in score:
++        assert _tempo_events(baseline) == [(0, 0, 500_000)], (
++            f"{label} 没有在第一轨 tick 0 插入默认速度事件"
++        )
++
++    for ratio_label, ratio_text, ratio in RATIOS:
++        output = default_output
++        if ratio_text is not None:
++            output = directory / f"{label}.ratio-{ratio_label}.mid"
++            _export_checked(
++                source, output, command_log, command_results_path, command_results, ratio_text
++            )
++        if ratio_text == "1":
++            assert output.read_bytes() == default_output.read_bytes(), (
++                f"{label} 的显式倍率 1 输出没有保持默认导出的 MIDI 字节"
++            )
++        _verify_json_output(score, baseline, output, ratio)
++
++    assert source.read_bytes() == snapshot.read_bytes(), f"{label} 的源 JSON 被 CLI 修改"
++    print(f"{label} 烟测通过：倍率 1、0.75、1.25，音符和速度事件校验通过。")
++
++
+ def _verify_output(
+     source_midi: MidiFile,
+     independent_source: mido.MidiFile,
+@@ -364,6 +553,10 @@ def _verify_fixture(
+             ratio_text,
+         )
+         assert source.read_bytes() == snapshot.read_bytes(), "CLI 修改了 MIDI 源文件"
++        if ratio_text == "1":
++            assert output.read_bytes() == (directory / "practice-tempo-default.mid").read_bytes(), (
++                "MIDI 的显式倍率 1 输出没有保持默认导出的字节"
++            )
+         duration_checks.append(
+             _verify_output(source_midi, independent_source, output, ratio)
+         )
+@@ -378,7 +571,7 @@ def _verify_invalid_ratio(
+     command_results_path: Path,
+     command_results: list[dict[str, Any]],
+ ) -> None:
+-    output = directory / "invalid-ratio.mid"
++    output = directory / f"{source.stem}.invalid-ratio.mid"
+     result = _run_cli(
+         source,
+         output,
+@@ -389,8 +582,8 @@ def _verify_invalid_ratio(
+     )
+     assert result.returncode != 0, "非法速度倍率意外令 CLI 成功"
+     assert not output.exists(), "非法速度倍率留下了 MIDI 输出"
+-    assert source.read_bytes() == source.with_suffix(".mid.snapshot").read_bytes(), (
+-        "非法速度倍率修改了 MIDI 源文件"
++    assert source.read_bytes() == source.with_name(f"{source.name}.snapshot").read_bytes(), (
++        "非法速度倍率修改了源文件"
+     )
+     print("非法倍率烟测通过：CLI 失败且没有留下 MIDI 输出。")
+ 
+@@ -422,6 +615,25 @@ def main(argv: list[str] | None = None) -> None:
+     command_log.touch()
+     command_results_path.write_text("[]\n", encoding="utf-8")
+     try:
++        multi_tempo = score_fixture(tempo_events=True)
++        single_tempo = score_fixture(tempo_events=False)
++        single_tempo["tempo_bpm"] = 100
++        no_tempo = score_fixture(tempo_events=False)
++        for label, score in (
++            ("multi-tempo", multi_tempo),
++            ("single-tempo", single_tempo),
++            ("no-tempo", no_tempo),
++        ):
++            _verify_json_fixture(
++                directory, score, label, command_log, command_results_path, command_results
++            )
++        _verify_invalid_ratio(
++            directory,
++            directory / "multi-tempo.json",
++            command_log,
++            command_results_path,
++            command_results,
++        )
+         duration_checks = _verify_fixture(
+             directory,
+             command_log,
+@@ -445,6 +657,8 @@ def main(argv: list[str] | None = None) -> None:
+                         (directory / "practice-tempo-input.mid").read_bytes()
+                     ).hexdigest(),
+                     "command_count": len(command_results),
++                    "json_fixtures": ["multi-tempo", "single-tempo", "no-tempo"],
++                    "explicit_ratio_one_matches_default": True,
+                     "independent_reader": "mido",
+                     "all_non_tempo_events_and_absolute_ticks_preserved": True,
+                     "source_bytes_unchanged": True,
