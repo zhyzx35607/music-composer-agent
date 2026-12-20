@@ -148,14 +148,46 @@ python3 scripts/smoke_selected_track_accompaniment.py
 4. 选择偏移量后点击“试听原版”和“试听移调版”对比；满意时点击“另存为独立版本”，新版本会出现在版本树中，原作品保持不变。也可点击“导出移调 MIDI”下载。
 5. 要让旋律和钢琴伴奏一起降调，可选择全部有音高轨道并输入负半音数，例如 `-2`；选中的有音高轨道会移调，鼓轨（如有）保持不变。
 
-在仓库根目录运行以下真实命令，可分析示例并生成移调后的 MIDI；轨道编号从 0 开始：
+### 命令行：全曲升降半音并导出 MIDI
+
+在仓库根目录的 POSIX shell 中执行以下命令。需要 Python 3.10 或更高版本及 `venv`、`pip`；安装后的 `music-composer` 可直接将全部非鼓音符升降半音，无需浏览器、API 密钥、后端服务或 SoundFont。这里使用项目原创、按仓库 MIT 许可证提供的[多轨 MIDI 示例《雨天散步》](examples/range_transpose/README.md)，其中包含旋律、和弦和鼓轨。
 
 ```sh
+export TMPDIR="${TMPDIR:-/tmp}"
+cli_dir="$(mktemp -d "$TMPDIR/music-composer-cli-XXXXXX")"
+python3 -m venv "$cli_dir/venv"
+. "$cli_dir/venv/bin/activate"
+python3 -m pip install -e .
+
+out_dir="$(mktemp -d "$TMPDIR/music-score-transpose-XXXXXX")"
+music-composer range-transpose examples/range_transpose/after-rain.mid \
+  --semitones +2 --out "$out_dir/after-rain-plus-2.mid"
+music-composer range-transpose examples/range_transpose/after-rain.mid \
+  --semitones -3 --out "$out_dir/after-rain-minus-3.mid"
+printf '导出的 MIDI 目录：%s\n' "$out_dir"
+```
+
+`+2` 表示升高两个半音，`-3` 表示降低三个半音；`0` 可导出原音高的独立副本。鼓通道（MIDI 第 10 通道，内部编号 `9`）保持原音高，其他音符的起止时间、力度、轨道、乐器、速度和拍号保持不变。必须指定不同于源文件的 `--out` 路径；若任一音符超出 MIDI 音高 `0–127`，命令会报错并提示减小移调幅度，不会截断音高或覆盖源文件。
+
+保持上述虚拟环境启用，在仓库根目录运行全曲命令行烟测：
+
+```sh
+python3 scripts/smoke_score_transpose.py
+```
+
+脚本会通过真实的 `music-composer range-transpose` 命令分别导出 `+2`、`-3`、`0` 半音版本，再读回 MIDI 检查所有非鼓音符的音高变化、节奏和力度、鼓轨不变、轨道与其他 MIDI 事件保留，以及源文件未修改。MIDI 产物、包含准确命令与退出码的 `smoke.log` 和 `summary.json` 都会保留在 `TMPDIR` 下，脚本会打印核验摘要和实际目录；任一命令失败或核验不符都会以非零退出码结束。
+
+### 命令行：指定音轨和目标音域
+
+也可在仓库根目录运行以下命令，分析示例并仅移调指定轨道；轨道编号从 0 开始：
+
+```sh
+track_out_dir="$(mktemp -d "${TMPDIR:-/tmp}/music-track-transpose-XXXXXX")"
 python3 -m music_composer_agent range-transpose examples/melody_transpose/雨后散步.mid \
   --track 0 --target-low 62 --target-high 74
 python3 -m music_composer_agent range-transpose examples/melody_transpose/雨后散步.mid \
   --track 0 --target-low 62 --target-high 74 --semitones 2 \
-  --out .tmp/melody-transpose/雨后散步-D4-D5.mid
+  --out "$track_out_dir/雨后散步-D4-D5.mid"
 ```
 
 完整算法烟测命令会检查音域分析、窄音域限制、移调 MIDI 重新导入，以及力度、节奏、伴奏轨和原文件保持情况：
