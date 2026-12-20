@@ -133,7 +133,7 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("practice-excerpt", help="截取 MIDI 小节并重复编排为练习片段")
     commands.add_parser("audio-export", help="将 music.json 作品导出为 WAV 或 MP3 音频")
     commands.add_parser("audio-preview-export", help="将 music.json 作品渲染为 WAV 音频预览")
-    commands.add_parser("midi-export", help="将 music.json 作品导出为标准 MIDI 文件")
+    commands.add_parser("midi-export", help="将作品或已有 MIDI 按速度倍率导出为新 MIDI 文件")
     args = parser.parse_args(argv)
     try:
         if args.command == "export-numbered-score":

@@ -94,14 +94,16 @@ npm test --prefix frontend -- src/test/daw/practiceExcerpt.test.ts src/test/daw/
 python scripts/smoke_midi_section_export.py
 ```
 
-#### 练习速度导出浏览器烟测
+#### 练习速度 MIDI 命令行烟测
 
-从仓库根目录运行以下命令。需要 Python 3.10 或更高版本、Node.js 22.12 或更高版本及 npm，并且 `/root/.cache/ms-playwright` 中已有 Playwright Chromium。脚本会启动本地工作站、生成 MIDI 测试文件，并通过真实浏览器核对不同速度倍率下的轨道、音符、速度和拍号。命令会复用现有 Chromium 缓存，不会下载或安装浏览器；无需 API 密钥、后端服务或 SoundFont。
+从仓库根目录运行以下命令。需要 Python 3.10 或更高版本，以及项目可编辑安装和 `mido` 独立 MIDI 读取器。脚本调用已安装的 `music-composer midi-export` 命令，核对多速度、单速度和无显式速度事件作品在不同倍率下的 MIDI 结构与实际时长；时长校验容许速度事件 MPQN 整数舍入误差。成功和失败时都会保留测试输入、MIDI 输出、精确命令及标准输出／错误、验证摘要；可指定空目录存放证据。
 
 ```sh
-export PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
-npm ci --prefix frontend
-python3 scripts/smoke_practice_tempo_export.py
+python3 -m pip install -e . "mido>=1.3,<2"
+python3 scripts/smoke_midi_practice_tempo.py
+# 或将证据保存到指定的空目录：
+export TMPDIR="${TMPDIR:-/tmp}"
+python3 scripts/smoke_midi_practice_tempo.py --artifacts-dir "$TMPDIR/practice-tempo-evidence"
 ```
 
 请区分以下入口，避免把试听或编辑操作误认为原始轨道筛选：
@@ -689,17 +691,28 @@ python -m music_composer_agent midi-export \
 已导出 MIDI 到 <工作目录>/exports/jazz.mid
 ```
 
-需要制作慢速练习版本时，先查看 `midi-export` 的全部参数，再将速度倍率设为 `0.75`：
+无需先生成新作品：正式的 `midi-export` 命令除 `music.json` 外，也支持已有的 `.mid` / `.midi` 文件。以下示例直接读取仓库原创 MIDI，分别另存为 `0.75` 倍慢练和 `1.25` 倍加速练习版本，输出放在 `TMPDIR` 下的新目录：
 
 ```sh
 python3 -m music_composer_agent midi-export --help
+export TMPDIR="${TMPDIR:-/tmp}"
+PRACTICE_WORKDIR="$(mktemp -d "$TMPDIR/music-practice-tempo.XXXXXX")"
 python3 -m music_composer_agent midi-export \
-  "$SCORE_PATH" \
-  --out "$MUSIC_WORKDIR/exports/jazz-75-percent.mid" \
+  examples/range_transpose/after-rain.mid \
+  --out "$PRACTICE_WORKDIR/after-rain-75-percent.mid" \
   --tempo-ratio 0.75
+python3 -m music_composer_agent midi-export \
+  examples/range_transpose/after-rain.mid \
+  --out "$PRACTICE_WORKDIR/after-rain-125-percent.mid" \
+  --tempo-ratio 1.25
+printf '练习版本目录：%s\n' "$PRACTICE_WORKDIR"
 ```
 
-`--tempo-ratio` 接受大于 `0` 的有限数字，省略时默认为 `1.0`。`0.75` 表示原速的 75%，只调整导出的 MIDI 速度事件，轨道、音符和音符的 MIDI 时间位置保持不变。导出的 `$MUSIC_WORKDIR/exports/jazz-75-percent.mid` 可直接导入 DAW 或浏览器工作站播放和继续编辑。
+`--tempo-ratio` 接受大于 `0` 的有限数字，省略时默认为 `1.0`（原速）；缩放后的速度须在 MIDI 可表示范围内。`0.75` 表示原速的 75%，`1.25` 表示原速的 125%。倍率按比例调整各段速度，不改变音高、力度、轨道、拍号或音符的起止 tick；没有显式速度事件时，以默认的 120 BPM 为基准。也可以将输入换成自己的 `.midi` 文件，或前文生成的 `"$SCORE_PATH"`。
+
+速度练习与移调是两件事：`midi-export --tempo-ratio` 只改变速度、不移调；`range-transpose --semitones` 用于升降半音，改变非鼓音符的音高、保留速度。
+
+命令会自动创建输出目录并生成独立 MIDI，不修改源作品；`--out` 不能指向输入文件。已有 MIDI 省略 `--out` 时，输出位于输入目录，文件名为 `<原文件名主干>-tempo.mid`。其他同名输出可能被覆盖，因此建议像示例一样使用新目录。导出成功及 MIDI 结构校验不等于听感验收：请将两个练习版本导入 DAW 或浏览器工作站，实际试听并确认节拍与听感。
 
 导出命令会自动创建目标目录。可将 `$MUSIC_WORKDIR/exports/jazz.mid` 导入 DAW 或浏览器工作站，继续编辑音符和轨道。可用生成风格为 `classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
 

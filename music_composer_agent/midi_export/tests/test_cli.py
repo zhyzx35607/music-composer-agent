@@ -39,10 +39,15 @@ def test_top_level_midi_export_writes_standard_midi(tmp_path: Path, capsys) -> N
     main(["midi-export", str(source), "--out", str(destination)])
 
     assert destination.read_bytes().startswith(b"MThd")
-    assert "已导出 MIDI" in capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert "已导出 MIDI" in captured.out
+    assert "速度倍率：1 倍" in captured.out
+    assert f"输出路径：{destination}" in captured.out
+    assert "导出成功不代表已完成听感验收，请试听确认。" in captured.out
+    assert not captured.err
 
 
-def test_midi_export_tempo_ratio_scales_tempo_event(tmp_path: Path) -> None:
+def test_midi_export_tempo_ratio_scales_tempo_event(tmp_path: Path, capsys) -> None:
     source = tmp_path / "score.music.json"
     destination = tmp_path / "score.mid"
     _write_score(
@@ -60,6 +65,11 @@ def test_midi_export_tempo_ratio_scales_tempo_event(tmp_path: Path) -> None:
     ])
 
     assert _tempo_events(destination) == [(0, 1_000_000)]
+    captured = capsys.readouterr()
+    assert "速度倍率：0.5 倍" in captured.out
+    assert f"输出路径：{destination}" in captured.out
+    assert "导出成功不代表已完成听感验收" in captured.out
+    assert not captured.err
 
 
 def test_midi_export_default_tempo_ratio_preserves_tempo(tmp_path: Path) -> None:
@@ -135,8 +145,63 @@ def test_midi_export_rejects_source_output_collision_without_modifying_source(
         main(["midi-export", str(source), "--out", str(source)])
 
     assert exit_info.value.code == 2
-    assert "错误：MIDI 输出路径不能覆盖输入作品" in capsys.readouterr().err
+    assert "错误：MIDI 输出路径不能覆盖输入文件" in capsys.readouterr().err
     assert source.read_bytes() == original
+
+
+def test_midi_export_rejects_hard_link_output_collision_without_modifying_source(
+    tmp_path: Path, capsys
+) -> None:
+    source = tmp_path / "score.music.json"
+    destination = tmp_path / "same-file.mid"
+    _write_score(
+        source,
+        notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
+    )
+    destination.hardlink_to(source)
+    original = source.read_bytes()
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(["midi-export", str(source), "--out", str(destination)])
+
+    assert exit_info.value.code == 2
+    assert "错误：MIDI 输出路径不能覆盖输入文件" in capsys.readouterr().err
+    assert source.read_bytes() == original
+    assert destination.read_bytes() == original
+
+
+def test_midi_export_accepts_smf_input_and_leaves_source_unchanged(
+    tmp_path: Path, capsys,
+) -> None:
+    source = tmp_path / "practice.mid"
+    destination = tmp_path / "practice-fast.mid"
+    _write_score(
+        tmp_path / "source.music.json",
+        notes=[{"pitch": 60, "start": 0, "duration": 1, "velocity": 90}],
+    )
+    json_source = tmp_path / "source.music.json"
+    generated = tmp_path / "generated.mid"
+    main(["midi-export", str(json_source), "--out", str(generated)])
+    source.write_bytes(generated.read_bytes())
+    original = source.read_bytes()
+    capsys.readouterr()
+
+    main([
+        "midi-export",
+        str(source),
+        "--out",
+        str(destination),
+        "--tempo-ratio",
+        "0.5",
+    ])
+
+    assert source.read_bytes() == original
+    assert _tempo_events(destination) == [(0, 1_000_000)]
+    captured = capsys.readouterr()
+    assert "速度倍率：0.5 倍" in captured.out
+    assert f"输出路径：{destination}" in captured.out
+    assert "导出成功不代表已完成听感验收" in captured.out
+    assert not captured.err
 
 
 def test_midi_export_reports_empty_score_in_simplified_chinese(

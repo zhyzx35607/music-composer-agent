@@ -12,7 +12,13 @@ from math import isfinite
 from pathlib import Path
 from typing import Any
 
-from music_backend.midi_timeline.midi_timeline import Event, MidiFile, Track, write_smf
+from music_backend.midi_timeline.midi_timeline import (
+    Event,
+    MidiFile,
+    Track,
+    read_smf,
+    write_smf,
+)
 
 DEFAULT_TICKS_PER_BEAT = 480
 DEFAULT_TEMPO_BPM = 120
@@ -194,6 +200,8 @@ def _midi_bytes(score: Mapping[str, Any], *, tempo_ratio: float = 1.0) -> bytes:
                 MAX_MIDI_MPQN,
             )
             tempo_events.append((tick, _scaled_mpqn(event_mpqn, ratio)))
+        if not any(tick == 0 for tick, _mpqn in tempo_events):
+            tempo_events.insert(0, (0, _scaled_mpqn(500_000, ratio)))
     else:
         tempo = _number(score.get("tempo_bpm", DEFAULT_TEMPO_BPM), "tempo_bpm", minimum=1)
         microseconds_per_beat = round(60_000_000 / tempo)
@@ -229,6 +237,47 @@ def _midi_bytes(score: Mapping[str, Any], *, tempo_ratio: float = 1.0) -> bytes:
     return write_smf(MidiFile(1, ticks_per_beat, tracks))
 
 
+def _scaled_smf_bytes(data: bytes | bytearray | memoryview, *, tempo_ratio: float) -> bytes:
+    ratio = _tempo_ratio(tempo_ratio)
+    midi = read_smf(data)
+    has_tick_zero_tempo = any(
+        event.kind == "meta" and event.meta_type == 0x51 and event.tick == 0
+        for track in midi.tracks
+        for event in track.events
+    )
+    tracks: list[Track] = []
+    for track in midi.tracks:
+        events: list[Event] = []
+        for event in track.events:
+            if event.kind == "meta" and event.meta_type == 0x51:
+                if len(event.payload) != 3:
+                    raise ValueError("MIDI 速度事件必须包含 3 字节 MPQN")
+                mpqn = int.from_bytes(event.payload, "big")
+                event = Event(
+                    event.tick,
+                    event.kind,
+                    status=event.status,
+                    data=event.data,
+                    meta_type=event.meta_type,
+                    payload=_scaled_mpqn(mpqn, ratio).to_bytes(3, "big"),
+                    order=event.order,
+                )
+            events.append(event)
+        tracks.append(Track(events))
+
+    if not has_tick_zero_tempo:
+        default_tempo = Event(
+            0,
+            "meta",
+            meta_type=0x51,
+            payload=_scaled_mpqn(500_000, ratio).to_bytes(3, "big"),
+            order=0,
+        )
+        tracks[0].events.insert(0, default_tempo)
+
+    return write_smf(MidiFile(midi.format, midi.division, tracks))
+
+
 def write_midi_from_music_json(
     data: Mapping[str, Any], output_path: str | Path, *, tempo_ratio: float = 1.0
 ) -> Path:
@@ -237,6 +286,22 @@ def write_midi_from_music_json(
         raise TypeError("music_json 必须是对象")
     output = Path(output_path)
     midi_data = _midi_bytes(data, tempo_ratio=tempo_ratio)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_bytes(midi_data)
+    return output
+
+
+def write_midi_from_smf(
+    data: bytes | bytearray | memoryview,
+    output_path: str | Path,
+    *,
+    tempo_ratio: float = 1.0,
+) -> Path:
+    """Write an SMF copy with its tempo events scaled by ``tempo_ratio``."""
+    if not isinstance(data, (bytes, bytearray, memoryview)):
+        raise TypeError("MIDI 输入必须是字节数据")
+    output = Path(output_path)
+    midi_data = _scaled_smf_bytes(data, tempo_ratio=tempo_ratio)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(midi_data)
     return output

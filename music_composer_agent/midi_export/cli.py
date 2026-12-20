@@ -1,4 +1,4 @@
-"""将 music.json 作品导出为标准 MIDI 文件。"""
+"""将 music.json 作品或标准 MIDI 文件导出为标准 MIDI 文件。"""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from music_composer_agent._cli import ChineseArgumentParser
 
-from .core import write_midi_from_music_json
+from .core import write_midi_from_music_json, write_midi_from_smf
 
 
 def _tempo_ratio(value: str) -> float:
@@ -25,16 +25,16 @@ def _tempo_ratio(value: str) -> float:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Parse arguments and export one music.json score as a MIDI file."""
+    """Parse arguments and export one score or MIDI file."""
     parser = ChineseArgumentParser(
         prog="music-composer midi-export",
-        description="将 music.json 作品导出为标准 MIDI 文件。",
+        description="处理 music.json 或标准 MIDI 文件，并导出标准 MIDI 文件。",
     )
-    parser.add_argument("input", type=Path, help="输入的 music.json 作品文件")
+    parser.add_argument("input", type=Path, help="输入的 music.json 作品或标准 MIDI 文件")
     parser.add_argument(
         "--out",
         type=Path,
-        help="输出 MIDI 文件路径；未指定时按作品标题生成文件名",
+        help="输出 MIDI 文件路径；未指定时 JSON 按作品标题命名，MIDI 使用原名加 -tempo",
     )
     parser.add_argument(
         "--tempo-ratio",
@@ -46,22 +46,38 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     try:
-        score = json.loads(args.input.read_text(encoding="utf-8"))
-        if not isinstance(score, dict):
-            raise TypeError("输入的 music.json 根节点必须是对象")
+        input_data = args.input.read_bytes()
+        is_smf = input_data.startswith(b"MThd")
+        if is_smf:
+            destination = args.out or args.input.with_name(f"{args.input.stem}-tempo.mid")
+        else:
+            score = json.loads(input_data.decode("utf-8"))
+            if not isinstance(score, dict):
+                raise TypeError("输入的 music.json 根节点必须是对象")
+            stem = re.sub(
+                r"[^\w-]+", "-", str(score.get("title", "作品")), flags=re.UNICODE
+            ).strip("-")[:80]
+            destination = args.out or Path(f"{stem or '作品'}.mid")
 
-        stem = re.sub(
-            r"[^\w-]+", "-", str(score.get("title", "作品")), flags=re.UNICODE
-        ).strip("-")[:80]
-        destination = args.out or Path(f"{stem or '作品'}.mid")
-        if destination.resolve() == args.input.resolve():
-            raise ValueError("MIDI 输出路径不能覆盖输入作品")
+        try:
+            same_file = args.input.samefile(destination)
+        except FileNotFoundError:
+            same_file = False
+        if args.input.resolve() == destination.resolve() or same_file:
+            raise ValueError("MIDI 输出路径不能覆盖输入文件")
 
-        output = write_midi_from_music_json(
-            score,
-            destination,
-            tempo_ratio=args.tempo_ratio,
-        )
+        if is_smf:
+            output = write_midi_from_smf(
+                input_data,
+                destination,
+                tempo_ratio=args.tempo_ratio,
+            )
+        else:
+            output = write_midi_from_music_json(
+                score,
+                destination,
+                tempo_ratio=args.tempo_ratio,
+            )
     except (
         OSError,
         OverflowError,
@@ -73,7 +89,8 @@ def main(argv: list[str] | None = None) -> None:
     ) as exc:
         parser.error(str(exc))
 
-    print(f"已导出 MIDI 到 {output}")
+    print(f"已导出 MIDI；速度倍率：{args.tempo_ratio:g} 倍；输出路径：{output}")
+    print("导出成功不代表已完成听感验收，请试听确认。")
 
 
 if __name__ == "__main__":
