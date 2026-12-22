@@ -42,6 +42,7 @@ agent/gpt_music_pipeline/outputs/*
 !examples/original-melody.mid
 !examples/piano_roll/*.mid
 !examples/melody_transpose/*.mid
+!examples/transpose/*.mid
 
 # SoundFonts are intentionally excluded from GitHub
 agent/soundfonts/*.sf2

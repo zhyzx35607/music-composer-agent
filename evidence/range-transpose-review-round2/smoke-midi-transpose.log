@@ -1,0 +1,15 @@
+执行：/usr/local/bin/python -m agent.generators jazz --seed 42 --bars 4 --output <smoke-tmp>/generated-jazz
+执行：/usr/local/bin/python -m music_composer_agent range-transpose <smoke-tmp>/generated-jazz.mid --semitones +2 --out <smoke-tmp>/generated-jazz-+2.mid
+已将全曲所有非鼓轨移调 +2 个半音并另存到：<smoke-tmp>/generated-jazz-+2.mid
+核验通过 +2：5 条音轨，76 个有音高音符，48 个鼓音符；时长、速度、乐器与鼓音符均保持正确。
+执行：/usr/local/bin/python -m music_composer_agent range-transpose <smoke-tmp>/generated-jazz.mid --semitones -3 --out <smoke-tmp>/generated-jazz--3.mid
+已将全曲所有非鼓轨移调 -3 个半音并另存到：<smoke-tmp>/generated-jazz--3.mid
+核验通过 -3：5 条音轨，76 个有音高音符，48 个鼓音符；时长、速度、乐器与鼓音符均保持正确。
+执行：/usr/local/bin/python -m music_composer_agent range-transpose <smoke-tmp>/generated-jazz.mid --semitones +57 --out <smoke-tmp>/generated-jazz-overflow-+57.mid
+用法： music-composer range-transpose [-h] [--track 轨道编号]
+                                      [--target-low 最低音高编号]
+                                      [--target-high 最高音高编号] [--semitones 半音数]
+                                      [--out 输出文件]
+                                      输入文件
+music-composer range-transpose: 错误：移调结果超出 MIDI 音高范围 0 到 127；请减小移调幅度后重试
+MIDI 移调烟测通过；核验摘要：<smoke-tmp>/summary.json

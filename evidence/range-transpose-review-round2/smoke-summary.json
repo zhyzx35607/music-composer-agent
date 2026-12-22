@@ -1,0 +1,45 @@
+{
+  "head_sha": "4d5ce195a689208b698b2149e772404f327290f0",
+  "generated_midi": "<smoke-tmp>/midi-transpose-smoke-1w3zemid/generated-jazz.mid",
+  "commands_log": "<smoke-tmp>/midi-transpose-smoke-1w3zemid/commands.log",
+  "commands": [
+    {
+      "command": "/usr/local/bin/python -m agent.generators jazz --seed 42 --bars 4 --output <smoke-tmp>",
+      "stdout": "",
+      "stderr": "",
+      "return_code": 0
+    },
+    {
+      "command": "/usr/local/bin/python -m music_composer_agent range-transpose <smoke-tmp> --semitones +2 --out <smoke-tmp>",
+      "stdout": "已将全曲所有非鼓轨移调 +2 个半音并另存到：<smoke-tmp>",
+      "stderr": "",
+      "return_code": 0
+    },
+    {
+      "command": "/usr/local/bin/python -m music_composer_agent range-transpose <smoke-tmp> --semitones -3 --out <smoke-tmp>",
+      "stdout": "已将全曲所有非鼓轨移调 -3 个半音并另存到：<smoke-tmp>",
+      "stderr": "",
+      "return_code": 0
+    },
+    {
+      "command": "/usr/local/bin/python -m music_composer_agent range-transpose <smoke-tmp> --semitones +57 --out <smoke-tmp>",
+      "stdout": "",
+      "stderr": "用法： music-composer range-transpose [-h] [--track 轨道编号]\n                                      [--target-low 最低音高编号]\n                                      [--target-high 最高音高编号] [--semitones 半音数]\n                                      [--out 输出文件]\n                                      输入文件\nmusic-composer range-transpose: 错误：移调结果超出 MIDI 音高范围 0 到 127；请减小移调幅度后重试\n",
+      "return_code": 2
+    }
+  ],
+  "transpositions": [
+    {
+      "semitones": 2,
+      "tracks": 5,
+      "pitched_notes": 76,
+      "drum_notes": 48
+    },
+    {
+      "semitones": -3,
+      "tracks": 5,
+      "pitched_notes": 76,
+      "drum_notes": 48
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+$ python -m music_composer_agent range-transpose examples/transpose/transpose-demo.mid --semitones +68 --out <overflow-tmp>/existing-output.mid
+用法： music-composer range-transpose [-h] [--track 轨道编号]
+                                      [--target-low 最低音高编号]
+                                      [--target-high 最高音高编号] [--semitones 半音数]
+                                      [--out 输出文件]
+                                      输入文件
+music-composer range-transpose: 错误：移调结果超出 MIDI 音高范围 0 到 127；请减小移调幅度后重试
+退出码：2
+源文件 SHA256（前）：bfce0915e598b6634d38f97efac16ff38eb40d62d6cd27b695e89d8cd82f25d6
+源文件 SHA256（后）：bfce0915e598b6634d38f97efac16ff38eb40d62d6cd27b695e89d8cd82f25d6
+已有输出 SHA256（前）：c336465fcff0c2a954c9819829e11c532cf9b24e0c5a70c9093f44d82634954b
+已有输出 SHA256（后）：c336465fcff0c2a954c9819829e11c532cf9b24e0c5a70c9093f44d82634954b
+核验：通过；越界中文错误已报告，源文件与已有输出均未被覆盖。

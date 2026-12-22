@@ -144,11 +144,15 @@ def transpose_track(
     if _named_drum_track(track) and not transpose_drums:
         raise ValueError("所选轨道标记为鼓轨，默认不会移调鼓轨")
 
-    pitches = (
-        [note[1] for event in track.events if (note := _note_pitch(event)) is not None]
-        if transpose_drums
-        else _melody_pitches(track)
-    )
+    melody_pitches = _melody_pitches(track)
+    if not melody_pitches and not transpose_drums:
+        raise ValueError("所选轨道没有可移调的旋律音符")
+    pitches = [
+        note[1]
+        for event in track.events
+        if (note := _note_pitch(event)) is not None
+        and (transpose_drums or note[0] != 9)
+    ]
     if not pitches:
         raise ValueError("所选轨道没有可移调的旋律音符")
     shifted = [pitch + offset for pitch in pitches]

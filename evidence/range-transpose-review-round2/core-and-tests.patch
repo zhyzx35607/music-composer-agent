@@ -1,0 +1,84 @@
+diff --git a/music_composer_agent/range_transpose/core.py b/music_composer_agent/range_transpose/core.py
+index 26d4aa98bb3e7b2a6451828af7abdab30c87e9c9..3bb794bbd15787e0ccac7ea861f23b48c3e7c43d 100644
+--- a/music_composer_agent/range_transpose/core.py
++++ b/music_composer_agent/range_transpose/core.py
+@@ -144,11 +144,15 @@ def transpose_track(
+     if _named_drum_track(track) and not transpose_drums:
+         raise ValueError("所选轨道标记为鼓轨，默认不会移调鼓轨")
+ 
+-    pitches = (
+-        [note[1] for event in track.events if (note := _note_pitch(event)) is not None]
+-        if transpose_drums
+-        else _melody_pitches(track)
+-    )
++    melody_pitches = _melody_pitches(track)
++    if not melody_pitches and not transpose_drums:
++        raise ValueError("所选轨道没有可移调的旋律音符")
++    pitches = [
++        note[1]
++        for event in track.events
++        if (note := _note_pitch(event)) is not None
++        and (transpose_drums or note[0] != 9)
++    ]
+     if not pitches:
+         raise ValueError("所选轨道没有可移调的旋律音符")
+     shifted = [pitch + offset for pitch in pitches]
+diff --git a/music_composer_agent/range_transpose/tests/test_range_transpose.py b/music_composer_agent/range_transpose/tests/test_range_transpose.py
+index a694b7cdff4b9470eded36d43a0afba5f212cef1..18c377d23eaf56bbdcebd099ccfae83efb6347ca 100644
+--- a/music_composer_agent/range_transpose/tests/test_range_transpose.py
++++ b/music_composer_agent/range_transpose/tests/test_range_transpose.py
+@@ -70,6 +70,19 @@ def test_transpose_keeps_timing_velocity_other_tracks_and_drums() -> None:
+     assert [(note.pitch, note.velocity, note.start, note.end) for note in melody_notes] == [(62, 91, 0, 120)]
+ 
+ 
++@pytest.mark.parametrize("terminal_status", (0x80, 0x90))
++def test_transpose_track_checks_note_end_pitch_before_serializing(terminal_status: int) -> None:
++    source = write_smf(MidiFile(0, 480, [
++        Track([
++            Event(0, "midi", status=0x90, data=bytes((60, 90))),
++            Event(120, "midi", status=terminal_status, data=bytes((127, 0))),
++        ]),
++    ]))
++
++    with pytest.raises(ValueError, match="移调结果超出 MIDI 音高范围 0 到 127"):
++        transpose_track(source, 0, 1)
++
++
+ def test_transpose_score_moves_all_pitched_tracks_and_preserves_midi_events() -> None:
+     source_midi = MidiFile(1, 480, [
+         Track([
+diff --git a/music_composer_agent/range_transpose/tests/test_score_transpose_cli.py b/music_composer_agent/range_transpose/tests/test_score_transpose_cli.py
+index 913766770f15c2834d13d47005c53f80bf0d990d..bfd871bfa2f3566e72f3996a5751aa106860cedb 100644
+--- a/music_composer_agent/range_transpose/tests/test_score_transpose_cli.py
++++ b/music_composer_agent/range_transpose/tests/test_score_transpose_cli.py
+@@ -185,6 +185,30 @@ def test_score_cli_transposes_full_multitrack_score_and_preserves_events(tmp_pat
+             assert exported_note.pitch == original_note.pitch + expected_shift
+ 
+ 
++@pytest.mark.parametrize(
++    ("semitones", "expected_pitch", "signed_label"),
++    [(1, 61, "+1"), (-1, 59, "-1")],
++)
++def test_score_cli_transposes_up_and_down_without_mutating_input(
++    source_path: Path,
++    tmp_path: Path,
++    semitones: int,
++    expected_pitch: int,
++    signed_label: str,
++) -> None:
++    source_bytes = source_path.read_bytes()
++    output_path = tmp_path / f"移调{signed_label}.mid"
++
++    result = _run_cli(source_path, "--semitones", str(semitones), "--out", str(output_path))
++
++    assert result.returncode == 0, result.stderr
++    assert f"移调 {signed_label} 个半音" in result.stdout
++    exported_notes, findings = pair_notes(read_smf(output_path.read_bytes()))
++    assert not findings
++    assert [note.pitch for note in exported_notes] == [expected_pitch]
++    assert source_path.read_bytes() == source_bytes
++
++
+ def test_score_cli_overflow_keeps_source_and_existing_output_unchanged(tmp_path: Path) -> None:
+     source_path = tmp_path / "多轨原曲.mid"
+     output_path = tmp_path / "已有输出.mid"

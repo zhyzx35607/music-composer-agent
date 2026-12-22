@@ -1,0 +1,67 @@
+$ python3 -m venv <temp>/venv
+$ <temp>/venv/bin/python -m pip install -e .
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Obtaining file://<repo>
+  Installing build dependencies: started
+  Installing build dependencies: finished with status 'done'
+  Checking if build backend supports build_editable: started
+  Checking if build backend supports build_editable: finished with status 'done'
+  Getting requirements to build editable: started
+  Getting requirements to build editable: finished with status 'done'
+  Preparing editable metadata (pyproject.toml): started
+  Preparing editable metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: music-composer-agent
+  Building editable for music-composer-agent (pyproject.toml): started
+  Building editable for music-composer-agent (pyproject.toml): finished with status 'done'
+  Created wheel for music-composer-agent: filename=music_composer_agent-2.1.0-0.editable-py3-none-any.whl size=4394 sha256=6f6ee91b346d4a85a33cc5c602bf1334a257b5277e02ea6230badf2c6c97c259
+  Stored in directory: /data/factory-tmp/auto-20261223-music-midi-semitone-transpose/pip-ephem-wheel-cache-xpoatqep/wheels/bb/e9/d3/7f95f5d44cb237e3046ffcefada54a3477a0838f6d4883d38d
+Successfully built music-composer-agent
+Installing collected packages: music-composer-agent
+Successfully installed music-composer-agent-2.1.0
+$ music-composer range-transpose --help
+用法： music-composer range-transpose [-h] [--track 轨道编号]
+                                      [--target-low 最低音高编号]
+                                      [--target-high 最高音高编号] [--semitones 半音数]
+                                      [--out 输出文件]
+                                      输入文件
+
+离线分析标准 MIDI 旋律音域，或将单轨、全曲移调后另存为新 MIDI。
+
+此命令不会直接操作编辑器中的作品，也不提供编辑器内的试听和另存交互；
+编辑器移调请使用“音轨移调与对比试听”面板。
+
+参数：
+  输入文件                  输入的标准 MIDI 文件
+
+选项：
+  -h, --help            显示此帮助信息并退出
+  --track 轨道编号          旋律 MIDI 轨编号，从 0 开始；用于单轨分析或只移调所选轨道
+  --target-low 最低音高编号   目标音域最低 MIDI 音高编号（单轨模式必填）
+  --target-high 最高音高编号  目标音域最高 MIDI 音高编号（单轨模式必填）
+  --semitones 半音数       指定移调半音数；正数升高、负数降低，设置后另存新文件
+  --out 输出文件            新 MIDI 输出路径；与 --semitones 同时使用，不能覆盖输入文件
+
+全曲移调（移调所有非鼓轨）：
+  music-composer range-transpose 原曲.mid --semitones +2 \
+    --out 全曲升高.mid
+  music-composer range-transpose 原曲.mid --semitones -3 \
+    --out 全曲降低.mid
+示例：仅分析第 0 轨相对目标音域的候选移调量：
+  music-composer range-transpose 原曲.mid --track 0 \
+    --target-low 48 --target-high 84
+将第 0 轨升高两个半音并另存为新文件：
+  music-composer range-transpose 原曲.mid --track 0 \
+    --target-low 48 --target-high 84 --semitones 2 \
+    --out 新版本.mid
+目标音域用于分析并建议候选偏移；手动指定 --semitones 时不会强制落入目标音域。
+全曲模式只移调非鼓轨；单轨模式只会移调所选轨道，其他轨道（包括鼓轨）保持原样。
+超出 MIDI 音高范围时会报错；全曲模式请减小移调幅度后重试。
+$ music-composer range-transpose examples/transpose/transpose-demo.mid --semitones +2 --out evidence/range-transpose-review-round2/transpose-plus-2.mid
+已将全曲所有非鼓轨移调 +2 个半音并另存到：evidence/range-transpose-review-round2/transpose-plus-2.mid
+$ music-composer range-transpose examples/transpose/transpose-demo.mid --semitones -3 --out evidence/range-transpose-review-round2/transpose-minus-3.mid
+已将全曲所有非鼓轨移调 -3 个半音并另存到：evidence/range-transpose-review-round2/transpose-minus-3.mid
+$ <temp>/venv/bin/python - <<PY  # reuse scripts/smoke_midi_transpose.py verification helpers
+源文件回读：examples/transpose/transpose-demo.mid，665 bytes，SHA256=bfce0915e598b6634d38f97efac16ff38eb40d62d6cd27b695e89d8cd82f25d6
++2 输出回读：evidence/range-transpose-review-round2/transpose-plus-2.mid，665 bytes，SHA256=af6155767d152e700ddecfc54de9f3196e77c7c26f1f5a441d76f3441f8c9436，3 条音轨，28 个旋律/和声音符，32 个鼓音符；起始时间、时值、力度、速度、音色、拍号和鼓轨核验通过。
+-3 输出回读：evidence/range-transpose-review-round2/transpose-minus-3.mid，665 bytes，SHA256=80cf44b2a0b8ae7222e9b47b6e4ce3ba5804da12ba14f331eb115e29b1ba9bde，3 条音轨，28 个旋律/和声音符，32 个鼓音符；起始时间、时值、力度、速度、音色、拍号和鼓轨核验通过。
+源文件防覆盖回读：通过；旋律与和声按同一半音数移调，鼓轨保持原音高。

@@ -1,0 +1,146 @@
+$ python -m pip install -r agent/requirements-dev.txt
+error: externally-managed-environment
+
+× This environment is externally managed
+╰─> To install Python packages system-wide, try apt install
+    python3-xyz, where xyz is the package you are trying to
+    install.
+    
+    If you wish to install a non-Debian-packaged Python package,
+    create a virtual environment using python3 -m venv path/to/venv.
+    Then use path/to/venv/bin/python and path/to/venv/bin/pip. Make
+    sure you have python3-full installed.
+    
+    If you wish to install a non-Debian packaged Python application,
+    it may be easiest to use pipx install xyz, which will manage a
+    virtual environment for you. Make sure you have pipx installed.
+    
+    See /usr/share/doc/python3.12/README.venv for more information.
+
+note: If you believe this is a mistake, please contact your Python installation or OS distribution provider. You can override this, at the risk of breaking your Python installation or OS, by passing --break-system-packages.
+hint: See PEP 668 for the detailed specification.
+$ python -m pip install -e .
+error: externally-managed-environment
+
+× This environment is externally managed
+╰─> To install Python packages system-wide, try apt install
+    python3-xyz, where xyz is the package you are trying to
+    install.
+    
+    If you wish to install a non-Debian-packaged Python package,
+    create a virtual environment using python3 -m venv path/to/venv.
+    Then use path/to/venv/bin/python and path/to/venv/bin/pip. Make
+    sure you have python3-full installed.
+    
+    If you wish to install a non-Debian packaged Python application,
+    it may be easiest to use pipx install xyz, which will manage a
+    virtual environment for you. Make sure you have pipx installed.
+    
+    See /usr/share/doc/python3.12/README.venv for more information.
+
+note: If you believe this is a mistake, please contact your Python installation or OS distribution provider. You can override this, at the risk of breaking your Python installation or OS, by passing --break-system-packages.
+hint: See PEP 668 for the detailed specification.
+$ python -m pytest agent music_composer_agent
+/usr/local/lib/python3.12/dist-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0
+rootdir: /data/factory-workspaces/auto-20261223-music-midi-semitone-transpose
+configfile: pyproject.toml
+plugins: anyio-4.16.0, xdist-3.9.0, langsmith-0.18.0, asyncio-1.5.0
+asyncio: mode=Mode.STRICT, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collected 365 items
+
+agent/gpt_music_pipeline/tests/test_revision_plan.py ........            [  2%]
+agent/tests/test_melody_variations.py .                                  [  2%]
+agent/tests/test_music_engine.py ....................................... [ 13%]
+........................................................................ [ 32%]
+........................................................................ [ 52%]
+.................................                                        [ 61%]
+music_composer_agent/accompaniment/tests/test_accompaniment.py ....      [ 62%]
+music_composer_agent/audio_export/tests/test_audio_export_smoke.py ..    [ 63%]
+music_composer_agent/audio_preview_export/tests/test_smoke.py ..         [ 63%]
+music_composer_agent/chord_accompaniment/tests/test_chord_accompaniment.py . [ 64%]
+.....                                                                    [ 65%]
+music_composer_agent/chord_suggestions/tests/test_chord_suggestions.py . [ 65%]
+                                                                         [ 65%]
+music_composer_agent/chord_suggestions/tests/test_chord_suggestions_core.py . [ 66%]
+..                                                                       [ 66%]
+music_composer_agent/drum_accompaniment/tests/test_drum_accompaniment.py . [ 66%]
+..                                                                       [ 67%]
+music_composer_agent/lead_sheet_export/tests/test_exports.py ..          [ 67%]
+music_composer_agent/midi_export/tests/test_cli.py ..................    [ 72%]
+music_composer_agent/midi_export/tests/test_midi_export.py ............. [ 76%]
+.................                                                        [ 81%]
+music_composer_agent/midi_import/tests/test_midi_import.py ..            [ 81%]
+music_composer_agent/numbered_score/tests/test_export.py ........        [ 83%]
+music_composer_agent/piano_roll/tests/test_roundtrip.py ..               [ 84%]
+music_composer_agent/practice_excerpt/tests/test_core.py .               [ 84%]
+music_composer_agent/range_transpose/tests/test_range_transpose.py ..... [ 86%]
+........                                                                 [ 88%]
+music_composer_agent/range_transpose/tests/test_score_transpose_cli.py . [ 88%]
+...................                                                      [ 93%]
+music_composer_agent/rhythm_patterns/tests/test_core.py .........        [ 96%]
+music_composer_agent/tap_rhythm/tests/test_core.py ..                    [ 96%]
+music_composer_agent/tests/test_cli_help.py .......                      [ 98%]
+music_composer_agent/tests/test_practice_excerpt_cli.py ..               [ 99%]
+music_composer_agent/transpose/tests/test_transpose.py ...               [100%]
+
+======================= 365 passed in 139.41s (0:02:19) ========================
+$ ruff check agent music_composer_agent
+All checks passed!
+$ python scripts/smoke_score_transpose.py
+烟测失败：[Errno 2] No such file or directory: 'music-composer'
+产物与日志目录：/data/factory-tmp/auto-20261223-music-midi-semitone-transpose/music-score-transpose-qcoqzg5b
+$ python scripts/smoke_midi_transpose.py
+执行：/usr/local/bin/python -m agent.generators jazz --seed 42 --bars 4 --output /data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/generated-jazz
+执行：/usr/local/bin/python -m music_composer_agent range-transpose /data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/generated-jazz.mid --semitones +2 --out /data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/generated-jazz-+2.mid
+已将全曲所有非鼓轨移调 +2 个半音并另存到：/data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/generated-jazz-+2.mid
+核验通过 +2：5 条音轨，76 个有音高音符，48 个鼓音符；时长、速度、乐器与鼓音符均保持正确。
+执行：/usr/local/bin/python -m music_composer_agent range-transpose /data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/generated-jazz.mid --semitones -3 --out /data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/generated-jazz--3.mid
+已将全曲所有非鼓轨移调 -3 个半音并另存到：/data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/generated-jazz--3.mid
+核验通过 -3：5 条音轨，76 个有音高音符，48 个鼓音符；时长、速度、乐器与鼓音符均保持正确。
+执行：/usr/local/bin/python -m music_composer_agent range-transpose /data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/generated-jazz.mid --semitones +57 --out /data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/generated-jazz-overflow-+57.mid
+用法： music-composer range-transpose [-h] [--track 轨道编号]
+                                      [--target-low 最低音高编号]
+                                      [--target-high 最高音高编号] [--semitones 半音数]
+                                      [--out 输出文件]
+                                      输入文件
+music-composer range-transpose: 错误：移调结果超出 MIDI 音高范围 0 到 127；请减小移调幅度后重试
+MIDI 移调烟测通过；核验摘要：/data/factory-tmp/auto-20261223-music-midi-semitone-transpose/midi-transpose-smoke-4ra6uq8o/summary.json
+$ python scripts/smoke_generated_midi_export.py
+已导出 MIDI；速度倍率：1 倍；输出路径：/data/factory-tmp/auto-20261223-music-midi-semitone-transpose/music-midi-smoke-51lspzjt/exports/jazz.mid
+导出成功不代表已完成听感验收，请试听确认。
+生成乐曲 MIDI 烟测通过：4 条音轨，124 个音符；输出 /data/factory-tmp/auto-20261223-music-midi-semitone-transpose/music-midi-smoke-51lspzjt/exports/jazz.mid
+$ python scripts/smoke_midi_practice_tempo.py
+练习速度 MIDI 导出烟测失败，证据目录已保留：/data/factory-tmp/auto-20261223-music-midi-semitone-transpose/practice-tempo-export-ksqjqn65
+失败日志：/data/factory-tmp/auto-20261223-music-midi-semitone-transpose/practice-tempo-export-ksqjqn65/failure.txt
+命令结果：/data/factory-tmp/auto-20261223-music-midi-semitone-transpose/practice-tempo-export-ksqjqn65/command-results.json
+Traceback (most recent call last):
+  File "/data/factory-workspaces/auto-20261223-music-midi-semitone-transpose/scripts/smoke_midi_practice_tempo.py", line 9, in <module>
+    main()
+  File "/data/factory-workspaces/auto-20261223-music-midi-semitone-transpose/scripts/smoke_practice_tempo_export.py", line 627, in main
+    _verify_json_fixture(
+  File "/data/factory-workspaces/auto-20261223-music-midi-semitone-transpose/scripts/smoke_practice_tempo_export.py", line 420, in _verify_json_fixture
+    _export_checked(source, default_output, command_log, command_results_path, command_results)
+  File "/data/factory-workspaces/auto-20261223-music-midi-semitone-transpose/scripts/smoke_practice_tempo_export.py", line 326, in _export_checked
+    result = _run_cli(
+             ^^^^^^^^^
+  File "/data/factory-workspaces/auto-20261223-music-midi-semitone-transpose/scripts/smoke_practice_tempo_export.py", line 286, in _run_cli
+    result = subprocess.run(
+             ^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 548, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1026, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+  File "/usr/lib/python3.12/subprocess.py", line 1955, in _execute_child
+    raise child_exception_type(errno_num, err_msg, err_filename)
+FileNotFoundError: [Errno 2] No such file or directory: 'music-composer'
+$ python scripts/smoke_ci_ruff_recovery.py
+Read generated score: jazz.json; Late Train Swing; 4 tracks; 124 notes.
+已导出 MIDI；速度倍率：1 倍；输出路径：/data/factory-tmp/auto-20261223-music-midi-semitone-transpose/music-ci-ruff-recovery-ze99371x/exports/jazz.mid
+导出成功不代表已完成听感验收，请试听确认。
+CI recovery smoke passed: generated score, theory, and MIDI; verified 4 tracks and 124 notes through the packaged MIDI export CLI.
