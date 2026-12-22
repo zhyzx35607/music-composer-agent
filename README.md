@@ -622,6 +622,59 @@ npm run test:e2e -- e2e/track-mix.spec.mjs
 
 ## 命令行工具
 
+### 速度倍率导出
+
+需要制作慢练或加速版本时，可以用 `music-composer midi-export` 为已有的 `music.json`、`.mid` 或 `.midi` 文件设置速度倍率。导出只调整 MIDI 速度事件，保留音符的起止 tick、音高、力度、轨道和拍号，也不会修改源文件。`0.5` 表示半速，`1.25` 表示原速的 1.25 倍。
+
+#### 安装
+
+要求 Python 3.10 或更高版本。在仓库根目录创建并激活虚拟环境，再以可编辑方式安装项目：
+
+```sh
+export TEMPO_WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/music-practice-tempo.XXXXXX")"
+python3 -m venv "$TEMPO_WORKDIR/.venv"
+. "$TEMPO_WORKDIR/.venv/bin/activate"
+python -m pip install -e .
+```
+
+#### 一键生成练习版本
+
+下面的命令会从四小节原创三轨乐曲生成 0.75 倍速和 1.25 倍速两个文件，输出目录会自动创建：
+
+```sh
+TEMPO_OUTPUT="$TEMPO_WORKDIR/exports"
+music-composer midi-export \
+  examples/tempo_variants/tempo-variants.music.json \
+  --tempo-ratio 0.75 \
+  --out "$TEMPO_OUTPUT/tempo-variants-slow.mid"
+music-composer midi-export \
+  examples/tempo_variants/tempo-variants.music.json \
+  --tempo-ratio 1.25 \
+  --out "$TEMPO_OUTPUT/tempo-variants-fast.mid"
+printf '练习版本目录：%s\n' "$TEMPO_OUTPUT"
+```
+
+#### CLI 用法
+
+```sh
+music-composer midi-export INPUT \
+  --tempo-ratio RATIO \
+  --out OUTPUT
+```
+
+- `INPUT` 支持 `music.json`、`.mid` 和 `.midi` 文件。
+- `--tempo-ratio` 接受大于 `0` 的有限数字，省略时使用 `1.0` 原速。没有显式速度事件时以 120 BPM 为基准，倍率缩放后的速度必须在 MIDI 可表示范围内。
+- `--out` 可省略。MIDI 输入默认写入输入目录的 `<原文件名主干>-tempo.mid`，`music.json` 输入默认按作品标题生成 `.mid` 文件。输出目录会自动创建，输出路径不能覆盖输入文件。
+
+无效倍率（例如 `0`、负数或 `nan`）会提示“速度比例必须是大于 0 的有限数字”，并且不会生成输出文件。更多示例和一键生成三个速度版本的脚本见 `examples/tempo_variants/README.md`。
+
+完成导出后，可以运行速度倍率烟测，核对真实 MIDI 的音符、事件 tick、速度和播放时长：
+
+```sh
+python3 -m pip install "mido>=1.3,<2"
+python scripts/smoke_music_tempo_variants.py
+```
+
 ### 安装依赖并导出已有整曲 MIDI
 
 以下 Bash 命令均从仓库根目录执行。推荐用虚拟环境隔离 Python 依赖，并将环境和导出文件放在 `TMPDIR` 下，避免写入源码目录：
@@ -691,28 +744,7 @@ python -m music_composer_agent midi-export \
 已导出 MIDI 到 <工作目录>/exports/jazz.mid
 ```
 
-无需先生成新作品：正式的 `midi-export` 命令除 `music.json` 外，也支持已有的 `.mid` / `.midi` 文件。以下示例直接读取仓库原创 MIDI，分别另存为 `0.75` 倍慢练和 `1.25` 倍加速练习版本，输出放在 `TMPDIR` 下的新目录：
-
-```sh
-python3 -m music_composer_agent midi-export --help
-export TMPDIR="${TMPDIR:-/tmp}"
-PRACTICE_WORKDIR="$(mktemp -d "$TMPDIR/music-practice-tempo.XXXXXX")"
-python3 -m music_composer_agent midi-export \
-  examples/range_transpose/after-rain.mid \
-  --out "$PRACTICE_WORKDIR/after-rain-75-percent.mid" \
-  --tempo-ratio 0.75
-python3 -m music_composer_agent midi-export \
-  examples/range_transpose/after-rain.mid \
-  --out "$PRACTICE_WORKDIR/after-rain-125-percent.mid" \
-  --tempo-ratio 1.25
-printf '练习版本目录：%s\n' "$PRACTICE_WORKDIR"
-```
-
-`--tempo-ratio` 接受大于 `0` 的有限数字，省略时默认为 `1.0`（原速）；缩放后的速度须在 MIDI 可表示范围内。`0.75` 表示原速的 75%，`1.25` 表示原速的 125%。倍率按比例调整各段速度，不改变音高、力度、轨道、拍号或音符的起止 tick；没有显式速度事件时，以默认的 120 BPM 为基准。也可以将输入换成自己的 `.midi` 文件，或前文生成的 `"$SCORE_PATH"`。
-
-速度练习与移调是两件事：`midi-export --tempo-ratio` 只改变速度、不移调；`range-transpose --semitones` 用于升降半音，改变非鼓音符的音高、保留速度。
-
-命令会自动创建输出目录并生成独立 MIDI，不修改源作品；`--out` 不能指向输入文件。已有 MIDI 省略 `--out` 时，输出位于输入目录，文件名为 `<原文件名主干>-tempo.mid`。其他同名输出可能被覆盖，因此建议像示例一样使用新目录。导出成功及 MIDI 结构校验不等于听感验收：请将两个练习版本导入 DAW 或浏览器工作站，实际试听并确认节拍与听感。
+前文生成的 `"$SCORE_PATH"` 也可以直接交给 `midi-export`。需要从已有 `music.json`、`.mid` 或 `.midi` 制作慢练、加速版本时，请参阅[速度倍率导出](#速度倍率导出)小节。速度练习只调整 MIDI 速度事件，移调请使用 `range-transpose --semitones`。
 
 导出命令会自动创建目标目录。可将 `$MUSIC_WORKDIR/exports/jazz.mid` 导入 DAW 或浏览器工作站，继续编辑音符和轨道。可用生成风格为 `classical`、`lofi`、`jazz`、`jpop`、`synthwave` 和 `cinematic`。
 

@@ -29,6 +29,7 @@ jobs:
       - run: python scripts/smoke_midi_transpose.py
       - run: python scripts/smoke_generated_midi_export.py
       - run: python scripts/smoke_midi_practice_tempo.py
+      - run: python scripts/smoke_music_tempo_variants.py
       - run: python scripts/smoke_ci_ruff_recovery.py
 
   java:

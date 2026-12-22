@@ -1,0 +1,86 @@
+{
+  "version": "1.0",
+  "title": "清晨脉冲",
+  "description": "原创四小节三轨合成乐曲，在小节边界包含三段速度，可用于导出不同速度版本。",
+  "tempo_bpm": 125,
+  "time_signature": "4/4",
+  "ticks_per_beat": 480,
+  "total_beats": 16,
+  "key": "C major",
+  "style": "电子轻音乐",
+  "mood": ["明亮", "流动"],
+  "chord_progression": ["C", "Am", "F", "G"],
+  "tempo_events": [
+    {"tick": 0, "microseconds_per_beat": 480000},
+    {"tick": 1920, "microseconds_per_beat": 600000},
+    {"tick": 3840, "microseconds_per_beat": 400000}
+  ],
+  "tracks": [
+    {
+      "name": "旋律 · 清晨脉冲",
+      "role": "melody",
+      "instrument": "synth_brass_1",
+      "channel": 0,
+      "program": 62,
+      "is_drum": false,
+      "notes": [
+        {"pitch": 72, "start": 0, "duration": 1, "velocity": 92},
+        {"pitch": 76, "start": 1, "duration": 1, "velocity": 84},
+        {"pitch": 79, "start": 2, "duration": 1, "velocity": 88},
+        {"pitch": 76, "start": 3, "duration": 1, "velocity": 82},
+        {"pitch": 69, "start": 4, "duration": 1, "velocity": 86},
+        {"pitch": 72, "start": 5, "duration": 1, "velocity": 80},
+        {"pitch": 76, "start": 6, "duration": 1, "velocity": 88},
+        {"pitch": 72, "start": 7, "duration": 1, "velocity": 80},
+        {"pitch": 65, "start": 8, "duration": 1, "velocity": 84},
+        {"pitch": 69, "start": 9, "duration": 1, "velocity": 78},
+        {"pitch": 72, "start": 10, "duration": 1, "velocity": 86},
+        {"pitch": 69, "start": 11, "duration": 1, "velocity": 80},
+        {"pitch": 67, "start": 12, "duration": 1, "velocity": 86},
+        {"pitch": 71, "start": 13, "duration": 1, "velocity": 82},
+        {"pitch": 74, "start": 14, "duration": 1, "velocity": 90},
+        {"pitch": 79, "start": 15, "duration": 1, "velocity": 96}
+      ]
+    },
+    {
+      "name": "和弦 · 玻璃垫底",
+      "role": "accompaniment",
+      "instrument": "pad_2_warm",
+      "channel": 1,
+      "program": 89,
+      "is_drum": false,
+      "notes": [
+        {"pitch": 48, "start": 0, "duration": 4, "velocity": 56},
+        {"pitch": 52, "start": 0, "duration": 4, "velocity": 52},
+        {"pitch": 55, "start": 0, "duration": 4, "velocity": 52},
+        {"pitch": 45, "start": 4, "duration": 4, "velocity": 56},
+        {"pitch": 48, "start": 4, "duration": 4, "velocity": 52},
+        {"pitch": 52, "start": 4, "duration": 4, "velocity": 52},
+        {"pitch": 41, "start": 8, "duration": 4, "velocity": 56},
+        {"pitch": 45, "start": 8, "duration": 4, "velocity": 52},
+        {"pitch": 48, "start": 8, "duration": 4, "velocity": 52},
+        {"pitch": 43, "start": 12, "duration": 4, "velocity": 58},
+        {"pitch": 47, "start": 12, "duration": 4, "velocity": 54},
+        {"pitch": 50, "start": 12, "duration": 4, "velocity": 54}
+      ]
+    },
+    {
+      "name": "低音 · 脉冲",
+      "role": "bass",
+      "instrument": "synth_bass_1",
+      "channel": 2,
+      "program": 38,
+      "is_drum": false,
+      "notes": [
+        {"pitch": 36, "start": 0, "duration": 2, "velocity": 76},
+        {"pitch": 36, "start": 2, "duration": 2, "velocity": 68},
+        {"pitch": 33, "start": 4, "duration": 2, "velocity": 74},
+        {"pitch": 33, "start": 6, "duration": 2, "velocity": 66},
+        {"pitch": 29, "start": 8, "duration": 2, "velocity": 74},
+        {"pitch": 29, "start": 10, "duration": 2, "velocity": 66},
+        {"pitch": 31, "start": 12, "duration": 2, "velocity": 78},
+        {"pitch": 31, "start": 14, "duration": 2, "velocity": 70}
+      ]
+    }
+  ]
+}
