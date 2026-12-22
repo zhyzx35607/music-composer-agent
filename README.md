@@ -895,3 +895,24 @@ python scripts/smoke_transpose_export_recovery.py
 ```
 
 脚本会复用 `PLAYWRIGHT_BROWSERS_PATH` 指向的 Chromium 缓存，日志、脱敏后的 JSON 摘要和关键截图写入 `$TMPDIR`。若需先单独运行前端开发服务器，可执行 `npm run dev --prefix frontend`；烟测脚本会自行启动并在结束时停止临时服务器。
+
+## 离线半音移调 CLI 示例
+
+仓库提供一个离线命令，用于把标准 MIDI 全曲的非鼓轨升高或降低指定的半音数，并将结果保存为独立文件。处理在本机完成，不需要浏览器、API 密钥或音源。命令需要同时提供 `--semitones` 和 `--out`，输出路径不能覆盖输入文件。`0` 会生成保持原音高的副本。
+
+[examples/transpose/transpose-demo.mid](examples/transpose/transpose-demo.mid) 是四小节原创三轨 MIDI 示例，采用格式 1 和每四分音符 480 tick。它包含旋律轨 `晴天小路·旋律`，音高范围为 C4–A4（MIDI 60–69），和弦轨 `晴天小路·和弦铺底`，音高范围为 F2–G3（MIDI 41–55），以及 MIDI 通道 10（零基通道 9）的鼓轨 `晴天小路·鼓组`。详细说明见 [examples/transpose/README.md](examples/transpose/README.md)。
+
+从仓库根目录运行以下命令，可以重新生成示例并分别导出升高两个半音、降低三个半音和保持原音高的副本：
+
+```sh
+python examples/transpose/generate_example.py
+mkdir -p build/transpose
+python -m music_composer_agent range-transpose examples/transpose/transpose-demo.mid \
+  --semitones +2 --out build/transpose/transpose-plus-2.mid
+python -m music_composer_agent range-transpose examples/transpose/transpose-demo.mid \
+  --semitones -3 --out build/transpose/transpose-minus-3.mid
+python -m music_composer_agent range-transpose examples/transpose/transpose-demo.mid \
+  --semitones 0 --out build/transpose/transpose-original-pitch.mid
+```
+
+导出结果保留轨道、音符时序、时值、力度、速度和拍号。原始文件中旋律轨和和弦轨的第一音分别是 C4（60）和 C3（48）。`+2` 版本的第一音为 D4（62）和 D3（50），`-3` 版本的第一音为 A3（57）和 A2（45），`0` 版本保留原始音高。全曲模式会移调所有非鼓轨，鼓轨中的通道 10 音符保持原音高。若任意结果超出 MIDI 音高 0 到 127，命令会失败并提示减小移调幅度，不会截断音符或覆盖输入文件。

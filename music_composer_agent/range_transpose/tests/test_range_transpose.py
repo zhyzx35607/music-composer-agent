@@ -70,6 +70,19 @@ def test_transpose_keeps_timing_velocity_other_tracks_and_drums() -> None:
     assert [(note.pitch, note.velocity, note.start, note.end) for note in melody_notes] == [(62, 91, 0, 120)]
 
 
+@pytest.mark.parametrize("terminal_status", (0x80, 0x90))
+def test_transpose_track_checks_note_end_pitch_before_serializing(terminal_status: int) -> None:
+    source = write_smf(MidiFile(0, 480, [
+        Track([
+            Event(0, "midi", status=0x90, data=bytes((60, 90))),
+            Event(120, "midi", status=terminal_status, data=bytes((127, 0))),
+        ]),
+    ]))
+
+    with pytest.raises(ValueError, match="移调结果超出 MIDI 音高范围 0 到 127"):
+        transpose_track(source, 0, 1)
+
+
 def test_transpose_score_moves_all_pitched_tracks_and_preserves_midi_events() -> None:
     source_midi = MidiFile(1, 480, [
         Track([

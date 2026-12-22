@@ -185,6 +185,30 @@ def test_score_cli_transposes_full_multitrack_score_and_preserves_events(tmp_pat
             assert exported_note.pitch == original_note.pitch + expected_shift
 
 
+@pytest.mark.parametrize(
+    ("semitones", "expected_pitch", "signed_label"),
+    [(1, 61, "+1"), (-1, 59, "-1")],
+)
+def test_score_cli_transposes_up_and_down_without_mutating_input(
+    source_path: Path,
+    tmp_path: Path,
+    semitones: int,
+    expected_pitch: int,
+    signed_label: str,
+) -> None:
+    source_bytes = source_path.read_bytes()
+    output_path = tmp_path / f"移调{signed_label}.mid"
+
+    result = _run_cli(source_path, "--semitones", str(semitones), "--out", str(output_path))
+
+    assert result.returncode == 0, result.stderr
+    assert f"移调 {signed_label} 个半音" in result.stdout
+    exported_notes, findings = pair_notes(read_smf(output_path.read_bytes()))
+    assert not findings
+    assert [note.pitch for note in exported_notes] == [expected_pitch]
+    assert source_path.read_bytes() == source_bytes
+
+
 def test_score_cli_overflow_keeps_source_and_existing_output_unchanged(tmp_path: Path) -> None:
     source_path = tmp_path / "多轨原曲.mid"
     output_path = tmp_path / "已有输出.mid"
