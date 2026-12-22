@@ -1,3 +1,5 @@
+import pytest
+
 from music_backend.midi_timeline.midi_timeline import (
     Event,
     MidiFile,
@@ -66,3 +68,39 @@ def test_practice_excerpt_help_is_simplified_chinese(capsys):
     assert "用法：" in output
     assert "休息小节数" in output
     assert "可重复指定" in output
+
+
+def test_practice_excerpt_cli_rejects_output_that_would_overwrite_source(
+    tmp_path, capsys
+):
+    source_path = tmp_path / "source.mid"
+    original = b"keep the source unchanged"
+    source_path.write_bytes(original)
+
+    with pytest.raises(SystemExit) as exit_info:
+        main([
+            "practice-excerpt", str(source_path),
+            "--start-bar", "1", "--end-bar", "1", "--track", "0",
+            "--out", str(source_path),
+        ])
+
+    assert exit_info.value.code == 2
+    assert "错误：输出路径不能覆盖输入 MIDI 文件" in capsys.readouterr().err
+    assert source_path.read_bytes() == original
+
+
+def test_practice_excerpt_cli_rejects_end_bar_before_start_bar(tmp_path, capsys):
+    source_path = tmp_path / "source.mid"
+    output_path = tmp_path / "practice.mid"
+    source_path.write_bytes(write_smf(MidiFile(0, 480, [Track([])])))
+
+    with pytest.raises(SystemExit) as exit_info:
+        main([
+            "practice-excerpt", str(source_path),
+            "--start-bar", "2", "--end-bar", "1", "--track", "0",
+            "--output", str(output_path),
+        ])
+
+    assert exit_info.value.code == 2
+    assert "错误：结束小节不能早于起始小节" in capsys.readouterr().err
+    assert not output_path.exists()
