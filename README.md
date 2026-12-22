@@ -985,6 +985,8 @@ python scripts/smoke_transpose_export_recovery.py
 
 [examples/transpose/transpose-demo.mid](examples/transpose/transpose-demo.mid) 是四小节原创三轨 MIDI 示例，采用格式 1 和每四分音符 480 tick。它包含旋律轨 `晴天小路·旋律`，音高范围为 C4–A4（MIDI 60–69），和弦轨 `晴天小路·和弦铺底`，音高范围为 F2–G3（MIDI 41–55），以及 MIDI 通道 10（零基通道 9）的鼓轨 `晴天小路·鼓组`。详细说明见 [examples/transpose/README.md](examples/transpose/README.md)。
 
+另一个可复现的移调示例见 [examples/midi_transpose/README.md](examples/midi_transpose/README.md)；它沿用本节的命令语法和鼓轨保持规则。
+
 从仓库根目录运行以下命令，可以重新生成示例并分别导出升高两个半音、降低三个半音和保持原音高的副本：
 
 ```sh

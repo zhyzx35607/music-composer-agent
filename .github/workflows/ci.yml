@@ -27,6 +27,7 @@ jobs:
       - run: ruff check agent music_composer_agent
       - run: python scripts/smoke_score_transpose.py
       - run: python scripts/smoke_midi_transpose.py
+      - run: python scripts/smoke_music_midi_transpose.py
       - run: python scripts/smoke_generated_midi_export.py
       - run: python scripts/smoke_midi_practice_tempo.py
       - run: python scripts/smoke_music_tempo_variants.py
