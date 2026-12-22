@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "examples" / "midi_transpose" / "transpose-demo.mid"
+SOURCE = ROOT / "examples" / "transpose" / "transpose-demo.mid"
 sys.path.insert(0, str(ROOT))
 
 from music_backend.midi_timeline.midi_timeline import Event, MidiFile, read_smf  # noqa: E402
