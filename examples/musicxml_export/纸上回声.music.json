@@ -1,0 +1,40 @@
+{
+  "version": "1.0",
+  "title": "纸上回声",
+  "description": "原创双轨 MusicXML 示例，含休止、附点、半音和跨小节延音。",
+  "tempo_bpm": 108,
+  "key": "G major",
+  "time_signature": "4/4",
+  "ticks_per_beat": 480,
+  "total_beats": 8,
+  "tracks": [
+    {
+      "name": "旋律",
+      "role": "melody",
+      "instrument": "acoustic_grand_piano",
+      "channel": 0,
+      "program": 0,
+      "is_drum": false,
+      "notes": [
+        { "pitch": 67, "start": 0, "duration": 1, "velocity": 84 },
+        { "pitch": 70, "start": 1, "duration": 0.5, "velocity": 76 },
+        { "pitch": 69, "start": 1.5, "duration": 0.5, "velocity": 78 },
+        { "pitch": 74, "start": 3, "duration": 3, "velocity": 88 },
+        { "pitch": 73, "start": 6, "duration": 1.5, "velocity": 80 },
+        { "pitch": 71, "start": 7.5, "duration": 0.5, "velocity": 72 }
+      ]
+    },
+    {
+      "name": "低音",
+      "role": "bass",
+      "instrument": "acoustic_bass",
+      "channel": 1,
+      "program": 32,
+      "is_drum": false,
+      "notes": [
+        { "pitch": 43, "start": 0, "duration": 2, "velocity": 72 },
+        { "pitch": 50, "start": 4, "duration": 4, "velocity": 76 }
+      ]
+    }
+  ]
+}

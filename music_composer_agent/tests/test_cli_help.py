@@ -14,6 +14,7 @@ from music_composer_agent.cli import main
         ["export-leadsheet", "--help"],
         ["drum-accompaniment", "--help"],
         ["range-transpose", "--help"],
+        ["export-musicxml", "--help"],
     ],
 )
 def test_cli_help_uses_simplified_chinese(arguments, capsys):
@@ -61,6 +62,20 @@ def test_cli_errors_use_simplified_chinese_prefix(capsys):
     captured = capsys.readouterr()
     assert "错误：指定 --out 时也必须指定 --semitones" in captured.err
     assert "error:" not in captured.err
+
+
+def test_top_level_help_lists_musicxml_export():
+    root = Path(__file__).resolve().parents[2]
+    result = subprocess.run(
+        [sys.executable, "-m", "music_composer_agent", "--help"],
+        cwd=root,
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+
+    assert "export-musicxml" in result.stdout
+    assert "将 music.json 多轨作品导出为 MusicXML 乐谱" in result.stdout
 
 
 def test_drum_example_generator_help_uses_simplified_chinese():
