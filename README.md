@@ -1,6 +1,6 @@
 # 音乐编曲智能体
 
-音乐编曲智能体提供离线编曲工具和浏览器音乐工作站。你可以导入 MIDI、编辑多轨音符、按自己的音域试听移调、制作伴奏、检查乐理，并导出 MIDI、WAV、MP3、MusicXML、SVG 或 PDF。工作站可按完整作品或当前小节循环范围生成可试听、可分享的音频文件。浏览器工作站可直接在本机运行，试听由 Web Audio 合成，不需要 API 密钥、后端服务或 SoundFont。
+音乐编曲智能体提供离线编曲工具和浏览器音乐工作站。你可以导入 MIDI、编辑多轨音符、按自己的音域试听移调、制作伴奏、检查乐理，并导出 MIDI、WAV、MP3、MusicXML、SVG 或 PDF。保存的 `.music.json` 多轨作品可通过命令行导出 MusicXML，交给制谱软件继续编辑与打印。工作站可按完整作品或当前小节循环范围生成可试听、可分享的音频文件。浏览器工作站可直接在本机运行，试听由 Web Audio 合成，不需要 API 密钥、后端服务或 SoundFont。
 
 [打开在线工作站](https://zhyzx35607.github.io/music-composer-agent/#/workstation)
 
@@ -16,6 +16,26 @@ npm run dev --prefix frontend
 打开 <http://localhost:3000/#/workstation> 进入工作站。首次打开会载入内置的八小节原创示例《Afterglow》，默认选中旋律轨；点击顶部“导入 MIDI”并选择 `.mid` 或 `.midi` 文件，即可载入自己的 MIDI。钢琴卷帘可用于编辑和试听；点击“保存作品”可将工作副本保存在当前浏览器，点击“导出 MIDI”可下载标准 MIDI 文件。点击“打开作品”可载入通过“导出 JSON”下载的 `.music.json` 文件。之后重新启动时，在仓库根目录再次运行 `npm run dev --prefix frontend` 即可。
 
 钢琴卷帘还支持网格吸附、撤销和重做；作品可在之后重新打开继续编辑，也可以导出标准 MIDI 或 `.music.json` 文件。前端的编辑、试听和导出都在浏览器本地完成。
+
+### 安装 Python 命令行
+
+命令行工具要求 Python 3.10 或更高版本及 `venv`、`pip`。在仓库根目录的 POSIX shell 中创建并激活虚拟环境，再安装本地项目。
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -e .
+music-composer --help
+```
+
+安装完成后，可用原创双轨示例生成第一份 MusicXML 乐谱。
+
+```sh
+music-composer export-musicxml "examples/musicxml_export/纸上回声.music.json" \
+  --out ".tmp/musicxml-export/纸上回声.musicxml"
+```
+
+在 MuseScore 等支持 MusicXML 的制谱软件中打开生成文件，即可查看、编辑和打印乐谱。后续运行命令时，先在仓库根目录执行 `. .venv/bin/activate` 激活已有环境。输入要求、参数与烟测命令见本文的[多轨作品 MusicXML 导出](#多轨作品-musicxml-导出)。
 
 ### 导出完成的乐曲到 DAW
 
@@ -795,6 +815,31 @@ music-composer practice-excerpt examples/range_transpose/after-rain.mid \
 ```sh
 python scripts/smoke_music_practice_loop.py
 ```
+
+### 多轨作品 MusicXML 导出
+
+`music-composer export-musicxml` 读取工作站顶部“导出 JSON”下载的 `.music.json` 作品，将各轨道导出为 MusicXML 乐谱。生成文件可交给 MuseScore 等支持 MusicXML 的制谱软件继续编辑、排版与打印。
+
+先按快速开始安装 Python 命令行，在仓库根目录、已激活的虚拟环境中运行以下命令。
+
+```sh
+music-composer export-musicxml "examples/musicxml_export/纸上回声.music.json" \
+  --out ".tmp/musicxml-export/纸上回声.musicxml"
+```
+
+也可将输入路径换成自己从工作站导出的作品。
+
+```sh
+music-composer export-musicxml "我的作品.music.json" --out "我的作品.musicxml"
+```
+
+| 参数 | 用法 |
+| --- | --- |
+| `INPUT.music.json` | 必填，UTF-8 编码的作品 JSON 文件 |
+| `--out FILE.musicxml` | 输出文件路径，省略时在当前目录按作品标题生成 `.musicxml` 文件名 |
+| `--help` | 查看简体中文帮助 |
+
+同一虚拟环境中也可以通过 `python3 -m music_composer_agent export-musicxml` 调用此入口。样例与检查命令见[原创 MusicXML 示例](examples/musicxml_export/)。
 
 ### 总谱导出
 

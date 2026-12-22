@@ -76,6 +76,11 @@ def main(argv: list[str] | None = None) -> None:
 
         midi_export_main(argv[1:])
         return
+    if argv and argv[0] == "export-musicxml":
+        from .musicxml_export.cli import main as musicxml_export_main
+
+        musicxml_export_main(argv[1:])
+        return
     parser = ChineseArgumentParser(prog="music-composer", description="离线音乐创作工具。")
     commands = parser.add_subparsers(dest="command", required=True)
     export = commands.add_parser(
@@ -134,6 +139,7 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser("audio-export", help="将 music.json 作品导出为 WAV 或 MP3 音频")
     commands.add_parser("audio-preview-export", help="将 music.json 作品渲染为 WAV 音频预览")
     commands.add_parser("midi-export", help="将作品或已有 MIDI 按速度倍率导出为新 MIDI 文件")
+    commands.add_parser("export-musicxml", help="将 music.json 多轨作品导出为 MusicXML 乐谱")
     args = parser.parse_args(argv)
     try:
         if args.command == "export-numbered-score":
