@@ -201,6 +201,7 @@ def _make_track_events(
     note_events: dict[int, list[tuple[int, Event]]] = {}
     used_note_indices: set[int] = set()
     for note in track_notes:
+        used_note_indices.update((note.start_index, note.end_index))
         zero_length = note.start == note.end
         if zero_length:
             if not start <= note.start < end:
@@ -217,7 +218,6 @@ def _make_track_events(
         off = replace(source_off, tick=clipped_end - start)
         note_events.setdefault(note.start_index, []).append((0, on))
         note_events.setdefault(note.end_index, []).append((1, off))
-        used_note_indices.update((note.start_index, note.end_index))
 
     for index, event in enumerate(source_track.events):
         if not _is_note_event(event) or index in used_note_indices:

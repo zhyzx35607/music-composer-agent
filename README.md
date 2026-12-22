@@ -783,12 +783,18 @@ python3 -m music_composer_agent.melody_variations examples/original-melody.mid -
 从原创多轨示例中截取第 2–3 小节的旋律轨，重复四次并在每轮之间留一小节：
 
 ```sh
-python3 -m music_composer_agent practice-excerpt examples/range_transpose/after-rain.mid \
+music-composer practice-excerpt examples/range_transpose/after-rain.mid \
   --start-bar 2 --end-bar 3 --track 1 --repeat 4 --rest-bars 1 \
   --output .tmp/practice-excerpt/after-rain-bars-2-3.mid
 ```
 
-起止小节从 1 开始并包含结束小节，轨道编号从 0 开始。可多次指定 `--track` 选择多个轨道；`--repeat` 设置重复次数，`--rest-bars` 设置轮间休息小节数，`--output` 指定独立 MIDI 文件。
+`--start-bar` 和 `--end-bar` 是从 1 开始编号的包含式范围，结束小节也会截入；结束小节不能早于起始小节。必须至少指定一次 `--track`，轨道编号从 0 开始；重复指定该参数可选择多个轨道。`--repeat` 设置重复次数（默认 `4`），`--rest-bars` 设置轮间休息小节数（默认 `0`）。必填的 `--output`（也可写作 `--out`）指定独立 MIDI 文件路径，不能覆盖输入文件；输出只编排所选轨道，并保留对应的全局速度、拍号和调性信息。
+
+运行合成 MIDI 冒烟测试，验证练习循环命令：
+
+```sh
+python scripts/smoke_music_practice_loop.py
+```
 
 ### 总谱导出
 
